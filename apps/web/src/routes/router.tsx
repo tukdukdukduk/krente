@@ -1,4 +1,5 @@
 import { appRoutes } from "@centralee/config";
+import { createElement } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
 import { AuthActionPage } from "../pages/AuthActionPage";
@@ -46,10 +47,14 @@ export const router = createBrowserRouter([
   // Authenticated app shell
   {
     element: <AppLayout />,
-    children: appRoutes.map((route) => ({
-      path: route.path.slice(1),
-      element: pageRegistry[route.path]()
-    }))
+    children: appRoutes.map((route) => {
+      const Page = pageRegistry[route.path];
+
+      return {
+        path: route.path.slice(1),
+        element: createElement(Page)
+      };
+    })
   },
 
   { path: "*", element: <NotFoundPage /> }
