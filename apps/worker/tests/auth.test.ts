@@ -62,7 +62,8 @@ describe("auth routes", () => {
     expect(sendAuthEmail).toHaveBeenCalledWith(env, {
       to: "user@example.com",
       intent: "signup",
-      actionLink: "https://centralee-app.firebaseapp.com/action?mode=signIn&oobCode=abc"
+      actionLink: "https://centralee-app.firebaseapp.com/action?mode=signIn&oobCode=abc",
+      data: { name: undefined, username: undefined }
     });
   });
 
@@ -119,21 +120,22 @@ describe("auth routes", () => {
       name: "Apoorv"
     });
     const store = createStore({
-      completeOnboarding: vi.fn().mockResolvedValue({
+      completeAvatar: vi.fn().mockResolvedValue({
         onboardingStatus: "complete",
         username: "apoorvdesigns",
         freelancerType: "web_developer"
       })
     });
+    const sendAuthEmail = vi.fn().mockResolvedValue({ messageId: "welcome_123" });
 
     const response = await routeAuthRequest(
       new Request("https://apifreelancer.centralee.com/v1/auth/onboarding/complete", {
         method: "POST",
         headers: { authorization: "Bearer firebase-token" },
-        body: JSON.stringify({ username: "apoorvdesigns" })
+        body: JSON.stringify({})
       }),
       env,
-      { verifyFirebaseToken, store }
+      { verifyFirebaseToken, store, sendAuthEmail }
     );
     const body = await readJson(response);
 

@@ -3,27 +3,28 @@ import type { Env } from "../env";
 import { getGoogleAccessToken } from "./googleAccessToken";
 
 export type AuthProfile = {
-  onboardingStatus: "needs_profile" | "needs_freelancer_type" | "needs_username" | "complete";
+  onboardingStatus: "needs_profile" | "needs_freelancer_type" | "needs_username" | "needs_avatar" | "complete";
   name?: string;
-  age?: number;
   gender?: string;
   dob?: string;
   freelancerType?: FreelancerType;
   username: string | null;
+  avatarUrl?: string;
 };
 
 export type AuthStore = {
   getProfile(uid: string): Promise<AuthProfile | null>;
-  saveProfile(uid: string, input: { name: string; age?: number; gender?: string; dob?: string }): Promise<AuthProfile>;
+  saveProfile(uid: string, input: { name: string; gender?: string; dob?: string }): Promise<AuthProfile>;
   saveFreelancerType(uid: string, freelancerType: FreelancerType): Promise<AuthProfile>;
   isUsernameAvailable(username: string): Promise<boolean>;
-  completeOnboarding(input: {
+  saveUsername(input: {
     uid: string;
     email?: string;
     emailVerified: boolean;
     name?: string;
     username: string;
   }): Promise<AuthProfile>;
+  completeAvatar(uid: string, avatarUrl?: string): Promise<AuthProfile>;
 };
 
 type FirestoreValue =
@@ -72,11 +73,11 @@ function profileFromDocument(document: FirestoreDocument | null): AuthProfile | 
     onboardingStatus:
       (readString(document.fields, "onboardingStatus") as AuthProfile["onboardingStatus"] | undefined) ?? "needs_profile",
     name: readString(document.fields, "name"),
-    age: readNumber(document.fields, "age"),
     gender: readString(document.fields, "gender"),
     dob: readString(document.fields, "dob"),
     freelancerType: readString(document.fields, "freelancerType") as FreelancerType | undefined,
-    username: readString(document.fields, "username") ?? null
+    username: readString(document.fields, "username") ?? null,
+    avatarUrl: readString(document.fields, "avatarUrl")
   };
 }
 
@@ -132,6 +133,18 @@ function updateWrite(env: Env, path: string, fields: Record<string, FirestoreVal
   };
 }
 
+function patchWrite(env: Env, path: string, fields: Record<string, FirestoreValue>) {
+  return {
+    update: {
+      name: documentName(env, path),
+      fields
+    },
+    updateMask: {
+      fieldPaths: Object.keys(fields)
+    }
+  };
+}
+
 function createWrite(env: Env, path: string, fields: Record<string, FirestoreValue>) {
   return {
     update: {
@@ -156,12 +169,12 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       await commit(env, [
         updateWrite(env, `users/${uid}`, {
           name: stringValue(input.name),
-          age: optionalIntegerValue(input.age),
           gender: stringValue(input.gender),
           dob: stringValue(input.dob),
           freelancerType: stringValue(existing?.freelancerType),
           onboardingStatus: { stringValue: onboardingStatus },
-          username: stringValue(existing?.username)
+          username: stringValue(existing?.username),
+          avatarUrl: stringValue(existing?.avatarUrl)
         })
       ]);
 
@@ -169,7 +182,8 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         ...existing,
         ...input,
         onboardingStatus,
-        username: existing?.username ?? null
+        username: existing?.username ?? null,
+        avatarUrl: existing?.avatarUrl
       };
     },
 
@@ -179,12 +193,12 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       await commit(env, [
         updateWrite(env, `users/${uid}`, {
           name: stringValue(existing?.name),
-          age: optionalIntegerValue(existing?.age),
           gender: stringValue(existing?.gender),
           dob: stringValue(existing?.dob),
           freelancerType: { stringValue: freelancerType },
           onboardingStatus: { stringValue: "needs_username" },
-          username: stringValue(existing?.username)
+          username: stringValue(existing?.username),
+          avatarUrl: stringValue(existing?.avatarUrl)
         })
       ]);
 
@@ -192,7 +206,8 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         ...existing,
         freelancerType,
         onboardingStatus: "needs_username",
-        username: existing?.username ?? null
+        username: existing?.username ?? null,
+        avatarUrl: existing?.avatarUrl
       };
     },
 
@@ -200,7 +215,7 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       return (await getDocument(env, `usernames/${username}`)) === null;
     },
 
-    async completeOnboarding(input) {
+    async saveUsername(input) {
       const existing = await this.getProfile(input.uid);
       const freelancerType = existing?.freelancerType;
 
@@ -223,14 +238,14 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
           email: stringValue(input.email),
           emailVerified: { booleanValue: input.emailVerified },
           name: { stringValue: existing.name },
-          age: optionalIntegerValue(existing.age),
           gender: stringValue(existing.gender),
           dob: stringValue(existing.dob),
           freelancerType: { stringValue: freelancerType },
           username: { stringValue: input.username },
           workspaceId: { stringValue: input.username },
-          onboardingStatus: { stringValue: "complete" },
-          updatedAt: { stringValue: now }
+          onboardingStatus: { stringValue: "needs_avatar" },
+          updatedAt: { stringValue: now },
+          avatarUrl: stringValue(existing.avatarUrl)
         }),
         createWrite(env, `workspaces/${input.username}`, {
           id: { stringValue: input.username },
@@ -254,8 +269,33 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       return {
         ...existing,
         freelancerType,
+        onboardingStatus: "needs_avatar",
+        username: input.username,
+        avatarUrl: existing?.avatarUrl
+      };
+    },
+
+    async completeAvatar(uid, avatarUrl) {
+      const existing = await this.getProfile(uid);
+      if (!existing?.username || !existing?.freelancerType || !existing?.name) {
+        throw new Error("Missing profile data");
+      }
+
+      const fields: Record<string, FirestoreValue> = {
+        onboardingStatus: { stringValue: "complete" }
+      };
+      if (avatarUrl) {
+        fields.avatarUrl = { stringValue: avatarUrl };
+      }
+
+      await commit(env, [
+        patchWrite(env, `users/${uid}`, fields)
+      ]);
+
+      return {
+        ...existing,
         onboardingStatus: "complete",
-        username: input.username
+        avatarUrl: avatarUrl ?? existing.avatarUrl
       };
     }
   };

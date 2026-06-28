@@ -13,9 +13,8 @@ describe("auth pages", () => {
     );
 
     expect(screen.getByRole("button", { name: /continue with google/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /log in with password/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /send login link/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /forgot password/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /continue with email/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
   });
 
   it("renders the required signup options", () => {
@@ -26,6 +25,7 @@ describe("auth pages", () => {
     );
 
     expect(screen.getByRole("button", { name: /continue with google/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /send signup link/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /continue with email/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
   });
 });

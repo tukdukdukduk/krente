@@ -65,19 +65,22 @@ export const usernameSchema = z
       .refine((value) => !isReservedUsername(value), "This username is reserved.")
   );
 
-export const authEmailIntentSchema = z.enum(["signup", "login", "password_help"]);
+export const authEmailIntentSchema = z.enum(["signup", "login", "password_help", "welcome"]);
 export type AuthEmailIntent = z.infer<typeof authEmailIntentSchema>;
 
 export const authEmailLinkRequestSchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
+  email: z.string().trim().email(),
   intent: authEmailIntentSchema
 });
 
 export const onboardingProfileSchema = z.object({
   name: z.string().trim().min(1),
-  age: z.number().int().positive().max(130).optional(),
   gender: z.string().trim().max(80).optional(),
   dob: z.string().trim().max(40).optional()
+});
+
+export const onboardingAvatarSchema = z.object({
+  avatarUrl: z.string().url().optional()
 });
 
 export const onboardingFreelancerTypeSchema = z.object({
@@ -98,9 +101,13 @@ export const authSessionSchema = z.object({
   }),
   profile: z
     .object({
-      onboardingStatus: z.enum(["needs_profile", "needs_freelancer_type", "needs_username", "complete"]),
+      onboardingStatus: z.enum(["needs_profile", "needs_freelancer_type", "needs_username", "needs_avatar", "complete"]),
       freelancerType: freelancerTypeSchema.optional(),
-      username: z.string().nullable()
+      username: z.string().nullable(),
+      name: z.string().optional(),
+      gender: z.string().optional(),
+      dob: z.string().optional(),
+      avatarUrl: z.string().optional()
     })
     .nullable(),
   workspace: z

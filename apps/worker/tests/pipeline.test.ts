@@ -1,0 +1,206 @@
+import { describe, expect, it, vi } from "vitest";
+import { routeGrowthRequest, type GrowthStore } from "../src/growth/growthRoutes";
+import type { Env } from "../src/env";
+
+const env: Env = {
+  API_VERSION: "v1",
+  FIREBASE_PROJECT_ID: "centralee-app",
+  FIREBASE_CLIENT_EMAIL: "firebase-adminsdk@example.iam.gserviceaccount.com",
+  FIREBASE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----\\n",
+  FIREBASE_WEB_API_KEY: "test-api-key",
+  BREVO_API_KEY: "test-brevo-key",
+  AUTH_EMAIL_FROM: "auth@auth.centralee.com",
+  PUBLIC_APP_URL: "https://app.centralee.com"
+};
+
+type JsonBody = {
+  data?: unknown;
+  error?: {
+    code: string;
+  };
+  requestId: string;
+};
+
+async function readJson(response: Response) {
+  return response.json() as Promise<JsonBody>;
+}
+
+function request(path: string, init: RequestInit = {}) {
+  return new Request(`https://apifreelancer.centralee.com${path}`, {
+    ...init,
+    headers: {
+      authorization: "Bearer firebase-token",
+      "content-type": "application/json",
+      ...init.headers
+    }
+  });
+}
+
+function createStore(overrides: Partial<GrowthStore> = {}) {
+  return {
+    listLeadSources: vi.fn().mockResolvedValue([]),
+    createLeadSource: vi.fn(),
+    updateLeadSource: vi.fn(),
+    listLeads: vi.fn().mockResolvedValue([]),
+    createLead: vi.fn(),
+    updateLead: vi.fn(),
+    promoteLeadToPipeline: vi.fn(),
+    listPipeline: vi.fn().mockResolvedValue([]),
+    updatePipelineLead: vi.fn(),
+    ...overrides
+  } satisfies GrowthStore;
+}
+
+const authDependencies = {
+  verifyFirebaseToken: vi.fn().mockResolvedValue({ uid: "uid_123", emailVerified: true }),
+  authStore: {
+    getProfile: vi.fn().mockResolvedValue({
+      onboardingStatus: "complete",
+      username: "apoorvdesigns"
+    })
+  }
+};
+
+describe("growth routes", () => {
+  it("creates lead sources with paid or unpaid acquisition metadata", async () => {
+    const store = createStore({
+      createLeadSource: vi.fn().mockResolvedValue({
+        id: "source_1",
+        name: "Facebook",
+        category: "social",
+        costType: "paid",
+        status: "active"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/lead-sources", {
+        method: "POST",
+        body: JSON.stringify({ name: "Facebook", category: "social", costType: "paid" })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ name: "Facebook", costType: "paid" });
+    expect(store.createLeadSource).toHaveBeenCalledWith("apoorvdesigns", "uid_123", {
+      name: "Facebook",
+      category: "social",
+      costType: "paid",
+      defaultCurrency: "INR",
+      defaultCost: 0
+    });
+  });
+
+  it("keeps newly captured leads out of the pipeline until manually promoted", async () => {
+    const store = createStore({
+      createLead: vi.fn().mockResolvedValue({
+        id: "lead_1",
+        title: "Website redesign",
+        contactName: "Meera",
+        sourceId: "source_1",
+        sourceName: "Referral",
+        sourceCostType: "free",
+        pipelineStatus: "not_started",
+        pipelineStage: null
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/leads", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Website redesign",
+          contactName: "Meera",
+          sourceId: "source_1",
+          sourceName: "Referral",
+          sourceCostType: "free"
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ pipelineStatus: "not_started", pipelineStage: null });
+    expect(store.createLead).toHaveBeenCalledWith(
+      "apoorvdesigns",
+      "uid_123",
+      expect.objectContaining({ title: "Website redesign", sourceCostType: "free" })
+    );
+  });
+
+  it("manually promotes a lead into the pipeline", async () => {
+    const store = createStore({
+      promoteLeadToPipeline: vi.fn().mockResolvedValue({
+        id: "lead_1",
+        title: "Website redesign",
+        pipelineStatus: "active",
+        pipelineStage: "new"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/leads/lead_1/pipeline", { method: "POST" }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ id: "lead_1", pipelineStatus: "active", pipelineStage: "new" });
+    expect(store.promoteLeadToPipeline).toHaveBeenCalledWith("apoorvdesigns", "lead_1", "uid_123");
+  });
+
+  it("lists only manually promoted pipeline opportunities", async () => {
+    const store = createStore({
+      listPipeline: vi.fn().mockResolvedValue([
+        {
+          id: "lead_1",
+          title: "Website redesign",
+          pipelineStatus: "active",
+          pipelineStage: "proposal"
+        }
+      ])
+    });
+
+    const response = await routeGrowthRequest(request("/v1/pipeline"), env, { ...authDependencies, store });
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual([
+      expect.objectContaining({ id: "lead_1", pipelineStage: "proposal" })
+    ]);
+    expect(store.listPipeline).toHaveBeenCalledWith("apoorvdesigns");
+  });
+
+  it("updates pipeline stage independently from lead capture", async () => {
+    const store = createStore({
+      updatePipelineLead: vi.fn().mockResolvedValue({
+        id: "lead_1",
+        title: "Website redesign",
+        pipelineStatus: "active",
+        pipelineStage: "qualified"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/pipeline/lead_1", {
+        method: "PATCH",
+        body: JSON.stringify({ pipelineStage: "qualified" })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ pipelineStage: "qualified" });
+    expect(store.updatePipelineLead).toHaveBeenCalledWith("apoorvdesigns", "lead_1", "uid_123", {
+      pipelineStage: "qualified"
+    });
+  });
+});

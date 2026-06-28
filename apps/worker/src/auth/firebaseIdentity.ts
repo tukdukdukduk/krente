@@ -78,3 +78,45 @@ export async function verifyFirebaseToken(env: Env, token: string): Promise<Veri
     name: user.displayName
   };
 }
+
+export async function verifyFirebaseEmail(env: Env, email: string): Promise<VerifiedFirebaseUser | null> {
+  try {
+    const accessToken = await getGoogleAccessToken(env);
+    const response = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/accounts:lookup`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ email: [email] })
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const body = (await response.json()) as {
+      users?: Array<{
+        localId: string;
+        email?: string;
+        emailVerified?: boolean;
+        displayName?: string;
+      }>;
+    };
+    const user = body.users?.[0];
+
+    if (!user) {
+      return null;
+    }
+
+    return {
+      uid: user.localId,
+      email: user.email,
+      emailVerified: user.emailVerified ?? false,
+      name: user.displayName
+    };
+  } catch (error) {
+    console.error("verifyFirebaseEmail error:", error);
+    return null;
+  }
+}

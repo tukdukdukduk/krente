@@ -1,5 +1,5 @@
 import { appRoutes } from "@centralee/config";
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
 import { AuthActionPage } from "../pages/AuthActionPage";
 import { LoginPage } from "../pages/LoginPage";
@@ -7,17 +7,43 @@ import { NotFoundPage } from "../pages/NotFoundPage";
 import { FreelancerTypePage } from "../pages/onboarding/FreelancerTypePage";
 import { ProfileOnboardingPage } from "../pages/onboarding/ProfileOnboardingPage";
 import { UsernamePage } from "../pages/onboarding/UsernamePage";
+import { AvatarPage } from "../pages/onboarding/AvatarPage";
 import { SignupPage } from "../pages/SignupPage";
+import { GuestGuard, RootRedirect } from "./AuthGuards";
 import { pageRegistry } from "./pageRegistry";
 
 export const router = createBrowserRouter([
-  { path: "/", element: <Navigate to="/login" replace /> },
-  { path: "/login", element: <LoginPage /> },
-  { path: "/signup", element: <SignupPage /> },
+  // Root: smart redirect based on auth state
+  { path: "/", element: <RootRedirect /> },
+
+  // Guest-only pages: bounce authed users to their next route
+  {
+    path: "/login",
+    element: (
+      <GuestGuard>
+        <LoginPage />
+      </GuestGuard>
+    )
+  },
+  {
+    path: "/signup",
+    element: (
+      <GuestGuard>
+        <SignupPage />
+      </GuestGuard>
+    )
+  },
+
+  // Auth callback — handles magic links, always accessible
   { path: "/auth/action", element: <AuthActionPage /> },
+
+  // Onboarding — always accessible (auth check lives in the API)
   { path: "/onboarding/profile", element: <ProfileOnboardingPage /> },
   { path: "/onboarding/freelancer-type", element: <FreelancerTypePage /> },
   { path: "/onboarding/username", element: <UsernamePage /> },
+  { path: "/onboarding/avatar", element: <AvatarPage /> },
+
+  // Authenticated app shell
   {
     element: <AppLayout />,
     children: appRoutes.map((route) => ({
@@ -25,5 +51,6 @@ export const router = createBrowserRouter([
       element: pageRegistry[route.path]()
     }))
   },
+
   { path: "*", element: <NotFoundPage /> }
 ]);

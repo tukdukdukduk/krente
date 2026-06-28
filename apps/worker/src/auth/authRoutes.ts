@@ -1,6 +1,7 @@
 import {
   authEmailLinkRequestSchema,
   onboardingCompleteSchema,
+  onboardingAvatarSchema,
   onboardingFreelancerTypeSchema,
   onboardingProfileSchema,
   usernameSchema
@@ -11,6 +12,7 @@ import { sendAuthEmail as defaultSendAuthEmail } from "./brevo";
 import {
   createEmailActionLink as defaultCreateEmailActionLink,
   verifyFirebaseToken as defaultVerifyFirebaseToken,
+  verifyFirebaseEmail as defaultVerifyFirebaseEmail,
   type VerifiedFirebaseUser
 } from "./firebaseIdentity";
 import { createFirestoreAuthStore, type AuthStore } from "./firestoreAuthStore";
@@ -51,7 +53,9 @@ function sessionFrom(user: VerifiedFirebaseUser, profile: Awaited<ReturnType<Aut
         ? "/onboarding/freelancer-type"
         : onboardingStatus === "needs_username"
           ? "/onboarding/username"
-          : "/onboarding/profile";
+          : onboardingStatus === "needs_avatar"
+            ? "/onboarding/avatar"
+            : "/onboarding/profile";
 
   return {
     authenticated: true,
@@ -83,10 +87,32 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     try {
       const continueUrl = `${env.PUBLIC_APP_URL}/auth/action?intent=${parsed.data.intent}`;
       const actionLink = await createEmailActionLink(env, { ...parsed.data, continueUrl });
-      await sendAuthEmail(env, { to: parsed.data.email, intent: parsed.data.intent, actionLink });
+
+      let name: string | undefined;
+      let username: string | undefined;
+
+      if (parsed.data.intent !== "signup") {
+        const store = dependencies.store ?? createFirestoreAuthStore(env);
+        const fbUser = await defaultVerifyFirebaseEmail(env, parsed.data.email);
+        if (fbUser) {
+          const profile = await store.getProfile(fbUser.uid);
+          if (profile) {
+            name = profile.name;
+            username = profile.username ?? undefined;
+          }
+        }
+      }
+
+      await sendAuthEmail(env, { 
+        to: parsed.data.email, 
+        intent: parsed.data.intent, 
+        actionLink,
+        data: { name, username }
+      });
 
       return jsonResponse({ sent: true });
-    } catch {
+    } catch (err) {
+      console.error("[auth/email-link] provider error:", err instanceof Error ? err.message : err);
       return errorResponse("provider_error", "We could not send that email right now.", 502);
     }
   }
@@ -123,8 +149,13 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
       return errorResponse("validation_error", "Check the profile fields and try again.", 400);
     }
 
-    const profile = await store.saveProfile(user.uid, parsed.data);
-    return jsonResponse(sessionFrom(user, profile));
+    try {
+      const profile = await store.saveProfile(user.uid, parsed.data);
+      return jsonResponse(sessionFrom(user, profile));
+    } catch (err) {
+      console.error("[auth/onboarding/profile] store error:", err instanceof Error ? err.message : err);
+      return errorResponse("provider_error", "Could not save your profile. Please try again.", 502);
+    }
   }
 
   if (url.pathname === "/v1/auth/onboarding/freelancer-type" && request.method === "POST") {
@@ -135,8 +166,13 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
       return errorResponse("validation_error", "Choose a valid freelancer type.", 400);
     }
 
-    const profile = await store.saveFreelancerType(user.uid, parsed.data.freelancerType);
-    return jsonResponse(sessionFrom(user, profile));
+    try {
+      const profile = await store.saveFreelancerType(user.uid, parsed.data.freelancerType);
+      return jsonResponse(sessionFrom(user, profile));
+    } catch (err) {
+      console.error("[auth/onboarding/freelancer-type] store error:", err instanceof Error ? err.message : err);
+      return errorResponse("provider_error", "Could not save your selection. Please try again.", 502);
+    }
   }
 
   if (url.pathname.startsWith("/v1/auth/usernames/") && request.method === "GET") {
@@ -151,7 +187,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     return jsonResponse({ username: parsed.data, available });
   }
 
-  if (url.pathname === "/v1/auth/onboarding/complete" && request.method === "POST") {
+  if (url.pathname === "/v1/auth/onboarding/username" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     const parsed = onboardingCompleteSchema.safeParse(body);
 
@@ -160,11 +196,60 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     }
 
     try {
-      const profile = await store.completeOnboarding({ ...user, username: parsed.data.username });
+      const profile = await store.saveUsername({ ...user, username: parsed.data.username });
       return jsonResponse(sessionFrom(user, profile));
-    } catch {
+    } catch (err) {
+      console.error("[auth/onboarding/username] store error:", err instanceof Error ? err.message : err);
       return errorResponse("username_unavailable", "That username is not available.", 409);
     }
+  }
+
+  if (url.pathname === "/v1/auth/onboarding/complete" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    const parsed = onboardingAvatarSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return errorResponse("validation_error", "Invalid avatar.", 400);
+    }
+
+    try {
+      const profile = await store.completeAvatar(user.uid, parsed.data.avatarUrl);
+      
+      if (user.email) {
+        await sendAuthEmail(env, {
+          to: user.email,
+          intent: "welcome",
+          actionLink: "https://app.centralee.com/dashboard",
+          data: { name: profile.name, username: profile.username || undefined }
+        }).catch((err) => console.error("[auth/welcome_email] failed:", err));
+      }
+
+      return jsonResponse(sessionFrom(user, profile));
+    } catch (err) {
+      console.error("[auth/onboarding/complete] store error:", err instanceof Error ? err.message : err);
+      return errorResponse("provider_error", "Could not complete onboarding.", 502);
+    }
+  }
+
+  if (url.pathname === "/v1/auth/imagekit-auth" && request.method === "GET") {
+    const token = crypto.randomUUID();
+    const expire = Math.floor(Date.now() / 1000) + 60 * 30; // 30 minutes
+    const privateKey = "private_C7tbra5z51Mrp4JRRRrOKWRv18E=";
+    
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(privateKey),
+      { name: "HMAC", hash: "SHA-1" },
+      false,
+      ["sign"]
+    );
+    const signatureBuffer = await crypto.subtle.sign("HMAC", key, encoder.encode(token + expire));
+    const signature = Array.from(new Uint8Array(signatureBuffer))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    return jsonResponse({ token, expire, signature });
   }
 
   return errorResponse("not_found", "Auth route not found.", 404, { path: url.pathname });

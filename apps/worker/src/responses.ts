@@ -3,6 +3,7 @@ export type ApiErrorCode =
   | "method_not_allowed"
   | "missing_authorization"
   | "invalid_authorization"
+  | "forbidden"
   | "validation_error"
   | "username_unavailable"
   | "provider_error"

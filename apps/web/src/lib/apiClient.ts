@@ -35,3 +35,16 @@ export async function apiPost<T>(path: string, body: unknown, token?: string): P
 
   return parseResponse<T>(response);
 }
+
+export async function apiPatch<T>(path: string, body: unknown, token?: string): Promise<T> {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    method: "PATCH",
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: JSON.stringify(body)
+  });
+
+  return parseResponse<T>(response);
+}

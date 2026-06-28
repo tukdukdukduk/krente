@@ -3,6 +3,12 @@ import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { apiGet } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
+import {
+  clearActivity,
+  isSessionExpired,
+  startActivityTracking,
+  touchActivity
+} from "./sessionActivity";
 
 type AuthContextValue = {
   isLoading: boolean;
@@ -32,6 +38,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [session, setSession] = useState<AuthSession | null>(null);
 
+  const logout = useCallback(async () => {
+    clearActivity();
+    await signOut(firebaseAuth);
+  }, []);
+
   const refreshSession = useCallback(async () => {
     const currentUser = firebaseAuth.currentUser;
 
@@ -50,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return nextSession;
   }, []);
 
+  // Auth state listener + inactivity check
   useEffect(() => {
     return onAuthStateChanged(firebaseAuth, async (user) => {
       setFirebaseUser(user);
@@ -61,13 +73,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // Enforce 10-day inactivity rule
+      if (isSessionExpired()) {
+        console.info("[auth] Session expired due to 10 days of inactivity — signing out.");
+        clearActivity();
+        await signOut(firebaseAuth);
+        // onAuthStateChanged will fire again with user=null
+        return;
+      }
+
       try {
         await refreshSession();
+        touchActivity(); // valid login — stamp activity
       } finally {
         setIsLoading(false);
       }
     });
   }, [refreshSession]);
+
+  // Start passive activity tracking (click, keydown, scroll…)
+  // so the timestamp stays fresh as long as they're using the app
+  useEffect(() => {
+    return startActivityTracking();
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -78,9 +106,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       userName: session?.user.name ?? firebaseUser?.displayName ?? firebaseUser?.email ?? "Freelancer",
       refreshSession,
-      logout: () => signOut(firebaseAuth)
+      logout
     }),
-    [firebaseUser, isLoading, refreshSession, session, token]
+    [firebaseUser, isLoading, logout, refreshSession, session, token]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -5,7 +5,8 @@ import {
   signInWithEmailAndPassword,
   signInWithEmailLink,
   signInWithPopup,
-  updatePassword
+  updatePassword,
+  fetchSignInMethodsForEmail
 } from "firebase/auth";
 import { apiPost } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
@@ -20,7 +21,8 @@ export function signInWithPassword(email: string, password: string) {
   return signInWithEmailAndPassword(firebaseAuth, email, password);
 }
 
-export async function requestAuthEmailLink(email: string, intent: AuthEmailIntent) {
+export async function requestAuthEmailLink(rawEmail: string, intent: AuthEmailIntent) {
+  const email = rawEmail.trim();
   localStorage.setItem(storedEmailKey, email);
   await apiPost<{ sent: true }>("/v1/auth/email-link", { email, intent });
 }
@@ -45,4 +47,13 @@ export function changeCurrentPassword(password: string) {
   }
 
   return updatePassword(firebaseAuth.currentUser, password);
+}
+
+export async function fetchAuthMethods(email: string): Promise<string[]> {
+  try {
+    return await fetchSignInMethodsForEmail(firebaseAuth, email);
+  } catch (error) {
+    console.warn("Could not fetch sign in methods", error);
+    return ["password"]; // Default to password to avoid blocking login on enumeration protection
+  }
 }
