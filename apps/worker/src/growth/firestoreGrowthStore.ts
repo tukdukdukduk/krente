@@ -200,6 +200,7 @@ function leadFromDocument(document: FirestoreDocument): Lead {
     value: readNumber(fields, "value") ?? 0,
     currency: readString(fields, "currency") ?? "INR",
     notes: readString(fields, "notes"),
+    leadStatus: (readString(fields, "leadStatus") as Lead["leadStatus"] | undefined) ?? "new",
     pipelineStatus: (readString(fields, "pipelineStatus") as Lead["pipelineStatus"] | undefined) ?? "not_started",
     pipelineStage: pipelineStage ?? null,
     enteredPipelineAt: readString(fields, "enteredPipelineAt") ?? null,
@@ -275,6 +276,7 @@ function leadFields(workspaceId: string, leadId: string, userId: string, input: 
     value: numberValue(input.value),
     currency: { stringValue: input.currency },
     notes: stringValue(input.notes),
+    leadStatus: { stringValue: input.leadStatus },
     pipelineStatus: { stringValue: "not_started" },
     pipelineStage: { nullValue: null },
     enteredPipelineAt: { nullValue: null },
@@ -543,7 +545,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
     async listLeads(workspaceId) {
       const documents = await listDocuments(env, `workspaces/${workspaceId}/leads`);
-      return documents.map(leadFromDocument).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      return documents
+        .map(leadFromDocument)
+        .filter((lead) => lead.leadStatus !== "archived")
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
     },
 
     async createLead(workspaceId, userId, input) {
@@ -557,6 +562,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       return {
         id: leadId,
         ...input,
+        leadStatus: input.leadStatus,
         pipelineStatus: "not_started",
         pipelineStage: null,
         enteredPipelineAt: null,
@@ -570,6 +576,20 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
       await commit(env, [
         patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, patchFields(input, userId, now))
+      ]);
+
+      return requireLead(env, workspaceId, leadId);
+    },
+
+    async deleteLead(workspaceId, leadId, userId) {
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, {
+          leadStatus: { stringValue: "archived" },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
       ]);
 
       return requireLead(env, workspaceId, leadId);
@@ -596,7 +616,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
       return documents
         .map(leadFromDocument)
-        .filter((lead) => lead.pipelineStatus !== "not_started")
+        .filter((lead) => lead.leadStatus !== "archived" && lead.pipelineStatus !== "not_started")
         .sort((a, b) => (b.enteredPipelineAt ?? "").localeCompare(a.enteredPipelineAt ?? ""));
     },
 

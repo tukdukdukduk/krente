@@ -42,6 +42,7 @@ describe("shared schemas", () => {
       sourceCostType: "free"
     });
 
+    expect(lead.leadStatus).toBe("new");
     expect(lead.pipelineStatus).toBe("not_started");
     expect(lead.pipelineStage).toBeNull();
   });

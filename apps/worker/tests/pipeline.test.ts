@@ -50,6 +50,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listLeads: vi.fn().mockResolvedValue([]),
     createLead: vi.fn(),
     updateLead: vi.fn(),
+    deleteLead: vi.fn(),
     promoteLeadToPipeline: vi.fn(),
     listPipeline: vi.fn().mockResolvedValue([]),
     updatePipelineLead: vi.fn(),
@@ -208,6 +209,55 @@ describe("growth routes", () => {
     expect(store.updatePipelineLead).toHaveBeenCalledWith("apoorvdesigns", "lead_1", "uid_123", {
       pipelineStage: "qualified"
     });
+  });
+
+  it("updates lead classification on the leads page", async () => {
+    const store = createStore({
+      updateLead: vi.fn().mockResolvedValue({
+        id: "lead_1",
+        title: "Website redesign",
+        leadStatus: "proposal_sent",
+        pipelineStatus: "not_started",
+        pipelineStage: null
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/leads/lead_1", {
+        method: "PATCH",
+        body: JSON.stringify({ leadStatus: "proposal_sent" })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ leadStatus: "proposal_sent" });
+    expect(store.updateLead).toHaveBeenCalledWith("apoorvdesigns", "lead_1", "uid_123", {
+      leadStatus: "proposal_sent"
+    });
+  });
+
+  it("archives leads when the user deletes them", async () => {
+    const store = createStore({
+      deleteLead: vi.fn().mockResolvedValue({
+        id: "lead_1",
+        title: "Website redesign",
+        leadStatus: "archived"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/leads/lead_1", { method: "DELETE" }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ id: "lead_1", leadStatus: "archived" });
+    expect(store.deleteLead).toHaveBeenCalledWith("apoorvdesigns", "lead_1", "uid_123");
   });
 
   it("updates lead source metadata", async () => {

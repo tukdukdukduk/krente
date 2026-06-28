@@ -40,6 +40,7 @@ export type GrowthStore = {
   listLeads(workspaceId: string): Promise<Lead[]>;
   createLead(workspaceId: string, userId: string, input: CreateLead): Promise<Lead>;
   updateLead(workspaceId: string, leadId: string, userId: string, input: UpdateLead): Promise<Lead>;
+  deleteLead(workspaceId: string, leadId: string, userId: string): Promise<Lead>;
   promoteLeadToPipeline(workspaceId: string, leadId: string, userId: string): Promise<Lead>;
   listPipeline(workspaceId: string): Promise<Lead[]>;
   updatePipelineLead(workspaceId: string, leadId: string, userId: string, input: UpdatePipelineLead): Promise<Lead>;
@@ -214,8 +215,12 @@ export async function routeGrowthRequest(
     }
 
     if (parts[0] === "v1" && parts[1] === "leads" && parts[2] && parts.length === 3) {
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteLead(workspaceId, parts[2], user.uid));
+      }
+
       if (request.method !== "PATCH") {
-        return errorResponse("method_not_allowed", "Use PATCH for lead updates.", 405);
+        return errorResponse("method_not_allowed", "Use PATCH or DELETE for lead updates.", 405);
       }
 
       const parsed = updateLeadSchema.safeParse(await jsonBody(request));

@@ -100,6 +100,7 @@ export const sourceSpendSummarySchema = z.object({
   items: z.array(sourceSpendSummaryItemSchema)
 });
 
+export const leadStatusSchema = z.enum(["new", "contacted", "qualified", "proposal_sent", "closed", "lost", "archived"]);
 export const pipelineStageSchema = z.enum(["new", "contacted", "qualified", "proposal", "won", "lost"]);
 export const pipelineStatusSchema = z.enum(["not_started", "active", "won", "lost"]);
 
@@ -116,6 +117,7 @@ export const leadSchema = z.object({
   value: z.number().nonnegative().default(0),
   currency: z.string().length(3).default("INR"),
   notes: z.string().optional(),
+  leadStatus: leadStatusSchema.default("new"),
   pipelineStatus: pipelineStatusSchema.default("not_started"),
   pipelineStage: pipelineStageSchema.nullable().default(null),
   enteredPipelineAt: z.string().nullable().default(null),
@@ -138,10 +140,12 @@ export const createLeadSchema = z.object({
   value: z.number().nonnegative().default(0),
   currency: z.string().trim().length(3).default("INR"),
   notes: z.string().trim().optional(),
+  leadStatus: leadStatusSchema.default("new"),
   nextFollowUpAt: z.string().trim().optional()
 });
 
 export const updateLeadSchema = createLeadSchema.partial().extend({
+  leadStatus: leadStatusSchema.optional(),
   pipelineStatus: pipelineStatusSchema.optional(),
   pipelineStage: pipelineStageSchema.nullable().optional(),
   lostReason: z.string().trim().optional(),
