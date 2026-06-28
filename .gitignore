@@ -28,3 +28,4 @@ yarn-debug.log*
 # Firebase
 .firebase/
 firebase-debug.log
+*-firebase-adminsdk-*.json
