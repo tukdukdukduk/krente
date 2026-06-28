@@ -1,0 +1,115 @@
+import { z } from "zod";
+
+export const freelancerTypes = [
+  "web_developer",
+  "backend_developer",
+  "designer",
+  "consultant",
+  "mobile_app_developer",
+  "marketer",
+  "writer_copywriter",
+  "video_editor",
+  "photographer",
+  "virtual_assistant"
+] as const;
+
+export const freelancerTypeLabels: Record<(typeof freelancerTypes)[number], string> = {
+  web_developer: "Web Developer",
+  backend_developer: "Backend Developer",
+  designer: "Designer",
+  consultant: "Consultant",
+  mobile_app_developer: "Mobile App Developer",
+  marketer: "Marketer",
+  writer_copywriter: "Writer / Copywriter",
+  video_editor: "Video Editor",
+  photographer: "Photographer",
+  virtual_assistant: "Virtual Assistant"
+};
+
+export const freelancerTypeSchema = z.enum(freelancerTypes);
+export type FreelancerType = z.infer<typeof freelancerTypeSchema>;
+
+export const reservedUsernames = [
+  "admin",
+  "api",
+  "app",
+  "auth",
+  "billing",
+  "dashboard",
+  "help",
+  "login",
+  "mail",
+  "settings",
+  "signup",
+  "support",
+  "www"
+] as const;
+
+export function normalizeUsername(value: string) {
+  return value.trim().toLowerCase();
+}
+
+export function isReservedUsername(value: string) {
+  return reservedUsernames.includes(normalizeUsername(value) as (typeof reservedUsernames)[number]);
+}
+
+export const usernameSchema = z
+  .string()
+  .transform(normalizeUsername)
+  .pipe(
+    z
+      .string()
+      .min(3)
+      .max(30)
+      .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/, "Use lowercase letters, numbers, and hyphens only.")
+      .refine((value) => !isReservedUsername(value), "This username is reserved.")
+  );
+
+export const authEmailIntentSchema = z.enum(["signup", "login", "password_help"]);
+export type AuthEmailIntent = z.infer<typeof authEmailIntentSchema>;
+
+export const authEmailLinkRequestSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  intent: authEmailIntentSchema
+});
+
+export const onboardingProfileSchema = z.object({
+  name: z.string().trim().min(1),
+  age: z.number().int().positive().max(130).optional(),
+  gender: z.string().trim().max(80).optional(),
+  dob: z.string().trim().max(40).optional()
+});
+
+export const onboardingFreelancerTypeSchema = z.object({
+  freelancerType: freelancerTypeSchema
+});
+
+export const onboardingCompleteSchema = z.object({
+  username: usernameSchema
+});
+
+export const authSessionSchema = z.object({
+  authenticated: z.boolean(),
+  user: z.object({
+    uid: z.string().min(1),
+    email: z.string().email().optional(),
+    emailVerified: z.boolean(),
+    name: z.string().optional()
+  }),
+  profile: z
+    .object({
+      onboardingStatus: z.enum(["needs_profile", "needs_freelancer_type", "needs_username", "complete"]),
+      freelancerType: freelancerTypeSchema.optional(),
+      username: z.string().nullable()
+    })
+    .nullable(),
+  workspace: z
+    .object({
+      id: z.string().min(1),
+      slug: z.string().min(1)
+    })
+    .nullable(),
+  nextRoute: z.string().min(1)
+});
+
+export type AuthSession = z.infer<typeof authSessionSchema>;

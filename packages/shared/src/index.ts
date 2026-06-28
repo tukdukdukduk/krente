@@ -56,3 +56,5 @@ export type Client = z.infer<typeof clientSchema>;
 export type Lead = z.infer<typeof leadSchema>;
 export type Invoice = z.infer<typeof invoiceSchema>;
 export type ImageKitSignatureRequest = z.infer<typeof imageKitSignatureRequestSchema>;
+
+export * from "./auth";
