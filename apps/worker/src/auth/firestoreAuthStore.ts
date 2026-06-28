@@ -1,0 +1,262 @@
+import type { FreelancerType } from "@centralee/shared";
+import type { Env } from "../env";
+import { getGoogleAccessToken } from "./googleAccessToken";
+
+export type AuthProfile = {
+  onboardingStatus: "needs_profile" | "needs_freelancer_type" | "needs_username" | "complete";
+  name?: string;
+  age?: number;
+  gender?: string;
+  dob?: string;
+  freelancerType?: FreelancerType;
+  username: string | null;
+};
+
+export type AuthStore = {
+  getProfile(uid: string): Promise<AuthProfile | null>;
+  saveProfile(uid: string, input: { name: string; age?: number; gender?: string; dob?: string }): Promise<AuthProfile>;
+  saveFreelancerType(uid: string, freelancerType: FreelancerType): Promise<AuthProfile>;
+  isUsernameAvailable(username: string): Promise<boolean>;
+  completeOnboarding(input: {
+    uid: string;
+    email?: string;
+    emailVerified: boolean;
+    name?: string;
+    username: string;
+  }): Promise<AuthProfile>;
+};
+
+type FirestoreValue =
+  | { stringValue: string }
+  | { booleanValue: boolean }
+  | { integerValue: string }
+  | { nullValue: null };
+
+type FirestoreDocument = {
+  name: string;
+  fields?: Record<string, FirestoreValue>;
+};
+
+function documentsBase(env: Env) {
+  return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+}
+
+function documentName(env: Env, path: string) {
+  return `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${path}`;
+}
+
+function stringValue(value: string | undefined | null): FirestoreValue {
+  return value ? { stringValue: value } : { nullValue: null };
+}
+
+function optionalIntegerValue(value: number | undefined): FirestoreValue {
+  return typeof value === "number" ? { integerValue: String(value) } : { nullValue: null };
+}
+
+function readString(fields: Record<string, FirestoreValue> | undefined, key: string) {
+  const value = fields?.[key];
+  return value && "stringValue" in value ? value.stringValue : undefined;
+}
+
+function readNumber(fields: Record<string, FirestoreValue> | undefined, key: string) {
+  const value = fields?.[key];
+  return value && "integerValue" in value ? Number(value.integerValue) : undefined;
+}
+
+function profileFromDocument(document: FirestoreDocument | null): AuthProfile | null {
+  if (!document?.fields) {
+    return null;
+  }
+
+  return {
+    onboardingStatus:
+      (readString(document.fields, "onboardingStatus") as AuthProfile["onboardingStatus"] | undefined) ?? "needs_profile",
+    name: readString(document.fields, "name"),
+    age: readNumber(document.fields, "age"),
+    gender: readString(document.fields, "gender"),
+    dob: readString(document.fields, "dob"),
+    freelancerType: readString(document.fields, "freelancerType") as FreelancerType | undefined,
+    username: readString(document.fields, "username") ?? null
+  };
+}
+
+async function firestoreFetch(env: Env, path: string, init: RequestInit = {}) {
+  const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+
+  return fetch(`${documentsBase(env)}${path}`, {
+    ...init,
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      ...init.headers
+    }
+  });
+}
+
+async function getDocument(env: Env, path: string) {
+  const response = await firestoreFetch(env, `/${path}`);
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(`Firestore get ${path} failed with ${response.status}`);
+  }
+
+  return (await response.json()) as FirestoreDocument;
+}
+
+async function commit(env: Env, writes: unknown[]) {
+  const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+  const response = await fetch(`${documentsBase(env)}:commit`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ writes })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Firestore commit failed with ${response.status}`);
+  }
+}
+
+function updateWrite(env: Env, path: string, fields: Record<string, FirestoreValue>) {
+  return {
+    update: {
+      name: documentName(env, path),
+      fields
+    }
+  };
+}
+
+function createWrite(env: Env, path: string, fields: Record<string, FirestoreValue>) {
+  return {
+    update: {
+      name: documentName(env, path),
+      fields
+    },
+    currentDocument: { exists: false }
+  };
+}
+
+export function createFirestoreAuthStore(env: Env): AuthStore {
+  return {
+    async getProfile(uid) {
+      return profileFromDocument(await getDocument(env, `users/${uid}`));
+    },
+
+    async saveProfile(uid, input) {
+      const existing = await this.getProfile(uid);
+      const onboardingStatus =
+        existing?.onboardingStatus === "complete" || existing?.freelancerType ? existing.onboardingStatus : "needs_freelancer_type";
+
+      await commit(env, [
+        updateWrite(env, `users/${uid}`, {
+          name: stringValue(input.name),
+          age: optionalIntegerValue(input.age),
+          gender: stringValue(input.gender),
+          dob: stringValue(input.dob),
+          freelancerType: stringValue(existing?.freelancerType),
+          onboardingStatus: { stringValue: onboardingStatus },
+          username: stringValue(existing?.username)
+        })
+      ]);
+
+      return {
+        ...existing,
+        ...input,
+        onboardingStatus,
+        username: existing?.username ?? null
+      };
+    },
+
+    async saveFreelancerType(uid, freelancerType) {
+      const existing = await this.getProfile(uid);
+
+      await commit(env, [
+        updateWrite(env, `users/${uid}`, {
+          name: stringValue(existing?.name),
+          age: optionalIntegerValue(existing?.age),
+          gender: stringValue(existing?.gender),
+          dob: stringValue(existing?.dob),
+          freelancerType: { stringValue: freelancerType },
+          onboardingStatus: { stringValue: "needs_username" },
+          username: stringValue(existing?.username)
+        })
+      ]);
+
+      return {
+        ...existing,
+        freelancerType,
+        onboardingStatus: "needs_username",
+        username: existing?.username ?? null
+      };
+    },
+
+    async isUsernameAvailable(username) {
+      return (await getDocument(env, `usernames/${username}`)) === null;
+    },
+
+    async completeOnboarding(input) {
+      const existing = await this.getProfile(input.uid);
+      const freelancerType = existing?.freelancerType;
+
+      if (!existing?.name || !freelancerType) {
+        throw new Error("Profile and freelancer type are required before username completion");
+      }
+
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        createWrite(env, `usernames/${input.username}`, {
+          username: { stringValue: input.username },
+          uid: { stringValue: input.uid },
+          workspaceId: { stringValue: input.username },
+          freelancerType: { stringValue: freelancerType },
+          createdAt: { stringValue: now }
+        }),
+        updateWrite(env, `users/${input.uid}`, {
+          uid: { stringValue: input.uid },
+          email: stringValue(input.email),
+          emailVerified: { booleanValue: input.emailVerified },
+          name: { stringValue: existing.name },
+          age: optionalIntegerValue(existing.age),
+          gender: stringValue(existing.gender),
+          dob: stringValue(existing.dob),
+          freelancerType: { stringValue: freelancerType },
+          username: { stringValue: input.username },
+          workspaceId: { stringValue: input.username },
+          onboardingStatus: { stringValue: "complete" },
+          updatedAt: { stringValue: now }
+        }),
+        createWrite(env, `workspaces/${input.username}`, {
+          id: { stringValue: input.username },
+          slug: { stringValue: input.username },
+          name: { stringValue: input.username },
+          ownerUserId: { stringValue: input.uid },
+          billingEmail: stringValue(input.email),
+          freelancerType: { stringValue: freelancerType },
+          currency: { stringValue: "INR" },
+          timezone: { stringValue: "Asia/Kolkata" },
+          createdAt: { stringValue: now },
+          updatedAt: { stringValue: now }
+        }),
+        createWrite(env, `workspaces/${input.username}/members/${input.uid}`, {
+          uid: { stringValue: input.uid },
+          role: { stringValue: "owner" },
+          createdAt: { stringValue: now }
+        })
+      ]);
+
+      return {
+        ...existing,
+        freelancerType,
+        onboardingStatus: "complete",
+        username: input.username
+      };
+    }
+  };
+}

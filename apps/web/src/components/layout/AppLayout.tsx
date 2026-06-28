@@ -1,9 +1,21 @@
 import { appRoutes } from "@centralee/config";
-import { NavLink, Outlet } from "react-router-dom";
+import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
 
 export function AppLayout() {
-  const { userName } = useAuth();
+  const { isAuthenticated, isLoading, session, userName } = useAuth();
+
+  if (isLoading) {
+    return <main className="grid min-h-screen place-items-center bg-paper text-ink">Loading workspace...</main>;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (session && session.nextRoute !== "/dashboard") {
+    return <Navigate to={session.nextRoute} replace />;
+  }
 
   return (
     <div className="min-h-screen bg-paper text-ink">

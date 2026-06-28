@@ -73,6 +73,26 @@ npm test
 npm run build
 ```
 
+### Auth Setup
+
+Firebase Auth must enable:
+
+- Google provider
+- Email/password provider
+- Email link sign-in
+
+Worker secrets are configured through Wrangler, not committed:
+
+```sh
+npx wrangler secret put BREVO_API_KEY -c apps/worker/wrangler.toml
+npx wrangler secret put FIREBASE_CLIENT_EMAIL -c apps/worker/wrangler.toml
+npx wrangler secret put FIREBASE_PRIVATE_KEY -c apps/worker/wrangler.toml
+npx wrangler secret put FIREBASE_WEB_API_KEY -c apps/worker/wrangler.toml
+```
+
+Use `auth@auth.centralee.com` as the verified Brevo sender for account and
+security email.
+
 ## Docs
 
 - [Architecture](docs/architecture.md)
