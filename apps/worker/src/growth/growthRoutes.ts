@@ -1,5 +1,6 @@
 import {
   createSourceSpendPlanSchema,
+  updateSourceSpendPlanSchema,
   createLeadSchema,
   createLeadSourceSchema,
   updateLeadSchema,
@@ -12,6 +13,7 @@ import {
   type LeadSource,
   type SourceSpendPlan,
   type SourceSpendSummary,
+  type UpdateSourceSpendPlan,
   type UpdateLead,
   type UpdateLeadSource,
   type UpdatePipelineLead
@@ -32,6 +34,8 @@ export type GrowthStore = {
   deleteLeadSource(workspaceId: string, sourceId: string, userId: string): Promise<LeadSource>;
   listSourceSpendPlans(workspaceId: string, sourceId: string): Promise<SourceSpendPlan[]>;
   createSourceSpendPlan(workspaceId: string, sourceId: string, userId: string, input: CreateSourceSpendPlan): Promise<SourceSpendPlan>;
+  updateSourceSpendPlan(workspaceId: string, sourceId: string, planId: string, userId: string, input: UpdateSourceSpendPlan): Promise<SourceSpendPlan>;
+  deleteSourceSpendPlan(workspaceId: string, sourceId: string, planId: string, userId: string): Promise<SourceSpendPlan>;
   listSourceSpendSummary(workspaceId: string, month: string): Promise<SourceSpendSummary>;
   listLeads(workspaceId: string): Promise<Lead[]>;
   createLead(workspaceId: string, userId: string, input: CreateLead): Promise<Lead>;
@@ -163,6 +167,24 @@ export async function routeGrowthRequest(
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for source spend plans.", 405);
+    }
+
+    if (parts[0] === "v1" && parts[1] === "lead-sources" && parts[2] && parts[3] === "spend-plans" && parts[4] && parts.length === 5) {
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteSourceSpendPlan(workspaceId, parts[2], parts[4], user.uid));
+      }
+
+      if (request.method === "PATCH") {
+        const parsed = updateSourceSpendPlanSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the spend plan fields and try again.", 400);
+        }
+
+        return jsonResponse(await store.updateSourceSpendPlan(workspaceId, parts[2], parts[4], user.uid, parsed.data));
+      }
+
+      return errorResponse("method_not_allowed", "Use PATCH or DELETE for source spend plan updates.", 405);
     }
 
     if (url.pathname === "/v1/leads") {

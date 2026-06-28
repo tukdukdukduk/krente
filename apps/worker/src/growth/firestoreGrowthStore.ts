@@ -6,6 +6,7 @@ import type {
   LeadSource,
   SourceSpendPlan,
   SourceSpendSummary,
+  UpdateSourceSpendPlan,
   UpdateLead,
   UpdateLeadSource,
   UpdatePipelineLead
@@ -324,6 +325,16 @@ async function requireLeadSource(env: Env, workspaceId: string, sourceId: string
   return sourceFromDocument(document);
 }
 
+async function requireSpendPlan(env: Env, workspaceId: string, sourceId: string, planId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/leadSources/${sourceId}/spendPlans/${planId}`);
+
+  if (!document) {
+    throw new Error(`Spend plan ${planId} not found`);
+  }
+
+  return spendPlanFromDocument(document);
+}
+
 function parseDate(value: string) {
   return new Date(`${value}T00:00:00.000Z`);
 }
@@ -474,6 +485,34 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         createdAt: now,
         updatedAt: now
       };
+    },
+
+    async updateSourceSpendPlan(workspaceId, sourceId, planId, userId, input) {
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        patchWrite(
+          env,
+          `workspaces/${workspaceId}/leadSources/${sourceId}/spendPlans/${planId}`,
+          patchFields(input as Record<string, unknown>, userId, now)
+        )
+      ]);
+
+      return requireSpendPlan(env, workspaceId, sourceId, planId);
+    },
+
+    async deleteSourceSpendPlan(workspaceId, sourceId, planId, userId) {
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/leadSources/${sourceId}/spendPlans/${planId}`, {
+          status: { stringValue: "archived" },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      ]);
+
+      return requireSpendPlan(env, workspaceId, sourceId, planId);
     },
 
     async listSourceSpendSummary(workspaceId, month) {

@@ -82,6 +82,10 @@ export const createSourceSpendPlanSchema = z.object({
   notes: z.string().trim().optional()
 });
 
+export const updateSourceSpendPlanSchema = createSourceSpendPlanSchema.partial().extend({
+  status: sourceSpendPlanStatusSchema.optional()
+});
+
 export const sourceSpendSummaryItemSchema = z.object({
   sourceId: z.string().min(1),
   sourceName: z.string().min(1),
@@ -172,6 +176,7 @@ export type CreateLeadSource = z.infer<typeof createLeadSourceSchema>;
 export type UpdateLeadSource = z.infer<typeof updateLeadSourceSchema>;
 export type SourceSpendPlan = z.infer<typeof sourceSpendPlanSchema>;
 export type CreateSourceSpendPlan = z.infer<typeof createSourceSpendPlanSchema>;
+export type UpdateSourceSpendPlan = z.infer<typeof updateSourceSpendPlanSchema>;
 export type SourceSpendSummary = z.infer<typeof sourceSpendSummarySchema>;
 export type Lead = z.infer<typeof leadSchema>;
 export type CreateLead = z.infer<typeof createLeadSchema>;

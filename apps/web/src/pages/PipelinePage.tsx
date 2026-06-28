@@ -80,6 +80,7 @@ export function PipelinePage() {
   const { token } = useAuth();
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [pipeline, setPipeline] = useState<Lead[]>([]);
+  const [spendPlans, setSpendPlans] = useState<SourceSpendPlan[]>([]);
   const [spendSummary, setSpendSummary] = useState<SourceSpendSummary | null>(null);
   const [error, setError] = useState("");
   const [sourceError, setSourceError] = useState("");
@@ -96,6 +97,11 @@ export function PipelinePage() {
   const [spendAmount, setSpendAmount] = useState("400");
   const [spendStartDate, setSpendStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [spendEndDate, setSpendEndDate] = useState("");
+  const [editingSpendPlanId, setEditingSpendPlanId] = useState<string | null>(null);
+  const [editSpendFrequency, setEditSpendFrequency] = useState<SourceSpendPlan["frequency"]>("daily");
+  const [editSpendAmount, setEditSpendAmount] = useState("0");
+  const [editSpendStartDate, setEditSpendStartDate] = useState("");
+  const [editSpendEndDate, setEditSpendEndDate] = useState("");
   const currentMonth = new Date().toISOString().slice(0, 7);
 
   const totals = useMemo(() => {
@@ -127,6 +133,17 @@ export function PipelinePage() {
         }
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load pipeline."));
+  }, [spendSourceId, token]);
+
+  useEffect(() => {
+    if (!token || !spendSourceId) {
+      setSpendPlans([]);
+      return;
+    }
+
+    apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token)
+      .then(setSpendPlans)
+      .catch((err) => setSpendError(err instanceof Error ? err.message : "Could not load spend plans."));
   }, [spendSourceId, token]);
 
   async function createSource(event: FormEvent<HTMLFormElement>) {
@@ -221,12 +238,77 @@ export function PipelinePage() {
         },
         token
       );
-      const nextSummary = await apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token);
+      const [nextPlans, nextSummary] = await Promise.all([
+        apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token),
+        apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
+      ]);
+      setSpendPlans(nextPlans);
       setSpendSummary(nextSummary);
       setSpendAmount("400");
       setSpendEndDate("");
     } catch (err) {
       setSpendError(err instanceof Error ? err.message : "Could not create spend plan.");
+    }
+  }
+
+  function startEditingSpendPlan(plan: SourceSpendPlan) {
+    setEditingSpendPlanId(plan.id);
+    setEditSpendFrequency(plan.frequency);
+    setEditSpendAmount(String(plan.amount));
+    setEditSpendStartDate(plan.startDate);
+    setEditSpendEndDate(plan.endDate ?? "");
+    setSpendError("");
+  }
+
+  async function saveSpendPlan(planId: string) {
+    if (!token || !spendSourceId) {
+      return;
+    }
+
+    setSpendError("");
+    try {
+      await apiPatch<SourceSpendPlan>(
+        `/v1/lead-sources/${spendSourceId}/spend-plans/${planId}`,
+        {
+          frequency: editSpendFrequency,
+          amount: Number(editSpendAmount),
+          currency: "INR",
+          startDate: editSpendStartDate,
+          ...(editSpendEndDate ? { endDate: editSpendEndDate } : { endDate: null })
+        },
+        token
+      );
+      const [nextPlans, nextSummary] = await Promise.all([
+        apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token),
+        apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
+      ]);
+      setSpendPlans(nextPlans);
+      setSpendSummary(nextSummary);
+      setEditingSpendPlanId(null);
+    } catch (err) {
+      setSpendError(err instanceof Error ? err.message : "Could not update spend plan.");
+    }
+  }
+
+  async function deleteSpendPlan(planId: string) {
+    if (!token || !spendSourceId) {
+      return;
+    }
+
+    setSpendError("");
+    try {
+      await apiDelete<SourceSpendPlan>(`/v1/lead-sources/${spendSourceId}/spend-plans/${planId}`, token);
+      const [nextPlans, nextSummary] = await Promise.all([
+        apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token),
+        apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
+      ]);
+      setSpendPlans(nextPlans);
+      setSpendSummary(nextSummary);
+      if (editingSpendPlanId === planId) {
+        setEditingSpendPlanId(null);
+      }
+    } catch (err) {
+      setSpendError(err instanceof Error ? err.message : "Could not delete spend plan.");
     }
   }
 
@@ -441,6 +523,72 @@ export function PipelinePage() {
               <p className="text-sm text-neutral-500">No planned spend recorded for this month yet.</p>
             ) : null}
           </div>
+        </div>
+      </div>
+
+      <div className="rounded-md border border-line bg-white p-4">
+        <h3 className="text-lg font-semibold">Current source spend plans</h3>
+        <div className="mt-4 space-y-2">
+          {spendPlans.map((plan, index) => (
+            <div className="rounded border border-line px-3 py-2 text-sm" key={plan.id}>
+              {editingSpendPlanId === plan.id ? (
+                <div className="grid gap-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <select className="rounded border border-line px-3 py-2" onChange={(event) => setEditSpendFrequency(event.target.value as SourceSpendPlan["frequency"])} value={editSpendFrequency}>
+                      <option value="one_time">One time</option>
+                      <option value="daily">Daily</option>
+                      <option value="weekly">Weekly</option>
+                      <option value="monthly">Monthly</option>
+                    </select>
+                    <input className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setEditSpendAmount(event.target.value)} type="number" value={editSpendAmount} />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input className="rounded border border-line px-3 py-2" onChange={(event) => setEditSpendStartDate(event.target.value)} type="date" value={editSpendStartDate} />
+                    <input className="rounded border border-line px-3 py-2" onChange={(event) => setEditSpendEndDate(event.target.value)} type="date" value={editSpendEndDate} />
+                  </div>
+                  <div className="flex gap-2">
+                    <button className="rounded bg-neutral-900 px-3 py-1 text-white" onClick={() => saveSpendPlan(plan.id)} type="button">
+                      Save
+                    </button>
+                    <button className="rounded border border-line px-3 py-1" onClick={() => setEditingSpendPlanId(null)} type="button">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-medium">
+                      {titleCase(plan.frequency)} / INR {plan.amount}
+                    </div>
+                    <div className="text-neutral-500">
+                      {plan.startDate}
+                      {plan.endDate ? ` to ${plan.endDate}` : " onward"}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      aria-label={`Edit spend plan ${index + 1}`}
+                      className="rounded border border-line px-2 py-1"
+                      onClick={() => startEditingSpendPlan(plan)}
+                      type="button"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      aria-label={`Delete spend plan ${index + 1}`}
+                      className="rounded border border-line px-2 py-1 text-red-700"
+                      onClick={() => deleteSpendPlan(plan.id)}
+                      type="button"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+          {spendPlans.length === 0 ? <p className="text-sm text-neutral-500">No spend plans for the selected source yet.</p> : null}
         </div>
       </div>
 

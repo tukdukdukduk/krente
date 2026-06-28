@@ -44,6 +44,8 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     deleteLeadSource: vi.fn(),
     listSourceSpendPlans: vi.fn().mockResolvedValue([]),
     createSourceSpendPlan: vi.fn(),
+    updateSourceSpendPlan: vi.fn(),
+    deleteSourceSpendPlan: vi.fn(),
     listSourceSpendSummary: vi.fn(),
     listLeads: vi.fn().mockResolvedValue([]),
     createLead: vi.fn(),
@@ -329,5 +331,72 @@ describe("growth routes", () => {
     expect(response.status).toBe(200);
     expect(body.data).toMatchObject({ month: "2026-07", totalPlanned: 12400 });
     expect(store.listSourceSpendSummary).toHaveBeenCalledWith("apoorvdesigns", "2026-07");
+  });
+
+  it("updates an existing source spend plan", async () => {
+    const store = createStore({
+      updateSourceSpendPlan: vi.fn().mockResolvedValue({
+        id: "plan_1",
+        sourceId: "source_1",
+        frequency: "daily",
+        amount: 500,
+        currency: "INR",
+        startDate: "2026-07-01",
+        endDate: "2026-07-31",
+        status: "active"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/lead-sources/source_1/spend-plans/plan_1", {
+        method: "PATCH",
+        body: JSON.stringify({
+          frequency: "daily",
+          amount: 500,
+          currency: "INR",
+          startDate: "2026-07-01",
+          endDate: "2026-07-31"
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ id: "plan_1", amount: 500 });
+    expect(store.updateSourceSpendPlan).toHaveBeenCalledWith("apoorvdesigns", "source_1", "plan_1", "uid_123", {
+      frequency: "daily",
+      amount: 500,
+      currency: "INR",
+      startDate: "2026-07-01",
+      endDate: "2026-07-31"
+    });
+  });
+
+  it("archives a source spend plan instead of hard deleting it", async () => {
+    const store = createStore({
+      deleteSourceSpendPlan: vi.fn().mockResolvedValue({
+        id: "plan_1",
+        sourceId: "source_1",
+        frequency: "daily",
+        amount: 400,
+        currency: "INR",
+        startDate: "2026-07-01",
+        endDate: "2026-07-31",
+        status: "archived"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/lead-sources/source_1/spend-plans/plan_1", { method: "DELETE" }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ id: "plan_1", status: "archived" });
+    expect(store.deleteSourceSpendPlan).toHaveBeenCalledWith("apoorvdesigns", "source_1", "plan_1", "uid_123");
   });
 });

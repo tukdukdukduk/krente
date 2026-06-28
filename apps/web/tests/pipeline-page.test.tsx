@@ -48,6 +48,21 @@ describe("PipelinePage", () => {
         });
       }
 
+      if (path === "/v1/lead-sources/source_1/spend-plans") {
+        return Promise.resolve([
+          {
+            id: "plan_1",
+            sourceId: "source_1",
+            frequency: "daily",
+            amount: 400,
+            currency: "INR",
+            startDate: "2026-07-01",
+            endDate: "2026-07-31",
+            status: "active"
+          }
+        ]);
+      }
+
       return Promise.resolve([
         {
           id: "lead_1",
@@ -76,5 +91,7 @@ describe("PipelinePage", () => {
     expect(screen.getByText("This month planned spend")).toBeInTheDocument();
     expect(screen.getAllByText("INR 12400")).toHaveLength(2);
     expect(screen.getByText("Spend plans")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /edit spend plan 1/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /delete spend plan 1/i })).toBeInTheDocument();
   });
 });
