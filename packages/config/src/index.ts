@@ -1,0 +1,36 @@
+export const appRoutes = [
+  { path: "/dashboard", label: "Dashboard", section: "overview" },
+  { path: "/crm", label: "CRM", section: "relationships" },
+  { path: "/pipeline", label: "Pipeline", section: "growth" },
+  { path: "/leads", label: "Leads", section: "growth" },
+  { path: "/clients", label: "Clients", section: "relationships" },
+  { path: "/projects", label: "Projects", section: "delivery" },
+  { path: "/invoices", label: "Invoices", section: "money" },
+  { path: "/contracts", label: "Contracts", section: "documents" },
+  { path: "/payments", label: "Payments", section: "money" },
+  { path: "/settings", label: "Settings", section: "account" }
+] as const;
+
+export const publicRoutes = [
+  { path: "/login", label: "Login" },
+  { path: "/signup", label: "Sign up" }
+] as const;
+
+export const apiRouteGroups = [
+  "/v1/auth/session",
+  "/v1/workspaces",
+  "/v1/clients",
+  "/v1/leads",
+  "/v1/invoices",
+  "/v1/contracts",
+  "/v1/money",
+  "/v1/meetings",
+  "/v1/client-links",
+  "/v1/email",
+  "/v1/uploads/imagekit-signature",
+  "/v1/settings"
+] as const;
+
+export type AppRoutePath = (typeof appRoutes)[number]["path"];
+export type PublicRoutePath = (typeof publicRoutes)[number]["path"];
+export type ApiRouteGroup = (typeof apiRouteGroups)[number];

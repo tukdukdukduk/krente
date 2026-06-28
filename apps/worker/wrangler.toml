@@ -1,0 +1,6 @@
+name = "centralee-freelancer-api"
+main = "src/index.ts"
+compatibility_date = "2026-06-28"
+
+[vars]
+API_VERSION = "v1"

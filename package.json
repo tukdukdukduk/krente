@@ -1,0 +1,22 @@
+{
+  "name": "centralee-freelancer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Centralee Freelancer monorepo for the web app, API worker, and shared packages.",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev": "npm run dev -w @centralee/web",
+    "dev:web": "npm run dev -w @centralee/web",
+    "dev:worker": "npm run dev -w @centralee/worker",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}

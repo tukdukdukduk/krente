@@ -1,0 +1,23 @@
+{
+  "name": "@centralee/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@centralee/config": "file:../../packages/config",
+    "@centralee/shared": "file:../../packages/shared",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260628.1",
+    "typescript": "^5.5.4",
+    "vitest": "^4.1.9",
+    "wrangler": "^4.105.0"
+  }
+}
