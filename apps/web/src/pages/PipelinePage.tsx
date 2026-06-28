@@ -1,14 +1,90 @@
-import type { Lead } from "@centralee/shared";
+import type { Lead, LeadSource } from "@centralee/shared";
+import { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPatch } from "../lib/apiClient";
+import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
 
 const stages = ["new", "contacted", "qualified", "proposal", "won", "lost"] as const;
+const chartColors = ["#165c4a", "#d89122", "#3d6fb6", "#8b5a2b", "#7d6a55", "#222222"];
+
+type ChartDatum = {
+  label: string;
+  value: number;
+};
+
+function titleCase(value: string) {
+  return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function countBy(items: Lead[], getKey: (item: Lead) => string | null | undefined): ChartDatum[] {
+  const counts = new Map<string, number>();
+
+  for (const item of items) {
+    const key = getKey(item);
+    if (!key) {
+      continue;
+    }
+
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return Array.from(counts.entries()).map(([label, value]) => ({ label, value }));
+}
+
+function PieChart({ data, emptyLabel }: { data: ChartDatum[]; emptyLabel: string }) {
+  const total = data.reduce((sum, item) => sum + item.value, 0);
+  let cursor = 0;
+  const gradient =
+    total > 0
+      ? data
+          .map((item, index) => {
+            const start = cursor;
+            const end = cursor + (item.value / total) * 360;
+            cursor = end;
+            return `${chartColors[index % chartColors.length]} ${start}deg ${end}deg`;
+          })
+          .join(", ")
+      : "#e7e0d4 0deg 360deg";
+
+  return (
+    <div className="flex items-center gap-5">
+      <div
+        aria-label={total > 0 ? "Pipeline distribution chart" : emptyLabel}
+        className="h-28 w-28 shrink-0 rounded-full border border-line"
+        role="img"
+        style={{ background: `conic-gradient(${gradient})` }}
+      />
+      <div className="min-w-0 flex-1 space-y-2">
+        {total > 0 ? (
+          data.map((item, index) => (
+            <div className="flex items-center justify-between gap-3 text-sm" key={item.label}>
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: chartColors[index % chartColors.length] }}
+                />
+                <span className="truncate">{titleCase(item.label)}</span>
+              </span>
+              <span className="font-semibold">{item.value}</span>
+            </div>
+          ))
+        ) : (
+          <p className="text-sm text-neutral-500">{emptyLabel}</p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function PipelinePage() {
   const { token } = useAuth();
+  const [sources, setSources] = useState<LeadSource[]>([]);
   const [pipeline, setPipeline] = useState<Lead[]>([]);
   const [error, setError] = useState("");
+  const [sourceError, setSourceError] = useState("");
+  const [sourceName, setSourceName] = useState("");
+  const [sourceCategory, setSourceCategory] = useState("social");
+  const [sourceCostType, setSourceCostType] = useState("free");
 
   const totals = useMemo(() => {
     const active = pipeline.filter((lead) => lead.pipelineStatus === "active").length;
@@ -17,15 +93,48 @@ export function PipelinePage() {
     return { active, won, value };
   }, [pipeline]);
 
+  const sourceMix = useMemo(() => countBy(pipeline, (lead) => lead.sourceName), [pipeline]);
+  const stageMix = useMemo(() => countBy(pipeline, (lead) => lead.pipelineStage), [pipeline]);
+
   useEffect(() => {
     if (!token) {
       return;
     }
 
-    apiGet<Lead[]>("/v1/pipeline", token)
-      .then(setPipeline)
+    Promise.all([
+      apiGet<LeadSource[]>("/v1/lead-sources", token),
+      apiGet<Lead[]>("/v1/pipeline", token)
+    ])
+      .then(([nextSources, nextPipeline]) => {
+        setSources(nextSources);
+        setPipeline(nextPipeline);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load pipeline."));
   }, [token]);
+
+  async function createSource(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) {
+      return;
+    }
+
+    setSourceError("");
+    try {
+      const source = await apiPost<LeadSource>(
+        "/v1/lead-sources",
+        {
+          name: sourceName,
+          category: sourceCategory,
+          costType: sourceCostType
+        },
+        token
+      );
+      setSources((current) => [source, ...current]);
+      setSourceName("");
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : "Could not create source.");
+    }
+  }
 
   async function updateStage(leadId: string, pipelineStage: Lead["pipelineStage"]) {
     if (!token || !pipelineStage) {
@@ -46,6 +155,63 @@ export function PipelinePage() {
         </p>
       </div>
 
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
+        <form className="grid gap-3 rounded-md border border-line bg-white p-4 md:grid-cols-4" onSubmit={createSource}>
+          <div className="md:col-span-4">
+            <h3 className="text-lg font-semibold">Source setup</h3>
+            <p className="mt-1 text-sm text-neutral-500">
+              Add acquisition channels here, then use them when capturing leads.
+            </p>
+          </div>
+          <input
+            className="rounded border border-line px-3 py-2"
+            onChange={(event) => setSourceName(event.target.value)}
+            placeholder="Source name"
+            required
+            value={sourceName}
+          />
+          <select
+            className="rounded border border-line px-3 py-2"
+            onChange={(event) => setSourceCategory(event.target.value)}
+            value={sourceCategory}
+          >
+            <option value="social">Social</option>
+            <option value="marketplace">Marketplace</option>
+            <option value="referral">Referral</option>
+            <option value="ads">Ads</option>
+            <option value="organic">Organic</option>
+            <option value="outbound">Outbound</option>
+            <option value="other">Other</option>
+          </select>
+          <select
+            className="rounded border border-line px-3 py-2"
+            onChange={(event) => setSourceCostType(event.target.value)}
+            value={sourceCostType}
+          >
+            <option value="free">Free</option>
+            <option value="paid">Paid</option>
+            <option value="mixed">Mixed</option>
+          </select>
+          <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">
+            Add source
+          </button>
+          {sourceError ? <p className="text-sm text-red-600 md:col-span-4">{sourceError}</p> : null}
+        </form>
+
+        <div className="rounded-md border border-line bg-white p-4">
+          <h3 className="text-lg font-semibold">Sources</h3>
+          <div className="mt-4 space-y-2">
+            {sources.map((source) => (
+              <div className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm" key={source.id}>
+                <span className="font-medium">{source.name}</span>
+                <span className="text-neutral-500">{titleCase(source.category)} / {titleCase(source.costType)}</span>
+              </div>
+            ))}
+            {sources.length === 0 ? <p className="text-sm text-neutral-500">No sources yet.</p> : null}
+          </div>
+        </div>
+      </div>
+
       <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-md border border-line bg-white p-4">
           <p className="text-sm text-neutral-500">Active deals</p>
@@ -58,6 +224,24 @@ export function PipelinePage() {
         <div className="rounded-md border border-line bg-white p-4">
           <p className="text-sm text-neutral-500">Pipeline value</p>
           <p className="mt-3 text-2xl font-semibold">INR {totals.value}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-md border border-line bg-white p-4">
+          <div className="mb-4">
+            <h3 className="text-lg font-semibold">Source mix</h3>
+            <p className="mt-1 text-sm text-neutral-500">Promoted opportunities by acquisition channel.</p>
+          </div>
+          <PieChart data={sourceMix} emptyLabel="Push leads into the pipeline to see source distribution." />
+        </div>
+
+        <div className="rounded-md border border-line bg-white p-4">
+          <div className="mb-4">
+            <h3 className="text-lg font-semibold">Stage mix</h3>
+            <p className="mt-1 text-sm text-neutral-500">Current split across pipeline stages.</p>
+          </div>
+          <PieChart data={stageMix} emptyLabel="Pipeline stages will appear after a lead is promoted." />
         </div>
       </div>
 
