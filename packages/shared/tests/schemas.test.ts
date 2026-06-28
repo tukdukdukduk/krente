@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { clientSchema, imageKitSignatureRequestSchema, leadSchema, leadSourceSchema } from "../src/index";
+import {
+  clientSchema,
+  imageKitSignatureRequestSchema,
+  leadSchema,
+  leadSourceSchema,
+  sourceSpendPlanSchema
+} from "../src/index";
 
 describe("shared schemas", () => {
   it("defaults client records to active with no projects", () => {
@@ -38,6 +44,25 @@ describe("shared schemas", () => {
 
     expect(lead.pipelineStatus).toBe("not_started");
     expect(lead.pipelineStage).toBeNull();
+  });
+
+  it("models daily source spend plans with open or bounded dates", () => {
+    const plan = sourceSpendPlanSchema.parse({
+      id: "plan_1",
+      sourceId: "source_1",
+      frequency: "daily",
+      amount: 400,
+      currency: "INR",
+      startDate: "2026-07-01",
+      endDate: "2026-07-31"
+    });
+
+    expect(plan).toMatchObject({
+      frequency: "daily",
+      amount: 400,
+      currency: "INR",
+      status: "active"
+    });
   });
 
   it("accepts documented ImageKit upload contexts", () => {

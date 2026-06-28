@@ -32,6 +32,8 @@ export const clientSchema = z.object({
 export const leadSourceCategorySchema = z.enum(["social", "marketplace", "referral", "ads", "organic", "outbound", "other"]);
 export const leadSourceCostTypeSchema = z.enum(["free", "paid", "mixed"]);
 export const leadSourceStatusSchema = z.enum(["active", "archived"]);
+export const sourceSpendFrequencySchema = z.enum(["one_time", "daily", "weekly", "monthly"]);
+export const sourceSpendPlanStatusSchema = z.enum(["active", "archived"]);
 
 export const leadSourceSchema = z.object({
   id: z.string().min(1),
@@ -55,6 +57,43 @@ export const createLeadSourceSchema = z.object({
 
 export const updateLeadSourceSchema = createLeadSourceSchema.partial().extend({
   status: leadSourceStatusSchema.optional()
+});
+
+export const sourceSpendPlanSchema = z.object({
+  id: z.string().min(1),
+  sourceId: z.string().min(1),
+  frequency: sourceSpendFrequencySchema,
+  amount: z.number().nonnegative(),
+  currency: z.string().length(3).default("INR"),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  notes: z.string().optional(),
+  status: sourceSpendPlanStatusSchema.default("active"),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional()
+});
+
+export const createSourceSpendPlanSchema = z.object({
+  frequency: sourceSpendFrequencySchema,
+  amount: z.number().nonnegative(),
+  currency: z.string().trim().length(3).default("INR"),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  notes: z.string().trim().optional()
+});
+
+export const sourceSpendSummaryItemSchema = z.object({
+  sourceId: z.string().min(1),
+  sourceName: z.string().min(1),
+  totalPlanned: z.number().nonnegative(),
+  activePlans: z.number().int().nonnegative()
+});
+
+export const sourceSpendSummarySchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  currency: z.string().length(3).default("INR"),
+  totalPlanned: z.number().nonnegative(),
+  items: z.array(sourceSpendSummaryItemSchema)
 });
 
 export const pipelineStageSchema = z.enum(["new", "contacted", "qualified", "proposal", "won", "lost"]);
@@ -131,6 +170,9 @@ export type Client = z.infer<typeof clientSchema>;
 export type LeadSource = z.infer<typeof leadSourceSchema>;
 export type CreateLeadSource = z.infer<typeof createLeadSourceSchema>;
 export type UpdateLeadSource = z.infer<typeof updateLeadSourceSchema>;
+export type SourceSpendPlan = z.infer<typeof sourceSpendPlanSchema>;
+export type CreateSourceSpendPlan = z.infer<typeof createSourceSpendPlanSchema>;
+export type SourceSpendSummary = z.infer<typeof sourceSpendSummarySchema>;
 export type Lead = z.infer<typeof leadSchema>;
 export type CreateLead = z.infer<typeof createLeadSchema>;
 export type UpdateLead = z.infer<typeof updateLeadSchema>;

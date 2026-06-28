@@ -32,6 +32,22 @@ describe("PipelinePage", () => {
         ]);
       }
 
+      if (path === "/v1/pipeline/spend-summary") {
+        return Promise.resolve({
+          month: "2026-07",
+          currency: "INR",
+          totalPlanned: 12400,
+          items: [
+            {
+              sourceId: "source_1",
+              sourceName: "Facebook",
+              totalPlanned: 12400,
+              activePlans: 1
+            }
+          ]
+        });
+      }
+
       return Promise.resolve([
         {
           id: "lead_1",
@@ -57,5 +73,8 @@ describe("PipelinePage", () => {
     expect(screen.getByText("Website redesign")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /edit facebook/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /delete facebook/i })).toBeInTheDocument();
+    expect(screen.getByText("This month planned spend")).toBeInTheDocument();
+    expect(screen.getAllByText("INR 12400")).toHaveLength(2);
+    expect(screen.getByText("Spend plans")).toBeInTheDocument();
   });
 });

@@ -1,8 +1,11 @@
 import type {
+  CreateSourceSpendPlan,
   CreateLead,
   CreateLeadSource,
   Lead,
   LeadSource,
+  SourceSpendPlan,
+  SourceSpendSummary,
   UpdateLead,
   UpdateLeadSource,
   UpdatePipelineLead
@@ -161,6 +164,24 @@ function sourceFromDocument(document: FirestoreDocument): LeadSource {
   };
 }
 
+function spendPlanFromDocument(document: FirestoreDocument): SourceSpendPlan {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    sourceId: readString(fields, "sourceId") ?? "",
+    frequency: (readString(fields, "frequency") as SourceSpendPlan["frequency"] | undefined) ?? "daily",
+    amount: readNumber(fields, "amount") ?? 0,
+    currency: readString(fields, "currency") ?? "INR",
+    startDate: readString(fields, "startDate") ?? "",
+    endDate: readString(fields, "endDate"),
+    notes: readString(fields, "notes"),
+    status: (readString(fields, "status") as SourceSpendPlan["status"] | undefined) ?? "active",
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt")
+  };
+}
+
 function leadFromDocument(document: FirestoreDocument): Lead {
   const fields = document.fields;
   const pipelineStage = readString(fields, "pipelineStage") as Lead["pipelineStage"] | undefined;
@@ -204,6 +225,32 @@ function sourceFields(
     costType: { stringValue: input.costType },
     defaultCurrency: { stringValue: input.defaultCurrency },
     defaultCost: numberValue(input.defaultCost),
+    status: { stringValue: "active" },
+    createdAt: { stringValue: now },
+    updatedAt: { stringValue: now },
+    createdBy: { stringValue: userId },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function spendPlanFields(
+  workspaceId: string,
+  sourceId: string,
+  planId: string,
+  userId: string,
+  input: CreateSourceSpendPlan,
+  now: string
+): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: planId },
+    workspaceId: { stringValue: workspaceId },
+    sourceId: { stringValue: sourceId },
+    frequency: { stringValue: input.frequency },
+    amount: numberValue(input.amount),
+    currency: { stringValue: input.currency },
+    startDate: { stringValue: input.startDate },
+    endDate: stringValue(input.endDate),
+    notes: stringValue(input.notes),
     status: { stringValue: "active" },
     createdAt: { stringValue: now },
     updatedAt: { stringValue: now },
@@ -277,6 +324,72 @@ async function requireLeadSource(env: Env, workspaceId: string, sourceId: string
   return sourceFromDocument(document);
 }
 
+function parseDate(value: string) {
+  return new Date(`${value}T00:00:00.000Z`);
+}
+
+function formatDate(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function daysInMonth(year: number, monthIndex: number) {
+  return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+}
+
+function occurrenceCountForMonth(plan: SourceSpendPlan, month: string) {
+  const [yearText, monthText] = month.split("-");
+  const year = Number(yearText);
+  const monthIndex = Number(monthText) - 1;
+  const monthStart = new Date(Date.UTC(year, monthIndex, 1));
+  const monthEnd = new Date(Date.UTC(year, monthIndex, daysInMonth(year, monthIndex)));
+  const planStart = parseDate(plan.startDate);
+  const planEnd = plan.endDate ? parseDate(plan.endDate) : monthEnd;
+
+  if (planEnd < monthStart || planStart > monthEnd) {
+    return 0;
+  }
+
+  if (plan.frequency === "one_time") {
+    return planStart >= monthStart && planStart <= monthEnd ? 1 : 0;
+  }
+
+  if (plan.frequency === "daily") {
+    const overlapStart = planStart > monthStart ? planStart : monthStart;
+    const overlapEnd = planEnd < monthEnd ? planEnd : monthEnd;
+    const diff = overlapEnd.getTime() - overlapStart.getTime();
+    return diff >= 0 ? Math.floor(diff / 86_400_000) + 1 : 0;
+  }
+
+  if (plan.frequency === "weekly") {
+    const overlapStart = planStart > monthStart ? planStart : monthStart;
+    const overlapEnd = planEnd < monthEnd ? planEnd : monthEnd;
+    const daysBetween = Math.max(0, Math.floor((overlapStart.getTime() - planStart.getTime()) / 86_400_000));
+    const firstOffset = daysBetween % 7 === 0 ? 0 : 7 - (daysBetween % 7);
+    const firstOccurrence = new Date(overlapStart.getTime() + firstOffset * 86_400_000);
+
+    if (firstOccurrence > overlapEnd) {
+      return 0;
+    }
+
+    return Math.floor((overlapEnd.getTime() - firstOccurrence.getTime()) / (7 * 86_400_000)) + 1;
+  }
+
+  const scheduledDay = planStart.getUTCDate();
+  const occurrenceDay = Math.min(scheduledDay, daysInMonth(year, monthIndex));
+  const occurrenceDate = new Date(Date.UTC(year, monthIndex, occurrenceDay));
+
+  if (occurrenceDate < planStart || occurrenceDate < monthStart || occurrenceDate > monthEnd || occurrenceDate > planEnd) {
+    return 0;
+  }
+
+  return 1;
+}
+
+async function listAllLeadSources(env: Env, workspaceId: string) {
+  const documents = await listDocuments(env, `workspaces/${workspaceId}/leadSources`);
+  return documents.map(sourceFromDocument);
+}
+
 export function createFirestoreGrowthStore(env: Env): GrowthStore {
   return {
     async listLeadSources(workspaceId) {
@@ -331,6 +444,62 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       ]);
 
       return requireLeadSource(env, workspaceId, sourceId);
+    },
+
+    async listSourceSpendPlans(workspaceId, sourceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/leadSources/${sourceId}/spendPlans`);
+      return documents
+        .map(spendPlanFromDocument)
+        .filter((plan) => plan.status === "active")
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    },
+
+    async createSourceSpendPlan(workspaceId, sourceId, userId, input) {
+      const planId = crypto.randomUUID();
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        createWrite(
+          env,
+          `workspaces/${workspaceId}/leadSources/${sourceId}/spendPlans/${planId}`,
+          spendPlanFields(workspaceId, sourceId, planId, userId, input, now)
+        )
+      ]);
+
+      return {
+        id: planId,
+        sourceId,
+        ...input,
+        status: "active",
+        createdAt: now,
+        updatedAt: now
+      };
+    },
+
+    async listSourceSpendSummary(workspaceId, month) {
+      const sources = await listAllLeadSources(env, workspaceId);
+      const items: SourceSpendSummary["items"] = [];
+
+      for (const source of sources) {
+        const plans = await this.listSourceSpendPlans(workspaceId, source.id);
+        const totalPlanned = plans.reduce((sum, plan) => sum + occurrenceCountForMonth(plan, month) * plan.amount, 0);
+
+        if (totalPlanned > 0 || plans.length > 0) {
+          items.push({
+            sourceId: source.id,
+            sourceName: source.name,
+            totalPlanned,
+            activePlans: plans.length
+          });
+        }
+      }
+
+      return {
+        month,
+        currency: "INR",
+        totalPlanned: items.reduce((sum, item) => sum + item.totalPlanned, 0),
+        items: items.sort((a, b) => b.totalPlanned - a.totalPlanned)
+      };
     },
 
     async listLeads(workspaceId) {

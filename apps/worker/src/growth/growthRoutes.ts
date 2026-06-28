@@ -1,13 +1,17 @@
 import {
+  createSourceSpendPlanSchema,
   createLeadSchema,
   createLeadSourceSchema,
   updateLeadSchema,
   updateLeadSourceSchema,
   updatePipelineLeadSchema,
+  type CreateSourceSpendPlan,
   type CreateLead,
   type CreateLeadSource,
   type Lead,
   type LeadSource,
+  type SourceSpendPlan,
+  type SourceSpendSummary,
   type UpdateLead,
   type UpdateLeadSource,
   type UpdatePipelineLead
@@ -26,6 +30,9 @@ export type GrowthStore = {
   createLeadSource(workspaceId: string, userId: string, input: CreateLeadSource): Promise<LeadSource>;
   updateLeadSource(workspaceId: string, sourceId: string, userId: string, input: UpdateLeadSource): Promise<LeadSource>;
   deleteLeadSource(workspaceId: string, sourceId: string, userId: string): Promise<LeadSource>;
+  listSourceSpendPlans(workspaceId: string, sourceId: string): Promise<SourceSpendPlan[]>;
+  createSourceSpendPlan(workspaceId: string, sourceId: string, userId: string, input: CreateSourceSpendPlan): Promise<SourceSpendPlan>;
+  listSourceSpendSummary(workspaceId: string, month: string): Promise<SourceSpendSummary>;
   listLeads(workspaceId: string): Promise<Lead[]>;
   createLead(workspaceId: string, userId: string, input: CreateLead): Promise<Lead>;
   updateLead(workspaceId: string, leadId: string, userId: string, input: UpdateLead): Promise<Lead>;
@@ -140,6 +147,24 @@ export async function routeGrowthRequest(
       return errorResponse("method_not_allowed", "Use PATCH or DELETE for lead source updates.", 405);
     }
 
+    if (parts[0] === "v1" && parts[1] === "lead-sources" && parts[2] && parts[3] === "spend-plans" && parts.length === 4) {
+      if (request.method === "GET") {
+        return jsonResponse(await store.listSourceSpendPlans(workspaceId, parts[2]));
+      }
+
+      if (request.method === "POST") {
+        const parsed = createSourceSpendPlanSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the spend plan fields and try again.", 400);
+        }
+
+        return jsonResponse(await store.createSourceSpendPlan(workspaceId, parts[2], user.uid, parsed.data));
+      }
+
+      return errorResponse("method_not_allowed", "Use GET or POST for source spend plans.", 405);
+    }
+
     if (url.pathname === "/v1/leads") {
       if (request.method === "GET") {
         return jsonResponse(await store.listLeads(workspaceId));
@@ -181,11 +206,23 @@ export async function routeGrowthRequest(
     }
 
     if (url.pathname === "/v1/pipeline") {
-      if (request.method !== "GET") {
-        return errorResponse("method_not_allowed", "Use GET for pipeline lookup.", 405);
+      if (request.method === "GET") {
+        return jsonResponse(await store.listPipeline(workspaceId));
       }
 
-      return jsonResponse(await store.listPipeline(workspaceId));
+      return errorResponse("method_not_allowed", "Use GET for pipeline lookup.", 405);
+    }
+
+    if (url.pathname === "/v1/pipeline/spend-summary") {
+      if (request.method !== "GET") {
+        return errorResponse("method_not_allowed", "Use GET for pipeline spend summary lookup.", 405);
+      }
+
+      const requestedMonth = url.searchParams.get("month");
+      const defaultMonth = new Date().toISOString().slice(0, 7);
+      const month = requestedMonth && /^\d{4}-\d{2}$/.test(requestedMonth) ? requestedMonth : defaultMonth;
+
+      return jsonResponse(await store.listSourceSpendSummary(workspaceId, month));
     }
 
     if (parts[0] === "v1" && parts[1] === "pipeline" && parts[2] && parts.length === 3) {

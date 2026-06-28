@@ -1,4 +1,4 @@
-import type { Lead, LeadSource } from "@centralee/shared";
+import type { Lead, LeadSource, SourceSpendPlan, SourceSpendSummary } from "@centralee/shared";
 import { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
@@ -80,8 +80,10 @@ export function PipelinePage() {
   const { token } = useAuth();
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [pipeline, setPipeline] = useState<Lead[]>([]);
+  const [spendSummary, setSpendSummary] = useState<SourceSpendSummary | null>(null);
   const [error, setError] = useState("");
   const [sourceError, setSourceError] = useState("");
+  const [spendError, setSpendError] = useState("");
   const [sourceName, setSourceName] = useState("");
   const [sourceCategory, setSourceCategory] = useState("social");
   const [sourceCostType, setSourceCostType] = useState("free");
@@ -89,6 +91,12 @@ export function PipelinePage() {
   const [editSourceName, setEditSourceName] = useState("");
   const [editSourceCategory, setEditSourceCategory] = useState("social");
   const [editSourceCostType, setEditSourceCostType] = useState("free");
+  const [spendSourceId, setSpendSourceId] = useState("");
+  const [spendFrequency, setSpendFrequency] = useState<SourceSpendPlan["frequency"]>("daily");
+  const [spendAmount, setSpendAmount] = useState("400");
+  const [spendStartDate, setSpendStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [spendEndDate, setSpendEndDate] = useState("");
+  const currentMonth = new Date().toISOString().slice(0, 7);
 
   const totals = useMemo(() => {
     const active = pipeline.filter((lead) => lead.pipelineStatus === "active").length;
@@ -107,14 +115,19 @@ export function PipelinePage() {
 
     Promise.all([
       apiGet<LeadSource[]>("/v1/lead-sources", token),
-      apiGet<Lead[]>("/v1/pipeline", token)
+      apiGet<Lead[]>("/v1/pipeline", token),
+      apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
     ])
-      .then(([nextSources, nextPipeline]) => {
+      .then(([nextSources, nextPipeline, nextSpendSummary]) => {
         setSources(nextSources);
         setPipeline(nextPipeline);
+        setSpendSummary(nextSpendSummary);
+        if (!spendSourceId && nextSources[0]) {
+          setSpendSourceId(nextSources[0].id);
+        }
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load pipeline."));
-  }, [token]);
+  }, [spendSourceId, token]);
 
   async function createSource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -186,6 +199,34 @@ export function PipelinePage() {
       }
     } catch (err) {
       setSourceError(err instanceof Error ? err.message : "Could not delete source.");
+    }
+  }
+
+  async function createSpendPlan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || !spendSourceId) {
+      return;
+    }
+
+    setSpendError("");
+    try {
+      await apiPost<SourceSpendPlan>(
+        `/v1/lead-sources/${spendSourceId}/spend-plans`,
+        {
+          frequency: spendFrequency,
+          amount: Number(spendAmount),
+          currency: "INR",
+          startDate: spendStartDate,
+          ...(spendEndDate ? { endDate: spendEndDate } : {})
+        },
+        token
+      );
+      const nextSummary = await apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token);
+      setSpendSummary(nextSummary);
+      setSpendAmount("400");
+      setSpendEndDate("");
+    } catch (err) {
+      setSpendError(err instanceof Error ? err.message : "Could not create spend plan.");
     }
   }
 
@@ -341,6 +382,65 @@ export function PipelinePage() {
         <div className="rounded-md border border-line bg-white p-4">
           <p className="text-sm text-neutral-500">Pipeline value</p>
           <p className="mt-3 text-2xl font-semibold">INR {totals.value}</p>
+        </div>
+        <div className="rounded-md border border-line bg-white p-4 md:col-span-3 lg:col-span-1">
+          <p className="text-sm text-neutral-500">This month planned spend</p>
+          <p className="mt-3 text-2xl font-semibold">INR {spendSummary?.totalPlanned ?? 0}</p>
+          <p className="mt-2 text-sm text-neutral-500">{spendSummary?.month ?? currentMonth}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+        <form className="grid gap-3 rounded-md border border-line bg-white p-4" onSubmit={createSpendPlan}>
+          <div>
+            <h3 className="text-lg font-semibold">Spend plans</h3>
+            <p className="mt-1 text-sm text-neutral-500">
+              Add recurring or one-time spend rules per source. For daily ads, set amount per day and the end date if known.
+            </p>
+          </div>
+          <select className="rounded border border-line px-3 py-2" onChange={(event) => setSpendSourceId(event.target.value)} value={spendSourceId}>
+            <option value="">Choose source</option>
+            {sources.map((source) => (
+              <option key={source.id} value={source.id}>
+                {source.name}
+              </option>
+            ))}
+          </select>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select className="rounded border border-line px-3 py-2" onChange={(event) => setSpendFrequency(event.target.value as SourceSpendPlan["frequency"])} value={spendFrequency}>
+              <option value="one_time">One time</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            <input className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setSpendAmount(event.target.value)} placeholder="Amount" required type="number" value={spendAmount} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input className="rounded border border-line px-3 py-2" onChange={(event) => setSpendStartDate(event.target.value)} required type="date" value={spendStartDate} />
+            <input className="rounded border border-line px-3 py-2" onChange={(event) => setSpendEndDate(event.target.value)} type="date" value={spendEndDate} />
+          </div>
+          <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">
+            Add spend plan
+          </button>
+          {spendError ? <p className="text-sm text-red-600">{spendError}</p> : null}
+        </form>
+
+        <div className="rounded-md border border-line bg-white p-4">
+          <h3 className="text-lg font-semibold">Monthly spend by source</h3>
+          <div className="mt-4 space-y-2">
+            {spendSummary?.items.map((item) => (
+              <div className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm" key={item.sourceId}>
+                <div>
+                  <div className="font-medium">{item.sourceName}</div>
+                  <div className="text-neutral-500">{item.activePlans} active plan{item.activePlans === 1 ? "" : "s"}</div>
+                </div>
+                <div className="font-semibold">INR {item.totalPlanned}</div>
+              </div>
+            ))}
+            {!spendSummary || spendSummary.items.length === 0 ? (
+              <p className="text-sm text-neutral-500">No planned spend recorded for this month yet.</p>
+            ) : null}
+          </div>
         </div>
       </div>
 

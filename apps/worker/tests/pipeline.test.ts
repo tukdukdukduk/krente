@@ -42,6 +42,9 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     createLeadSource: vi.fn(),
     updateLeadSource: vi.fn(),
     deleteLeadSource: vi.fn(),
+    listSourceSpendPlans: vi.fn().mockResolvedValue([]),
+    createSourceSpendPlan: vi.fn(),
+    listSourceSpendSummary: vi.fn(),
     listLeads: vi.fn().mockResolvedValue([]),
     createLead: vi.fn(),
     updateLead: vi.fn(),
@@ -256,5 +259,75 @@ describe("growth routes", () => {
     expect(response.status).toBe(200);
     expect(body.data).toMatchObject({ id: "source_1", status: "archived" });
     expect(store.deleteLeadSource).toHaveBeenCalledWith("apoorvdesigns", "source_1", "uid_123");
+  });
+
+  it("creates daily spend plans for a source", async () => {
+    const store = createStore({
+      createSourceSpendPlan: vi.fn().mockResolvedValue({
+        id: "plan_1",
+        sourceId: "source_1",
+        frequency: "daily",
+        amount: 400,
+        currency: "INR",
+        startDate: "2026-07-01",
+        endDate: "2026-07-31",
+        status: "active"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/lead-sources/source_1/spend-plans", {
+        method: "POST",
+        body: JSON.stringify({
+          frequency: "daily",
+          amount: 400,
+          currency: "INR",
+          startDate: "2026-07-01",
+          endDate: "2026-07-31"
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ sourceId: "source_1", frequency: "daily", amount: 400 });
+    expect(store.createSourceSpendPlan).toHaveBeenCalledWith("apoorvdesigns", "source_1", "uid_123", {
+      frequency: "daily",
+      amount: 400,
+      currency: "INR",
+      startDate: "2026-07-01",
+      endDate: "2026-07-31"
+    });
+  });
+
+  it("returns monthly source spend totals", async () => {
+    const store = createStore({
+      listSourceSpendSummary: vi.fn().mockResolvedValue({
+        month: "2026-07",
+        currency: "INR",
+        totalPlanned: 12400,
+        items: [
+          {
+            sourceId: "source_1",
+            sourceName: "Facebook",
+            totalPlanned: 12400,
+            activePlans: 1
+          }
+        ]
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/pipeline/spend-summary?month=2026-07"),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ month: "2026-07", totalPlanned: 12400 });
+    expect(store.listSourceSpendSummary).toHaveBeenCalledWith("apoorvdesigns", "2026-07");
   });
 });
