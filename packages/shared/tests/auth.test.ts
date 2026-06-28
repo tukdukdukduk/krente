@@ -10,6 +10,7 @@ import {
 describe("shared auth contracts", () => {
   it("accepts and rejects the fixed freelancer type list", () => {
     expect(freelancerTypeSchema.parse("web_developer")).toBe("web_developer");
+    expect(freelancerTypeSchema.parse("backend_developer")).toBe("backend_developer");
     expect(freelancerTypeSchema.parse("video_editor")).toBe("video_editor");
     expect(() => freelancerTypeSchema.parse("custom_ai_wizard")).toThrow();
   });
