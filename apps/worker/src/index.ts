@@ -1,11 +1,8 @@
 import { routeRequest } from "./router";
-
-export interface Env {
-  API_VERSION: string;
-}
+import type { Env } from "./env";
 
 export default {
-  fetch(request: Request, _env: Env, _ctx: ExecutionContext) {
-    return routeRequest(request);
+  fetch(request: Request, env: Env, _ctx: ExecutionContext) {
+    return routeRequest(request, env);
   }
 };

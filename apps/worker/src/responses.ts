@@ -2,6 +2,10 @@ export type ApiErrorCode =
   | "not_found"
   | "method_not_allowed"
   | "missing_authorization"
+  | "invalid_authorization"
+  | "validation_error"
+  | "username_unavailable"
+  | "provider_error"
   | "not_implemented";
 
 export function createRequestId() {

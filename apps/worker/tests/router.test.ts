@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { routeRequest } from "../src/router";
 
+const testEnv = {
+  API_VERSION: "v1",
+  FIREBASE_PROJECT_ID: "centralee-test",
+  FIREBASE_CLIENT_EMAIL: "firebase@centralee.test",
+  FIREBASE_PRIVATE_KEY: "test-private-key",
+  FIREBASE_WEB_API_KEY: "test-web-api-key",
+  BREVO_API_KEY: "test-brevo-key",
+  AUTH_EMAIL_FROM: "Auth <auth@centralee.test>",
+  PUBLIC_APP_URL: "https://app.centralee.test"
+};
+
 type JsonBody = {
   data?: unknown;
   error?: {
@@ -16,7 +27,7 @@ async function readJson(response: Response) {
 
 describe("worker router", () => {
   it("responds to health checks", async () => {
-    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/health"));
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/health"), testEnv);
     const body = await readJson(response);
 
     expect(response.status).toBe(200);
@@ -25,15 +36,32 @@ describe("worker router", () => {
   });
 
   it("requires authorization for session lookup", async () => {
-    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/auth/session"));
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/auth/session"), testEnv);
     const body = await readJson(response);
 
     expect(response.status).toBe(401);
     expect(body.error?.code).toBe("missing_authorization");
   });
 
+  it("rejects invalid auth email-link input", async () => {
+    const response = await routeRequest(
+      new Request("https://apifreelancer.centralee.com/v1/auth/email-link", {
+        method: "POST",
+        body: JSON.stringify({ intent: "signup" }),
+        headers: {
+          "content-type": "application/json"
+        }
+      }),
+      testEnv
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(400);
+    expect(body.error?.code).toBe("validation_error");
+  });
+
   it("keeps documented route groups reserved until product logic is added", async () => {
-    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/clients"));
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/clients"), testEnv);
     const body = await readJson(response);
 
     expect(response.status).toBe(501);
@@ -42,7 +70,7 @@ describe("worker router", () => {
   });
 
   it("returns not found for unknown routes", async () => {
-    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/unknown"));
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/unknown"), testEnv);
     const body = await readJson(response);
 
     expect(response.status).toBe(404);
