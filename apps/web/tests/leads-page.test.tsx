@@ -101,4 +101,36 @@ describe("LeadsPage", () => {
       expect(screen.queryByText("Website redesign retainer")).not.toBeInTheDocument();
     });
   });
+
+  it("lets the user fast switch lead status from the table dropdown", async () => {
+    apiPatch.mockResolvedValue({
+      id: "lead_1",
+      title: "Website redesign",
+      contactName: "Meera",
+      sourceId: "source_1",
+      sourceName: "Facebook",
+      sourceCostType: "paid",
+      leadStatus: "closed",
+      value: 50000,
+      currency: "INR",
+      pipelineStatus: "not_started",
+      pipelineStage: null
+    });
+
+    render(<LeadsPage />);
+
+    expect(await screen.findByText("Website redesign")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Lead quick status lead_1"), { target: { value: "closed" } });
+
+    await waitFor(() => {
+      expect(apiPatch).toHaveBeenCalledWith(
+        "/v1/leads/lead_1",
+        { leadStatus: "closed" },
+        "firebase-token"
+      );
+    });
+
+    expect(screen.getByLabelText("Lead quick status lead_1")).toHaveValue("closed");
+  });
 });

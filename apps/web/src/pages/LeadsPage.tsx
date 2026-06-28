@@ -12,10 +12,6 @@ const LEAD_STATUS_OPTIONS: Array<{ value: Lead["leadStatus"]; label: string }> =
   { value: "lost", label: "Lost" }
 ];
 
-function leadStatusLabel(status: Lead["leadStatus"]) {
-  return LEAD_STATUS_OPTIONS.find((option) => option.value === status)?.label ?? status;
-}
-
 export function LeadsPage() {
   const { token } = useAuth();
   const [sources, setSources] = useState<LeadSource[]>([]);
@@ -164,6 +160,25 @@ export function LeadsPage() {
       stopEditingLead();
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Could not update lead.");
+    }
+  }
+
+  async function updateLeadStatus(leadId: string, nextStatus: Lead["leadStatus"]) {
+    if (!token) {
+      return;
+    }
+
+    setLeadError("");
+
+    try {
+      const updated = await apiPatch<Lead>(`/v1/leads/${leadId}`, { leadStatus: nextStatus }, token);
+      setLeads((current) => current.map((lead) => (lead.id === leadId ? updated : lead)));
+
+      if (editingLeadId === leadId) {
+        setEditingLeadStatus(updated.leadStatus);
+      }
+    } catch (err) {
+      setLeadError(err instanceof Error ? err.message : "Could not update lead status.");
     }
   }
 
@@ -317,7 +332,18 @@ export function LeadsPage() {
                         ))}
                       </select>
                     ) : (
-                      leadStatusLabel(lead.leadStatus)
+                      <select
+                        aria-label={`Lead quick status ${lead.id}`}
+                        className="rounded border border-line px-3 py-2"
+                        onChange={(event) => updateLeadStatus(lead.id, event.target.value as Lead["leadStatus"])}
+                        value={lead.leadStatus}
+                      >
+                        {LEAD_STATUS_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
                     )}
                   </td>
                   <td className="p-3">{lead.pipelineStatus === "not_started" ? "Not in pipeline" : lead.pipelineStage}</td>
