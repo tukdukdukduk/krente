@@ -25,6 +25,7 @@ export type GrowthStore = {
   listLeadSources(workspaceId: string): Promise<LeadSource[]>;
   createLeadSource(workspaceId: string, userId: string, input: CreateLeadSource): Promise<LeadSource>;
   updateLeadSource(workspaceId: string, sourceId: string, userId: string, input: UpdateLeadSource): Promise<LeadSource>;
+  deleteLeadSource(workspaceId: string, sourceId: string, userId: string): Promise<LeadSource>;
   listLeads(workspaceId: string): Promise<Lead[]>;
   createLead(workspaceId: string, userId: string, input: CreateLead): Promise<Lead>;
   updateLead(workspaceId: string, leadId: string, userId: string, input: UpdateLead): Promise<Lead>;
@@ -122,17 +123,21 @@ export async function routeGrowthRequest(
     }
 
     if (parts[0] === "v1" && parts[1] === "lead-sources" && parts[2] && parts.length === 3) {
-      if (request.method !== "PATCH") {
-        return errorResponse("method_not_allowed", "Use PATCH for lead source updates.", 405);
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteLeadSource(workspaceId, parts[2], user.uid));
       }
 
-      const parsed = updateLeadSourceSchema.safeParse(await jsonBody(request));
+      if (request.method === "PATCH") {
+        const parsed = updateLeadSourceSchema.safeParse(await jsonBody(request));
 
-      if (!parsed.success) {
-        return errorResponse("validation_error", "Check the lead source fields and try again.", 400);
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the lead source fields and try again.", 400);
+        }
+
+        return jsonResponse(await store.updateLeadSource(workspaceId, parts[2], user.uid, parsed.data));
       }
 
-      return jsonResponse(await store.updateLeadSource(workspaceId, parts[2], user.uid, parsed.data));
+      return errorResponse("method_not_allowed", "Use PATCH or DELETE for lead source updates.", 405);
     }
 
     if (url.pathname === "/v1/leads") {

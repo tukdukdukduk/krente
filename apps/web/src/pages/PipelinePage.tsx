@@ -2,7 +2,7 @@ import type { Lead, LeadSource } from "@centralee/shared";
 import { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 
 const stages = ["new", "contacted", "qualified", "proposal", "won", "lost"] as const;
 const chartColors = ["#165c4a", "#d89122", "#3d6fb6", "#8b5a2b", "#7d6a55", "#222222"];
@@ -85,6 +85,10 @@ export function PipelinePage() {
   const [sourceName, setSourceName] = useState("");
   const [sourceCategory, setSourceCategory] = useState("social");
   const [sourceCostType, setSourceCostType] = useState("free");
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
+  const [editSourceName, setEditSourceName] = useState("");
+  const [editSourceCategory, setEditSourceCategory] = useState("social");
+  const [editSourceCostType, setEditSourceCostType] = useState("free");
 
   const totals = useMemo(() => {
     const active = pipeline.filter((lead) => lead.pipelineStatus === "active").length;
@@ -133,6 +137,55 @@ export function PipelinePage() {
       setSourceName("");
     } catch (err) {
       setSourceError(err instanceof Error ? err.message : "Could not create source.");
+    }
+  }
+
+  function startEditingSource(source: LeadSource) {
+    setEditingSourceId(source.id);
+    setEditSourceName(source.name);
+    setEditSourceCategory(source.category);
+    setEditSourceCostType(source.costType);
+    setSourceError("");
+  }
+
+  async function saveSource(sourceId: string) {
+    if (!token) {
+      return;
+    }
+
+    setSourceError("");
+    try {
+      const updated = await apiPatch<LeadSource>(
+        `/v1/lead-sources/${sourceId}`,
+        {
+          name: editSourceName,
+          category: editSourceCategory,
+          costType: editSourceCostType
+        },
+        token
+      );
+
+      setSources((current) => current.map((source) => (source.id === sourceId ? updated : source)));
+      setEditingSourceId(null);
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : "Could not update source.");
+    }
+  }
+
+  async function deleteSource(source: LeadSource) {
+    if (!token) {
+      return;
+    }
+
+    setSourceError("");
+    try {
+      await apiDelete<LeadSource>(`/v1/lead-sources/${source.id}`, token);
+      setSources((current) => current.filter((currentSource) => currentSource.id !== source.id));
+      if (editingSourceId === source.id) {
+        setEditingSourceId(null);
+      }
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : "Could not delete source.");
     }
   }
 
@@ -202,9 +255,73 @@ export function PipelinePage() {
           <h3 className="text-lg font-semibold">Sources</h3>
           <div className="mt-4 space-y-2">
             {sources.map((source) => (
-              <div className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm" key={source.id}>
-                <span className="font-medium">{source.name}</span>
-                <span className="text-neutral-500">{titleCase(source.category)} / {titleCase(source.costType)}</span>
+              <div className="rounded border border-line px-3 py-2 text-sm" key={source.id}>
+                {editingSourceId === source.id ? (
+                  <div className="grid gap-2">
+                    <input
+                      className="rounded border border-line px-3 py-2"
+                      onChange={(event) => setEditSourceName(event.target.value)}
+                      value={editSourceName}
+                    />
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <select
+                        className="rounded border border-line px-3 py-2"
+                        onChange={(event) => setEditSourceCategory(event.target.value)}
+                        value={editSourceCategory}
+                      >
+                        <option value="social">Social</option>
+                        <option value="marketplace">Marketplace</option>
+                        <option value="referral">Referral</option>
+                        <option value="ads">Ads</option>
+                        <option value="organic">Organic</option>
+                        <option value="outbound">Outbound</option>
+                        <option value="other">Other</option>
+                      </select>
+                      <select
+                        className="rounded border border-line px-3 py-2"
+                        onChange={(event) => setEditSourceCostType(event.target.value)}
+                        value={editSourceCostType}
+                      >
+                        <option value="free">Free</option>
+                        <option value="paid">Paid</option>
+                        <option value="mixed">Mixed</option>
+                      </select>
+                    </div>
+                    <div className="flex gap-2">
+                      <button className="rounded bg-neutral-900 px-3 py-1 text-white" onClick={() => saveSource(source.id)} type="button">
+                        Save
+                      </button>
+                      <button className="rounded border border-line px-3 py-1" onClick={() => setEditingSourceId(null)} type="button">
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{source.name}</div>
+                      <div className="text-neutral-500">{titleCase(source.category)} / {titleCase(source.costType)}</div>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        aria-label={`Edit ${source.name}`}
+                        className="rounded border border-line px-2 py-1"
+                        onClick={() => startEditingSource(source)}
+                        type="button"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        aria-label={`Delete ${source.name}`}
+                        className="rounded border border-line px-2 py-1 text-red-700"
+                        onClick={() => deleteSource(source)}
+                        type="button"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
             {sources.length === 0 ? <p className="text-sm text-neutral-500">No sources yet.</p> : null}

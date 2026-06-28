@@ -9,11 +9,13 @@ vi.mock("../src/auth/AuthProvider", () => ({
 const apiGet = vi.fn();
 const apiPost = vi.fn();
 const apiPatch = vi.fn();
+const apiDelete = vi.fn();
 
 vi.mock("../src/lib/apiClient", () => ({
   apiGet: (...args: unknown[]) => apiGet(...args),
   apiPost: (...args: unknown[]) => apiPost(...args),
-  apiPatch: (...args: unknown[]) => apiPatch(...args)
+  apiPatch: (...args: unknown[]) => apiPatch(...args),
+  apiDelete: (...args: unknown[]) => apiDelete(...args)
 }));
 
 describe("PipelinePage", () => {
@@ -21,6 +23,7 @@ describe("PipelinePage", () => {
     apiGet.mockReset();
     apiPost.mockReset();
     apiPatch.mockReset();
+    apiDelete.mockReset();
     apiGet.mockImplementation((path: string) => {
       if (path === "/v1/lead-sources") {
         return Promise.resolve([
@@ -52,5 +55,7 @@ describe("PipelinePage", () => {
     expect(await screen.findByText("Source mix")).toBeInTheDocument();
     expect(screen.getByText("Stage mix")).toBeInTheDocument();
     expect(screen.getByText("Website redesign")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /edit facebook/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /delete facebook/i })).toBeInTheDocument();
   });
 });

@@ -267,11 +267,24 @@ async function requireLead(env: Env, workspaceId: string, leadId: string) {
   return leadFromDocument(document);
 }
 
+async function requireLeadSource(env: Env, workspaceId: string, sourceId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/leadSources/${sourceId}`);
+
+  if (!document) {
+    throw new Error(`Lead source ${sourceId} not found`);
+  }
+
+  return sourceFromDocument(document);
+}
+
 export function createFirestoreGrowthStore(env: Env): GrowthStore {
   return {
     async listLeadSources(workspaceId) {
       const documents = await listDocuments(env, `workspaces/${workspaceId}/leadSources`);
-      return documents.map(sourceFromDocument).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      return documents
+        .map(sourceFromDocument)
+        .filter((source) => source.status === "active")
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
     },
 
     async createLeadSource(workspaceId, userId, input) {
@@ -304,6 +317,20 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       return sourceFromDocument(updated);
+    },
+
+    async deleteLeadSource(workspaceId, sourceId, userId) {
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/leadSources/${sourceId}`, {
+          status: { stringValue: "archived" },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      ]);
+
+      return requireLeadSource(env, workspaceId, sourceId);
     },
 
     async listLeads(workspaceId) {

@@ -41,6 +41,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listLeadSources: vi.fn().mockResolvedValue([]),
     createLeadSource: vi.fn(),
     updateLeadSource: vi.fn(),
+    deleteLeadSource: vi.fn(),
     listLeads: vi.fn().mockResolvedValue([]),
     createLead: vi.fn(),
     updateLead: vi.fn(),
@@ -202,5 +203,58 @@ describe("growth routes", () => {
     expect(store.updatePipelineLead).toHaveBeenCalledWith("apoorvdesigns", "lead_1", "uid_123", {
       pipelineStage: "qualified"
     });
+  });
+
+  it("updates lead source metadata", async () => {
+    const store = createStore({
+      updateLeadSource: vi.fn().mockResolvedValue({
+        id: "source_1",
+        name: "Facebook Ads",
+        category: "ads",
+        costType: "paid",
+        status: "active"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/lead-sources/source_1", {
+        method: "PATCH",
+        body: JSON.stringify({ name: "Facebook Ads", category: "ads", costType: "paid" })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ name: "Facebook Ads", category: "ads", costType: "paid" });
+    expect(store.updateLeadSource).toHaveBeenCalledWith("apoorvdesigns", "source_1", "uid_123", {
+      name: "Facebook Ads",
+      category: "ads",
+      costType: "paid"
+    });
+  });
+
+  it("archives lead sources instead of hard deleting source history", async () => {
+    const store = createStore({
+      deleteLeadSource: vi.fn().mockResolvedValue({
+        id: "source_1",
+        name: "Facebook",
+        category: "social",
+        costType: "paid",
+        status: "archived"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/lead-sources/source_1", { method: "DELETE" }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({ id: "source_1", status: "archived" });
+    expect(store.deleteLeadSource).toHaveBeenCalledWith("apoorvdesigns", "source_1", "uid_123");
   });
 });

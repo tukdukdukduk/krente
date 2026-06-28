@@ -48,3 +48,12 @@ export async function apiPatch<T>(path: string, body: unknown, token?: string): 
 
   return parseResponse<T>(response);
 }
+
+export async function apiDelete<T>(path: string, token?: string): Promise<T> {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    method: "DELETE",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined
+  });
+
+  return parseResponse<T>(response);
+}
