@@ -31,8 +31,22 @@ describe("worker router", () => {
     const body = await readJson(response);
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
     expect(body.data).toEqual({ ok: true, service: "centralee-freelancer-api" });
     expect(body.requestId).toMatch(/^req_/);
+  });
+
+  it("responds to CORS preflight requests", async () => {
+    const response = await routeRequest(
+      new Request("https://apifreelancer.centralee.com/v1/auth/session", {
+        method: "OPTIONS"
+      }),
+      testEnv
+    );
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    expect(response.headers.get("access-control-allow-headers")).toContain("Authorization");
   });
 
   it("requires authorization for session lookup", async () => {

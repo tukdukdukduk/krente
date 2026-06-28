@@ -12,6 +12,13 @@ export function createRequestId() {
   return `req_${crypto.randomUUID()}`;
 }
 
+export const corsHeaders = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
+  "access-control-allow-headers": "Authorization, Content-Type",
+  "access-control-max-age": "86400"
+};
+
 export function jsonResponse<T>(data: T, init: ResponseInit = {}) {
   const requestId = createRequestId();
 
@@ -21,6 +28,7 @@ export function jsonResponse<T>(data: T, init: ResponseInit = {}) {
       ...init,
       headers: {
         "content-type": "application/json",
+        ...corsHeaders,
         ...init.headers
       }
     }
@@ -42,7 +50,8 @@ export function errorResponse(code: ApiErrorCode, message: string, status: numbe
     {
       status,
       headers: {
-        "content-type": "application/json"
+        "content-type": "application/json",
+        ...corsHeaders
       }
     }
   );

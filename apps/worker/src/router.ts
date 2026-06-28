@@ -1,7 +1,7 @@
 import { apiRouteGroups } from "@centralee/config";
 import { routeAuthRequest } from "./auth/authRoutes";
 import type { Env } from "./env";
-import { errorResponse, jsonResponse } from "./responses";
+import { corsHeaders, errorResponse, jsonResponse } from "./responses";
 
 function isKnownRouteGroup(pathname: string) {
   return apiRouteGroups.some((routeGroup) => pathname === routeGroup || pathname.startsWith(`${routeGroup}/`));
@@ -9,6 +9,13 @@ function isKnownRouteGroup(pathname: string) {
 
 export async function routeRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: corsHeaders
+    });
+  }
 
   if (url.pathname === "/health") {
     return jsonResponse({ ok: true, service: "centralee-freelancer-api" });
