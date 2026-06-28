@@ -23,6 +23,7 @@ In scope:
 - Email/password auth.
 - Email link login.
 - Password reset and password change flow.
+- Brevo delivery for auth email links.
 - Required onboarding profile fields.
 - Fixed freelancer type selection.
 - Globally unique username selection.
@@ -261,6 +262,7 @@ Initial auth endpoints:
 
 ```txt
 GET  /v1/auth/session
+POST /v1/auth/email-link
 POST /v1/auth/onboarding/profile
 POST /v1/auth/onboarding/freelancer-type
 GET  /v1/auth/usernames/:username
@@ -272,6 +274,43 @@ All endpoints except public health checks require:
 ```txt
 Authorization: Bearer <firebaseIdToken>
 ```
+
+`POST /v1/auth/email-link` is unauthenticated because it starts signup, login
+link, and password-help flows.
+
+## Auth Email Delivery
+
+Auth email links should be delivered through Brevo, not through frontend-only
+Firebase email sending.
+
+The Worker should:
+
+1. Accept an email link request from the web app.
+2. Validate the requested intent: `signup`, `login`, or `password_help`.
+3. Ask Google Identity Platform to create an `EMAIL_SIGNIN` out-of-band link with
+   `returnOobLink: true`.
+4. Set the continue URL to `/auth/action` with a safe intent value.
+5. Send the returned action link through Brevo using an account/security email
+   sender.
+6. Return a generic success response whether or not the email is registered.
+
+This keeps Firebase as the identity system while allowing Centralee to own the
+email template, sender, and delivery provider.
+
+Required Worker environment values:
+
+```txt
+FIREBASE_PROJECT_ID
+FIREBASE_CLIENT_EMAIL
+FIREBASE_PRIVATE_KEY
+FIREBASE_WEB_API_KEY
+BREVO_API_KEY
+AUTH_EMAIL_FROM
+PUBLIC_APP_URL
+```
+
+Secrets must be configured through Worker environment/secrets. They must not be
+committed to the repository.
 
 ### Session Lookup
 
@@ -430,6 +469,11 @@ Implementation options:
 The first implementation should keep verification behind a local helper so the
 verification strategy can change without rewriting route handlers.
 
+For generating custom auth email links, the Worker should request a Google OAuth
+access token from the configured Firebase service account and call Google
+Identity Platform's `accounts:sendOobCode` endpoint with `returnOobLink: true`.
+The returned link is then delivered through Brevo.
+
 ## Security And Abuse Controls
 
 - Do not trust profile, username, workspace id, or role values from the browser.
@@ -440,6 +484,8 @@ verification strategy can change without rewriting route handlers.
 - Use generic auth failure messages where possible.
 - Keep Firebase API keys and service credentials out of source control.
 - Keep Worker secrets in environment configuration.
+- Rotate any email provider API key that has been exposed outside the provider
+  dashboard or deployment secret store.
 
 ## Testing
 
@@ -451,6 +497,9 @@ Tests should cover:
 - Username validation rejects reserved or malformed usernames.
 - Worker session endpoint rejects missing authorization.
 - Worker session endpoint calls the Firebase verification helper.
+- Worker auth email endpoint validates email and intent.
+- Worker auth email endpoint sends a Brevo transactional email with the returned
+  Firebase action link.
 - Worker onboarding completion rejects invalid usernames.
 - Worker onboarding completion rejects unavailable usernames.
 - Worker onboarding completion returns a completed session shape.
@@ -464,6 +513,9 @@ test doubles.
   passwordless email link sign-in.
 - Firebase authorized domains must include local development and
   `app.centralee.com` before production use.
+- The Brevo API key must be stored as a Worker secret.
+- The Brevo sender should be a verified sender such as
+  `auth@auth.centralee.com`.
 - The actual email templates and visual screen templates can be handled by
   Antigravity, as long as the route names and form states remain compatible with
   this auth flow.
