@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export * from "./auth";
+
 export const requestIdSchema = z.string().min(1);
 
 export const apiSuccessSchema = <T extends z.ZodTypeAny>(data: T) =>
@@ -56,5 +58,3 @@ export type Client = z.infer<typeof clientSchema>;
 export type Lead = z.infer<typeof leadSchema>;
 export type Invoice = z.infer<typeof invoiceSchema>;
 export type ImageKitSignatureRequest = z.infer<typeof imageKitSignatureRequestSchema>;
-
-export * from "./auth";
