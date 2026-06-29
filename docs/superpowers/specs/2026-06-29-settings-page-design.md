@@ -13,6 +13,7 @@ The page should let the user manage:
 - Freelancer type
 - Login methods
 - Password actions
+- Optional business and invoice details
 
 The username is not editable.
 
@@ -32,6 +33,7 @@ The settings page should use practical sections rather than a placeholder.
 Recommended sections:
 
 - `Profile`
+- `Business & invoicing`
 - `Login methods`
 - `Security`
 - `Account rules`
@@ -47,6 +49,37 @@ This should reuse the existing avatar upload path and existing freelancer type
 validation rules where possible.
 
 Username should be shown here as a fixed identity value, but not editable.
+
+## Business & Invoicing Section
+
+This section should provide optional workspace/business details that can be used
+later by invoice creation.
+
+Recommended fields:
+
+- Legal name
+- Phone number
+- Company name
+- A simple `I work alone` toggle or equivalent business-type choice
+- Payment methods
+
+These fields should be optional in v1. The goal is to give the freelancer a
+place to store invoice-relevant identity and payment information without
+blocking account setup.
+
+### Payment Methods
+
+The user should be able to store a small set of invoice payment methods that the
+invoice feature can use later.
+
+Recommended initial methods:
+
+- UPI
+- Bank transfer
+- Other/manual instructions
+
+These should behave as saved defaults or available methods for invoices rather
+than as payment gateway integrations.
 
 ## Login Methods Section
 
@@ -133,6 +166,8 @@ Likely backend responsibilities:
 - Load current profile and attached login methods
 - Update avatar
 - Update freelancer type
+- Update optional business identity fields
+- Update saved invoice payment methods
 - Start email add/change flow with pending verification
 - Confirm email switch after verification
 - Replace linked Google provider
@@ -170,6 +205,7 @@ complete substitute for in-settings account changes.
 - Do not activate a new email until it is verified
 - Keep email/password controls hidden unless that method exists or the user is
   actively adding it
+- Keep business identity and payment-method fields optional
 
 ## Tests
 
@@ -177,6 +213,8 @@ Cover:
 
 - Username shown as fixed and non-editable
 - Signup warning that username cannot be changed
+- Optional business details can be saved without forcing company data
+- Payment methods persist for later invoice use
 - Google replacement behavior
 - Adding email login to a Google-only account
 - New email becoming active only after verification
