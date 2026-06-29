@@ -53,6 +53,13 @@ Suggested fields:
 - `createdAt`
 - `updatedAt`
 
+Current workflow also depends on:
+
+- `billingEmail`
+- invoice/settings-backed contact fields such as `contactName`, `businessName`,
+  and `email`
+- workspace settings for meeting availability
+
 ## Clients
 
 Client records are the core CRM entity.
@@ -135,6 +142,37 @@ Suggested fields:
 
 Store only a hash of the public token. The raw token should be shown once when
 the link is created.
+
+## Meetings
+
+Meeting requests are stored under:
+
+```txt
+workspaces/{workspaceId}/meetings/{meetingId}
+```
+
+Current fields used by the first slice:
+
+- `projectId`
+- `projectName`
+- `projectSlug`
+- `clientId`
+- `clientName`
+- `clientEmail`
+- `requestedStartAt`
+- `requestedEndAt`
+- `requestedTimezone`
+- `status`
+- `googleMeetUrl`
+- `createdAt`
+- `updatedAt`
+- `createdBy`
+- `updatedBy`
+
+Meeting behavior also reads from the workspace settings document:
+
+- `meetingBookingEnabled`
+- `meetingAvailability[]`
 
 ## Files
 

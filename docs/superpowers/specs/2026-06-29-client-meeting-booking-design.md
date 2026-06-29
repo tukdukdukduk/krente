@@ -80,7 +80,6 @@ If confirmed:
 
 - Create the Google Calendar event
 - Create the Google Meet link
-- Add both participants
 - Email both sides the confirmation and meeting link
 - Mark overlapping pending requests as `auto_declined`
 - Email those losing requesters with a reschedule prompt
@@ -98,9 +97,11 @@ The backend service should:
 
 - Use the freelancer's Google-linked identity as the required integration
   prerequisite
-- Create and update Google Calendar events
+- Create and update Google Calendar events through Centralee's configured Google
+  calendar integration
 - Request Google Meet conference data on confirmed events
-- Keep the freelancer and client as attendees
+- Treat attendee and calendar delegation as an environment-level capability, not
+  as a guaranteed property of every deployment
 
 The freelancer's approval remains authoritative. Centralee should not create the
 real meeting before that approval.

@@ -29,12 +29,13 @@ function pemToArrayBuffer(pem: string) {
   return bytes.buffer;
 }
 
-async function signJwt(env: Env, scope: string) {
+async function signJwt(env: Env, scope: string, subject?: string) {
   const now = Math.floor(Date.now() / 1000);
   const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = base64Url(
     JSON.stringify({
       iss: env.FIREBASE_CLIENT_EMAIL,
+      ...(subject ? { sub: subject } : {}),
       scope,
       aud: tokenEndpoint,
       iat: now,
@@ -54,8 +55,12 @@ async function signJwt(env: Env, scope: string) {
   return `${unsigned}.${base64Url(signature)}`;
 }
 
-export async function getGoogleAccessToken(env: Env, scope = "https://www.googleapis.com/auth/identitytoolkit") {
-  const assertion = await signJwt(env, scope);
+export async function getGoogleAccessToken(
+  env: Env,
+  scope = "https://www.googleapis.com/auth/identitytoolkit",
+  subject?: string
+) {
+  const assertion = await signJwt(env, scope, subject);
   const response = await fetch(tokenEndpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },

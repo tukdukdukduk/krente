@@ -5,6 +5,7 @@ import { AppLayout } from "../components/layout/AppLayout";
 import { AuthActionPage } from "../pages/AuthActionPage";
 import { LoginPage } from "../pages/LoginPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { PublicProjectPortalPage } from "../pages/PublicProjectPortalPage";
 import { FreelancerTypePage } from "../pages/onboarding/FreelancerTypePage";
 import { ProfileOnboardingPage } from "../pages/onboarding/ProfileOnboardingPage";
 import { UsernamePage } from "../pages/onboarding/UsernamePage";
@@ -37,6 +38,9 @@ export const router = createBrowserRouter([
 
   // Auth callback — handles magic links, always accessible
   { path: "/auth/action", element: <AuthActionPage /> },
+
+  // Public project portal
+  { path: "/projects/:username/:projectSlug", element: <PublicProjectPortalPage /> },
 
   // Onboarding — always accessible (auth check lives in the API)
   { path: "/onboarding/profile", element: <ProfileOnboardingPage /> },

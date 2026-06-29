@@ -8,8 +8,11 @@ const testEnv = {
   FIREBASE_PRIVATE_KEY: "test-private-key",
   FIREBASE_WEB_API_KEY: "test-web-api-key",
   BREVO_API_KEY: "test-brevo-key",
+  ZEPTOMAIL_API_KEY: "test-zepto-key",
   AUTH_EMAIL_FROM: "Auth <auth@centralee.test>",
-  PUBLIC_APP_URL: "https://app.centralee.test"
+  PUBLIC_APP_URL: "https://app.centralee.test",
+  WORKSPACE_EMAIL_FROM: "app@app.centralee.test",
+  GOOGLE_CALENDAR_ID: "calendar@centralee.test"
 };
 
 type JsonBody = {
@@ -74,13 +77,69 @@ describe("worker router", () => {
     expect(body.error?.code).toBe("validation_error");
   });
 
-  it("keeps documented route groups reserved until product logic is added", async () => {
+  it("requires authorization for client summaries", async () => {
     const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/clients"), testEnv);
     const body = await readJson(response);
 
-    expect(response.status).toBe(501);
-    expect(body.error?.code).toBe("not_implemented");
-    expect(body.error?.details?.path).toBe("/v1/clients");
+    expect(response.status).toBe(401);
+    expect(body.error?.code).toBe("missing_authorization");
+  });
+
+  it("requires authorization for project routes", async () => {
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/projects"), testEnv);
+    const body = await readJson(response);
+
+    expect(response.status).toBe(401);
+    expect(body.error?.code).toBe("missing_authorization");
+  });
+
+  it("requires authorization for invoice routes", async () => {
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/invoices"), testEnv);
+    const body = await readJson(response);
+
+    expect(response.status).toBe(401);
+    expect(body.error?.code).toBe("missing_authorization");
+  });
+
+  it("requires authorization for settings routes", async () => {
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/settings"), testEnv);
+    const body = await readJson(response);
+
+    expect(response.status).toBe(401);
+    expect(body.error?.code).toBe("missing_authorization");
+  });
+
+  it("requires authorization for dashboard routes", async () => {
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/dashboard"), testEnv);
+    const body = await readJson(response);
+
+    expect(response.status).toBe(401);
+    expect(body.error?.code).toBe("missing_authorization");
+  });
+
+  it("requires authorization for dashboard reminder routes", async () => {
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/dashboard/reminders"), testEnv);
+    const body = await readJson(response);
+
+    expect(response.status).toBe(401);
+    expect(body.error?.code).toBe("missing_authorization");
+  });
+
+  it("validates public project meeting requests without requiring workspace auth", async () => {
+    const response = await routeRequest(
+      new Request("https://apifreelancer.centralee.com/v1/public/projects/apoorvdesigns/orbit-site/meetings", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({})
+      }),
+      testEnv
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(400);
+    expect(body.error?.code).toBe("validation_error");
   });
 
   it("returns not found for unknown routes", async () => {

@@ -10,8 +10,11 @@ const env: Env = {
   FIREBASE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----\\n",
   FIREBASE_WEB_API_KEY: "test-api-key",
   BREVO_API_KEY: "test-brevo-key",
+  ZEPTOMAIL_API_KEY: "test-zepto-key",
   AUTH_EMAIL_FROM: "auth@auth.centralee.com",
-  PUBLIC_APP_URL: "https://app.centralee.com"
+  PUBLIC_APP_URL: "https://app.centralee.com",
+  WORKSPACE_EMAIL_FROM: "app@app.centralee.com",
+  GOOGLE_CALENDAR_ID: "calendar@centralee.test"
 };
 
 type JsonBody = {

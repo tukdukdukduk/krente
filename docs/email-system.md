@@ -338,6 +338,38 @@ Recommended fields:
 - `receivedAt`
 - `processedAt`
 
+## Current Meeting Workflow
+
+The implemented meeting slice sends these ZeptoMail emails:
+
+- Freelancer request notification when a public meeting request is created
+- Client confirmation email after freelancer approval
+- Freelancer confirmation email after freelancer approval
+- Client decline email after manual decline
+- Client auto-decline email when an overlapping request loses the slot
+
+Current config:
+
+- `WORKSPACE_EMAIL_FROM`
+- `ZEPTOMAIL_API_KEY`
+
+## Google Meet Notes
+
+Confirmed meetings create Google Calendar events through the Worker and request
+Google Meet conference data.
+
+Current config:
+
+- `GOOGLE_CALENDAR_ID`
+- optional `GOOGLE_CALENDAR_DELEGATED_USER`
+
+Operational note:
+
+- Centralee can create the Meet-backed event on the configured calendar and
+  email both parties the link, but full attendee ownership and automatic
+  cross-calendar control still depend on Google Calendar permissions configured
+  outside the app.
+
 Recommended client link fields:
 
 - `tokenHash`

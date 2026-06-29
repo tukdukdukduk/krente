@@ -1,7 +1,7 @@
 import { apiRouteGroups } from "@centralee/config";
 import { routeAuthRequest } from "./auth/authRoutes";
 import type { Env } from "./env";
-import { routeGrowthRequest } from "./growth/growthRoutes";
+import { routeGrowthRequest, routePublicGrowthRequest } from "./growth/growthRoutes";
 import { corsHeaders, errorResponse, jsonResponse } from "./responses";
 
 function isKnownRouteGroup(pathname: string) {
@@ -59,7 +59,25 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
       return routeAuthRequest(request, env);
     }
 
+    if (url.pathname.startsWith("/v1/public/projects/")) {
+      return routePublicGrowthRequest(request, env);
+    }
+
     if (
+      url.pathname === "/v1/projects" ||
+      url.pathname.startsWith("/v1/projects/") ||
+      url.pathname === "/v1/dashboard" ||
+      url.pathname.startsWith("/v1/dashboard/") ||
+      url.pathname === "/v1/invoices" ||
+      url.pathname.startsWith("/v1/invoices/") ||
+      url.pathname === "/v1/clients" ||
+      url.pathname.startsWith("/v1/clients/") ||
+      url.pathname === "/v1/settings" ||
+      url.pathname.startsWith("/v1/settings/") ||
+      url.pathname === "/v1/meetings" ||
+      url.pathname.startsWith("/v1/meetings/") ||
+      url.pathname === "/v1/notifications" ||
+      url.pathname.startsWith("/v1/notifications/") ||
       url.pathname === "/v1/lead-sources" ||
       url.pathname.startsWith("/v1/lead-sources/") ||
       url.pathname === "/v1/leads" ||

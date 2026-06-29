@@ -1,4 +1,4 @@
-import type { Lead, LeadSource, SourceSpendPlan, SourceSpendSummary } from "@centralee/shared";
+import type { Lead, LeadClientConversion, LeadSource, SourceSpendPlan, SourceSpendSummary } from "@centralee/shared";
 import { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
@@ -319,6 +319,17 @@ export function PipelinePage() {
 
     const updated = await apiPatch<Lead>(`/v1/pipeline/${leadId}`, { pipelineStage }, token);
     setPipeline((current) => current.map((lead) => (lead.id === leadId ? updated : lead)));
+
+    if (pipelineStage !== "won" || updated.clientId) {
+      return;
+    }
+
+    if (!globalThis.confirm("Convert this won lead into a client now?")) {
+      return;
+    }
+
+    const conversion = await apiPost<LeadClientConversion>(`/v1/pipeline/${leadId}/convert-to-client`, {}, token);
+    setPipeline((current) => current.map((lead) => (lead.id === leadId ? conversion.lead : lead)));
   }
 
   return (
@@ -628,6 +639,7 @@ export function PipelinePage() {
                 <td className="p-3">
                   <div className="font-medium">{lead.title}</div>
                   <div className="text-neutral-500">{lead.contactName ?? lead.email ?? lead.phone}</div>
+                  {lead.clientId ? <div className="text-xs text-neutral-500">Client linked</div> : null}
                 </td>
                 <td className="p-3">{lead.sourceName} ({lead.sourceCostType})</td>
                 <td className="p-3">{lead.currency} {lead.value}</td>

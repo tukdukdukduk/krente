@@ -49,6 +49,31 @@ Recommended first endpoints:
 - `POST /v1/invoices`
 - `POST /v1/uploads/imagekit-signature`
 
+## Implemented Meeting Endpoints
+
+The meeting-booking slice currently exposes:
+
+- `GET /v1/public/projects/:username/:projectSlug`
+- `POST /v1/public/projects/:username/:projectSlug/meetings`
+- `GET /v1/notifications`
+- `GET /v1/meetings`
+- `POST /v1/meetings/:meetingId/confirm`
+- `POST /v1/meetings/:meetingId/decline`
+- `GET /v1/settings`
+- `PATCH /v1/settings`
+
+Behavior notes:
+
+- Public requests create a `pending` meeting request.
+- Freelancer request emails go out through ZeptoMail when a workspace recipient
+  email is configured.
+- Confirmation creates the Google Calendar and Google Meet artifact before the
+  meeting is marked `confirmed`.
+- Overlapping pending requests are marked `auto_declined` after one request wins
+  the slot.
+- Email sends after persistence are best-effort so the stored meeting state
+  remains authoritative even if the provider send fails.
+
 ## Request Flow
 
 ```txt

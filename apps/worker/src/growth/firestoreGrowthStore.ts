@@ -1,11 +1,34 @@
 import type {
+  Client,
+  ClientSummary,
+  ClientSummaryItem,
+  CreateMeetingRequest,
+  CreateDashboardReminder,
+  CreateInvoice,
+  CreateProject,
   CreateSourceSpendPlan,
   CreateLead,
   CreateLeadSource,
+  DashboardEvent,
+  DashboardReminder,
+  DashboardSummary,
+  Invoice,
+  InvoiceDefaultsSnapshot,
+  InvoiceParty,
+  InvoiceSettings,
+  InvoiceTaxRate,
   Lead,
   LeadSource,
+  MeetingNotification,
+  PaymentMethod,
+  Project,
+  ProjectSubtask,
+  ProjectTask,
   SourceSpendPlan,
   SourceSpendSummary,
+  UpdateDashboardReminder,
+  UpdateInvoice,
+  UpdateInvoiceSettings,
   UpdateSourceSpendPlan,
   UpdateLead,
   UpdateLeadSource,
@@ -17,9 +40,12 @@ import type { GrowthStore } from "./growthRoutes";
 
 type FirestoreValue =
   | { stringValue: string }
+  | { booleanValue: boolean }
   | { doubleValue: number }
   | { integerValue: string }
-  | { nullValue: null };
+  | { nullValue: null }
+  | { arrayValue: { values?: FirestoreValue[] } }
+  | { mapValue: { fields?: Record<string, FirestoreValue> } };
 
 type FirestoreDocument = {
   name: string;
@@ -46,6 +72,22 @@ function numberValue(value: number | undefined): FirestoreValue {
   return typeof value === "number" ? { doubleValue: value } : { nullValue: null };
 }
 
+function booleanValue(value: boolean | undefined): FirestoreValue {
+  return typeof value === "boolean" ? { booleanValue: value } : { nullValue: null };
+}
+
+function stringArrayValue(values: string[] | undefined): FirestoreValue {
+  return {
+    arrayValue: {
+      values: (values ?? []).map((value) => ({ stringValue: value }))
+    }
+  };
+}
+
+function jsonStringValue(value: unknown): FirestoreValue {
+  return { stringValue: JSON.stringify(value) };
+}
+
 function readString(fields: Record<string, FirestoreValue> | undefined, key: string) {
   const value = fields?.[key];
   return value && "stringValue" in value ? value.stringValue : undefined;
@@ -67,6 +109,37 @@ function readNumber(fields: Record<string, FirestoreValue> | undefined, key: str
   }
 
   return undefined;
+}
+
+function readBoolean(fields: Record<string, FirestoreValue> | undefined, key: string) {
+  const value = fields?.[key];
+  return value && "booleanValue" in value ? value.booleanValue : undefined;
+}
+
+function readStringArray(fields: Record<string, FirestoreValue> | undefined, key: string) {
+  const value = fields?.[key];
+
+  if (!value || !("arrayValue" in value)) {
+    return [];
+  }
+
+  return (value.arrayValue.values ?? [])
+    .map((item) => ("stringValue" in item ? item.stringValue : undefined))
+    .filter((item): item is string => typeof item === "string");
+}
+
+function readJson<T>(fields: Record<string, FirestoreValue> | undefined, key: string, fallback: T): T {
+  const value = readString(fields, key);
+
+  if (!value) {
+    return fallback;
+  }
+
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
 }
 
 async function firestoreFetch(env: Env, path: string, init: RequestInit = {}) {
@@ -183,6 +256,36 @@ function spendPlanFromDocument(document: FirestoreDocument): SourceSpendPlan {
   };
 }
 
+function clientFromDocument(document: FirestoreDocument): Client {
+  const fields = document.fields;
+  const projectNames = readStringArray(fields, "projectNames");
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    name: readString(fields, "name") ?? "Unnamed client",
+    companyName: readString(fields, "companyName"),
+    email: readString(fields, "email"),
+    phone: readString(fields, "phone"),
+    status: (readString(fields, "status") as Client["status"] | undefined) ?? "active",
+    projectNames:
+      projectNames.length > 0 ? projectNames : [readString(fields, "primaryProjectName")].filter((value): value is string => Boolean(value))
+  };
+}
+
+function clientSummaryFromDocument(document: FirestoreDocument): Omit<ClientSummaryItem, "acquisitionCost" | "quality"> {
+  const base = clientFromDocument(document);
+  const fields = document.fields;
+
+  return {
+    ...base,
+    sourceName: readString(fields, "sourceName") ?? "Unknown",
+    sourceCostType: (readString(fields, "sourceCostType") as ClientSummaryItem["sourceCostType"] | undefined) ?? "free",
+    totalExpectedRevenue: readNumber(fields, "totalExpectedRevenue") ?? 0,
+    totalPaid: readNumber(fields, "totalPaid") ?? 0,
+    totalOutstanding: readNumber(fields, "totalOutstanding") ?? 0
+  };
+}
+
 function leadFromDocument(document: FirestoreDocument): Lead {
   const fields = document.fields;
   const pipelineStage = readString(fields, "pipelineStage") as Lead["pipelineStage"] | undefined;
@@ -209,6 +312,524 @@ function leadFromDocument(document: FirestoreDocument): Lead {
     clientId: readString(fields, "clientId"),
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt")
+  };
+}
+
+function projectSubtaskValue(subtask: CreateProject["tasks"][number]["subtasks"][number] | ProjectSubtask): FirestoreValue {
+  return {
+    mapValue: {
+      fields: {
+        id: { stringValue: "id" in subtask ? subtask.id : crypto.randomUUID() },
+        title: { stringValue: subtask.title },
+        status: { stringValue: "status" in subtask ? subtask.status : "todo" },
+        estimatedHours: numberValue(subtask.estimatedHours)
+      }
+    }
+  };
+}
+
+function projectTaskValue(task: CreateProject["tasks"][number] | ProjectTask): FirestoreValue {
+  return {
+    mapValue: {
+      fields: {
+        id: { stringValue: "id" in task ? task.id : crypto.randomUUID() },
+        title: { stringValue: task.title },
+        status: { stringValue: "status" in task ? task.status : "todo" },
+        estimatedHours: numberValue(task.estimatedHours),
+        subtasks: {
+          arrayValue: {
+            values: task.subtasks.map(projectSubtaskValue)
+          }
+        }
+      }
+    }
+  };
+}
+
+function projectSubtaskFromValue(value: FirestoreValue): ProjectSubtask | null {
+  if (!("mapValue" in value)) {
+    return null;
+  }
+
+  const fields = value.mapValue.fields;
+
+  return {
+    id: readString(fields, "id") ?? crypto.randomUUID(),
+    title: readString(fields, "title") ?? "Untitled subtask",
+    status: (readString(fields, "status") as ProjectSubtask["status"] | undefined) ?? "todo",
+    estimatedHours: readNumber(fields, "estimatedHours") ?? 0
+  };
+}
+
+function projectTaskFromValue(value: FirestoreValue): ProjectTask | null {
+  if (!("mapValue" in value)) {
+    return null;
+  }
+
+  const fields = value.mapValue.fields;
+  const subtasksValue = fields?.subtasks;
+  const subtasks =
+    subtasksValue && "arrayValue" in subtasksValue
+      ? (subtasksValue.arrayValue.values ?? []).map(projectSubtaskFromValue).filter((item): item is ProjectSubtask => Boolean(item))
+      : [];
+
+  return {
+    id: readString(fields, "id") ?? crypto.randomUUID(),
+    title: readString(fields, "title") ?? "Untitled task",
+    status: (readString(fields, "status") as ProjectTask["status"] | undefined) ?? "todo",
+    estimatedHours: readNumber(fields, "estimatedHours") ?? 0,
+    subtasks
+  };
+}
+
+function projectFromDocument(document: FirestoreDocument): Project {
+  const fields = document.fields;
+  const tasksValue = fields?.tasks;
+  const tasks =
+    tasksValue && "arrayValue" in tasksValue
+      ? (tasksValue.arrayValue.values ?? []).map(projectTaskFromValue).filter((item): item is ProjectTask => Boolean(item))
+      : [];
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    name: readString(fields, "name") ?? "Untitled project",
+    clientId: readString(fields, "clientId"),
+    clientName: readString(fields, "clientName"),
+    kind: (readString(fields, "kind") as Project["kind"] | undefined) ?? "standalone",
+    worth: readNumber(fields, "worth") ?? 0,
+    currency: readString(fields, "currency") ?? "INR",
+    dueDate: readString(fields, "dueDate"),
+    estimatedHours: readNumber(fields, "estimatedHours") ?? 0,
+    status: (readString(fields, "status") as Project["status"] | undefined) ?? "new",
+    description: readString(fields, "description"),
+    tasks,
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt")
+  };
+}
+
+function dashboardReminderFromDocument(document: FirestoreDocument): DashboardReminder {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    title: readString(fields, "title") ?? "Untitled reminder",
+    date: readString(fields, "date") ?? "",
+    notes: readString(fields, "notes"),
+    status: (readString(fields, "status") as DashboardReminder["status"] | undefined) ?? "open",
+    priority: (readString(fields, "priority") as DashboardReminder["priority"] | undefined) ?? "medium",
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt")
+  };
+}
+
+function dashboardReminderFields(
+  workspaceId: string,
+  reminderId: string,
+  userId: string,
+  reminder: DashboardReminder,
+  now: string
+): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: reminderId },
+    workspaceId: { stringValue: workspaceId },
+    title: { stringValue: reminder.title },
+    date: { stringValue: reminder.date },
+    notes: stringValue(reminder.notes),
+    status: { stringValue: reminder.status },
+    priority: { stringValue: reminder.priority },
+    createdAt: { stringValue: reminder.createdAt ?? now },
+    updatedAt: { stringValue: now },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function startOfToday() {
+  return new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
+}
+
+function daysBetween(today: Date, value: string) {
+  return Math.floor((parseDate(value).getTime() - today.getTime()) / 86_400_000);
+}
+
+function statusForDate(date: string, completed = false): DashboardEvent["status"] {
+  if (completed) {
+    return "done";
+  }
+
+  const delta = daysBetween(startOfToday(), date);
+  if (delta < 0) {
+    return "overdue";
+  }
+  if (delta === 0) {
+    return "due_today";
+  }
+  return "upcoming";
+}
+
+function projectDeadlineEvent(project: Project): DashboardEvent | null {
+  if (!project.dueDate) {
+    return null;
+  }
+
+  const status = statusForDate(project.dueDate, project.status === "completed");
+  return {
+    id: `project_${project.id}`,
+    type: "project_deadline",
+    title: `${project.name} deadline`,
+    date: project.dueDate,
+    status,
+    priority: status === "overdue" || status === "due_today" ? "high" : "medium",
+    sourceLabel: "Project",
+    sourcePath: "/projects",
+    sourceId: project.id,
+    description: project.clientName ? `Client: ${project.clientName}` : undefined
+  };
+}
+
+function invoiceEvent(invoice: Invoice): DashboardEvent | null {
+  if (!invoice.dueDate) {
+    return null;
+  }
+
+  if (invoice.status === "paid" && invoice.paidAt) {
+    return {
+      id: `invoice_paid_${invoice.id}`,
+      type: "invoice_paid",
+      title: `${invoice.invoiceNumber} paid`,
+      date: invoice.paidAt.slice(0, 10),
+      status: "done",
+      priority: "low",
+      sourceLabel: "Invoice",
+      sourcePath: "/invoices",
+      sourceId: invoice.id,
+      description: invoice.recipientSnapshot.companyName ?? invoice.recipientSnapshot.name
+    };
+  }
+
+  if (invoice.status === "paid" || invoice.status === "void") {
+    return null;
+  }
+
+  const status = statusForDate(invoice.dueDate);
+  return {
+    id: `invoice_${invoice.id}`,
+    type: status === "overdue" ? "invoice_overdue" : "invoice_due",
+    title: `${invoice.invoiceNumber} due`,
+    date: invoice.dueDate,
+    status,
+    priority: status === "overdue" || status === "due_today" ? "high" : "medium",
+    sourceLabel: "Invoice",
+    sourcePath: "/invoices",
+    sourceId: invoice.id,
+    description: invoice.recipientSnapshot.companyName ?? invoice.recipientSnapshot.name
+  };
+}
+
+function reminderEvent(reminder: DashboardReminder): DashboardEvent {
+  return {
+    id: `reminder_${reminder.id}`,
+    type: "manual_reminder",
+    title: reminder.title,
+    date: reminder.date,
+    status: statusForDate(reminder.date, reminder.status === "done"),
+    priority: reminder.priority,
+    sourceLabel: "Reminder",
+    sourcePath: "/dashboard",
+    sourceId: reminder.id,
+    description: reminder.notes
+  };
+}
+
+function invoiceSettingsDefaults(): InvoiceSettings {
+  return {
+    businessName: undefined,
+    contactName: undefined,
+    email: undefined,
+    phone: undefined,
+    address: undefined,
+    legalName: undefined,
+    worksSolo: false,
+    currency: "INR",
+    invoicePrefix: "INV",
+    defaultDueDays: 7,
+    defaultNotes: undefined,
+    taxRates: [],
+    paymentMethods: [],
+    meetingBookingEnabled: false,
+    meetingAvailability: []
+  };
+}
+
+function invoiceDefaultsSnapshot(settings: InvoiceSettings): InvoiceDefaultsSnapshot {
+  return {
+    invoicePrefix: settings.invoicePrefix,
+    defaultDueDays: settings.defaultDueDays,
+    defaultNotes: settings.defaultNotes,
+    taxRates: settings.taxRates
+  };
+}
+
+function senderSnapshotFromSettings(settings: InvoiceSettings): InvoiceParty {
+  return {
+    name: settings.contactName || settings.businessName || "Workspace",
+    companyName: settings.businessName,
+    email: settings.email,
+    phone: settings.phone,
+    address: settings.address
+  };
+}
+
+function invoiceSettingsFromDocument(document: FirestoreDocument | null): InvoiceSettings {
+  if (!document) {
+    return invoiceSettingsDefaults();
+  }
+
+  const fields = document.fields;
+  const defaults = invoiceSettingsDefaults();
+
+  return {
+    businessName: readString(fields, "businessName") ?? defaults.businessName,
+    contactName: readString(fields, "contactName") ?? defaults.contactName,
+    email: readString(fields, "email") ?? defaults.email,
+    phone: readString(fields, "phone") ?? defaults.phone,
+    address: readString(fields, "address") ?? defaults.address,
+    legalName: readString(fields, "legalName") ?? defaults.legalName,
+    worksSolo: readBoolean(fields, "worksSolo") ?? defaults.worksSolo,
+    currency: readString(fields, "currency") ?? defaults.currency,
+    invoicePrefix: readString(fields, "invoicePrefix") ?? defaults.invoicePrefix,
+    defaultDueDays: readNumber(fields, "defaultDueDays") ?? defaults.defaultDueDays,
+    defaultNotes: readString(fields, "defaultNotes") ?? defaults.defaultNotes,
+    taxRates: readJson<InvoiceTaxRate[]>(fields, "taxRatesJson", defaults.taxRates),
+    paymentMethods: readJson<PaymentMethod[]>(fields, "paymentMethodsJson", defaults.paymentMethods),
+    meetingBookingEnabled: readBoolean(fields, "meetingBookingEnabled") ?? defaults.meetingBookingEnabled,
+    meetingAvailability: readJson<InvoiceSettings["meetingAvailability"]>(fields, "meetingAvailabilityJson", defaults.meetingAvailability)
+  };
+}
+
+function invoiceSettingsFields(
+  workspaceId: string,
+  userId: string,
+  input: InvoiceSettings,
+  now: string
+): Record<string, FirestoreValue> {
+  return {
+    workspaceId: { stringValue: workspaceId },
+    businessName: stringValue(input.businessName),
+    contactName: stringValue(input.contactName),
+    email: stringValue(input.email),
+    phone: stringValue(input.phone),
+    address: stringValue(input.address),
+    legalName: stringValue(input.legalName),
+    worksSolo: booleanValue(input.worksSolo),
+    currency: { stringValue: input.currency },
+    invoicePrefix: { stringValue: input.invoicePrefix },
+    defaultDueDays: numberValue(input.defaultDueDays),
+    defaultNotes: stringValue(input.defaultNotes),
+    taxRatesJson: jsonStringValue(input.taxRates),
+    paymentMethodsJson: jsonStringValue(input.paymentMethods),
+    meetingBookingEnabled: booleanValue(input.meetingBookingEnabled),
+    meetingAvailabilityJson: jsonStringValue(input.meetingAvailability),
+    updatedAt: { stringValue: now },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function projectSlug(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function formatPartsInTimezone(value: string, timeZone: string) {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+
+  const parts = formatter.formatToParts(new Date(value));
+  const weekday = parts.find((part) => part.type === "weekday")?.value.toLowerCase() ?? "";
+  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? "0");
+  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? "0");
+
+  return { weekday, minutes: hour * 60 + minute };
+}
+
+function timeTextToMinutes(value: string) {
+  const [hourText, minuteText] = value.split(":");
+  return Number(hourText) * 60 + Number(minuteText);
+}
+
+function requestMatchesAvailability(
+  settings: InvoiceSettings,
+  workspaceTimeZone: string,
+  input: CreateMeetingRequest
+) {
+  if (!settings.meetingBookingEnabled) {
+    return "Meeting booking is not enabled for this project.";
+  }
+
+  if (settings.meetingAvailability.length === 0) {
+    return "No meeting availability has been configured yet.";
+  }
+
+  const start = new Date(input.requestedStartAt);
+  const end = new Date(input.requestedEndAt);
+
+  if (start.getTime() - Date.now() < 60 * 60 * 1000) {
+    return "Meetings must be booked at least 1 hour in advance.";
+  }
+
+  const startParts = formatPartsInTimezone(input.requestedStartAt, workspaceTimeZone);
+  const endParts = formatPartsInTimezone(input.requestedEndAt, workspaceTimeZone);
+
+  const matchingWindow = settings.meetingAvailability.find((window) => {
+    if (window.day !== startParts.weekday || window.day !== endParts.weekday) {
+      return false;
+    }
+
+    const windowStart = timeTextToMinutes(window.startTime);
+    const windowEnd = timeTextToMinutes(window.endTime);
+    return startParts.minutes >= windowStart && endParts.minutes <= windowEnd;
+  });
+
+  return matchingWindow ? null : "That meeting time falls outside the freelancer's allowed contact window.";
+}
+
+function meetingFromDocument(document: FirestoreDocument): MeetingNotification {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    projectId: readString(fields, "projectId") ?? "",
+    projectName: readString(fields, "projectName") ?? "Project",
+    projectSlug: readString(fields, "projectSlug"),
+    clientId: readString(fields, "clientId"),
+    clientName: readString(fields, "clientName") ?? "Client",
+    clientEmail: readString(fields, "clientEmail") ?? "",
+    requestedStartAt: readString(fields, "requestedStartAt") ?? "",
+    requestedEndAt: readString(fields, "requestedEndAt") ?? "",
+    requestedTimezone: readString(fields, "requestedTimezone") ?? "UTC",
+    status: (readString(fields, "status") as MeetingNotification["status"] | undefined) ?? "pending",
+    googleMeetUrl: readString(fields, "googleMeetUrl")
+  };
+}
+
+function meetingFields(
+  workspaceId: string,
+  meetingId: string,
+  userId: string | null,
+  meeting: MeetingNotification,
+  now: string
+): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: meetingId },
+    workspaceId: { stringValue: workspaceId },
+    projectId: { stringValue: meeting.projectId },
+    projectName: { stringValue: meeting.projectName },
+    projectSlug: stringValue(meeting.projectSlug),
+    clientId: stringValue(meeting.clientId),
+    clientName: { stringValue: meeting.clientName },
+    clientEmail: { stringValue: meeting.clientEmail },
+    requestedStartAt: { stringValue: meeting.requestedStartAt },
+    requestedEndAt: { stringValue: meeting.requestedEndAt },
+    requestedTimezone: { stringValue: meeting.requestedTimezone },
+    status: { stringValue: meeting.status },
+    googleMeetUrl: stringValue(meeting.googleMeetUrl),
+    date: { stringValue: meeting.requestedStartAt.slice(0, 10) },
+    title: { stringValue: `${meeting.clientName} · ${meeting.projectName}` },
+    notes: { stringValue: meeting.clientEmail },
+    updatedAt: { stringValue: now },
+    updatedBy: stringValue(userId)
+  };
+}
+
+function normalizeInvoiceLineItems(lineItems: CreateInvoice["lineItems"]): Invoice["lineItems"] {
+  return lineItems.map((item) => ({
+    id: item.id ?? crypto.randomUUID(),
+    description: item.description,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    total: item.total
+  }));
+}
+
+function invoiceFromDocument(document: FirestoreDocument): Invoice {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    invoiceNumber: readString(fields, "invoiceNumber") ?? "INV-0000",
+    status: (readString(fields, "status") as Invoice["status"] | undefined) ?? "draft",
+    linkedMode: (readString(fields, "linkedMode") as Invoice["linkedMode"] | undefined) ?? "standalone",
+    clientId: readString(fields, "clientId"),
+    projectId: readString(fields, "projectId"),
+    contractId: readString(fields, "contractId"),
+    issueDate: readString(fields, "issueDate") ?? "",
+    dueDate: readString(fields, "dueDate") ?? "",
+    currency: readString(fields, "currency") ?? "INR",
+    lineItems: readJson<Invoice["lineItems"]>(fields, "lineItemsJson", []),
+    subtotal: readNumber(fields, "subtotal") ?? 0,
+    taxTotal: readNumber(fields, "taxTotal") ?? 0,
+    discountTotal: readNumber(fields, "discountTotal") ?? 0,
+    total: readNumber(fields, "total") ?? 0,
+    notes: readString(fields, "notes"),
+    selectedPaymentMethodIds: readStringArray(fields, "selectedPaymentMethodIds"),
+    recipientSnapshot: readJson<InvoiceParty>(fields, "recipientSnapshotJson", { name: "Unknown recipient" }),
+    senderSnapshot: readJson<InvoiceParty>(fields, "senderSnapshotJson", { name: "Workspace" }),
+    paymentMethodsSnapshot: readJson<PaymentMethod[]>(fields, "paymentMethodsSnapshotJson", []),
+    defaultsSnapshot: readJson<InvoiceDefaultsSnapshot>(fields, "defaultsSnapshotJson", {
+      invoicePrefix: "INV",
+      defaultDueDays: 7,
+      taxRates: []
+    }),
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt"),
+    sentAt: readString(fields, "sentAt"),
+    paidAt: readString(fields, "paidAt")
+  };
+}
+
+function invoiceFields(
+  workspaceId: string,
+  invoiceId: string,
+  userId: string,
+  invoice: Invoice,
+  now: string
+): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: invoiceId },
+    workspaceId: { stringValue: workspaceId },
+    invoiceNumber: { stringValue: invoice.invoiceNumber },
+    status: { stringValue: invoice.status },
+    linkedMode: { stringValue: invoice.linkedMode },
+    clientId: stringValue(invoice.clientId),
+    projectId: stringValue(invoice.projectId),
+    contractId: stringValue(invoice.contractId),
+    issueDate: { stringValue: invoice.issueDate },
+    dueDate: { stringValue: invoice.dueDate },
+    currency: { stringValue: invoice.currency },
+    lineItemsJson: jsonStringValue(invoice.lineItems),
+    subtotal: numberValue(invoice.subtotal),
+    taxTotal: numberValue(invoice.taxTotal),
+    discountTotal: numberValue(invoice.discountTotal),
+    total: numberValue(invoice.total),
+    notes: stringValue(invoice.notes),
+    selectedPaymentMethodIds: stringArrayValue(invoice.selectedPaymentMethodIds),
+    recipientSnapshotJson: jsonStringValue(invoice.recipientSnapshot),
+    senderSnapshotJson: jsonStringValue(invoice.senderSnapshot),
+    paymentMethodsSnapshotJson: jsonStringValue(invoice.paymentMethodsSnapshot),
+    defaultsSnapshotJson: jsonStringValue(invoice.defaultsSnapshot),
+    createdAt: { stringValue: invoice.createdAt ?? now },
+    updatedAt: { stringValue: now },
+    sentAt: stringValue(invoice.sentAt),
+    paidAt: stringValue(invoice.paidAt),
+    updatedBy: { stringValue: userId }
   };
 }
 
@@ -288,6 +909,55 @@ function leadFields(workspaceId: string, leadId: string, userId: string, input: 
   };
 }
 
+function clientFields(workspaceId: string, clientId: string, userId: string, lead: Lead, now: string): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: clientId },
+    workspaceId: { stringValue: workspaceId },
+    name: { stringValue: lead.contactName ?? lead.title },
+    companyName: stringValue(lead.title),
+    email: stringValue(lead.email),
+    phone: stringValue(lead.phone),
+    status: { stringValue: "active" },
+    primaryProjectName: { stringValue: lead.title },
+    projectNames: stringArrayValue([lead.title]),
+    sourceName: { stringValue: lead.sourceName },
+    sourceCostType: { stringValue: lead.sourceCostType },
+    totalExpectedRevenue: numberValue(lead.value),
+    totalPaid: numberValue(0),
+    totalOutstanding: numberValue(lead.value),
+    createdAt: { stringValue: now },
+    updatedAt: { stringValue: now },
+    createdBy: { stringValue: userId },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function projectFields(workspaceId: string, projectId: string, userId: string, input: CreateProject, clientName: string | undefined, now: string): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: projectId },
+    workspaceId: { stringValue: workspaceId },
+    name: { stringValue: input.name },
+    clientId: stringValue(input.clientId),
+    clientName: stringValue(clientName),
+    kind: { stringValue: input.kind },
+    worth: numberValue(input.worth),
+    currency: { stringValue: input.currency },
+    dueDate: stringValue(input.dueDate),
+    estimatedHours: numberValue(input.estimatedHours),
+    status: { stringValue: "new" },
+    description: stringValue(input.description),
+    tasks: {
+      arrayValue: {
+        values: input.tasks.map(projectTaskValue)
+      }
+    },
+    createdAt: { stringValue: now },
+    updatedAt: { stringValue: now },
+    createdBy: { stringValue: userId },
+    updatedBy: { stringValue: userId }
+  };
+}
+
 function patchFields(input: Record<string, unknown>, userId: string, now: string) {
   const fields: Record<string, FirestoreValue> = {
     updatedAt: { stringValue: now },
@@ -299,6 +969,8 @@ function patchFields(input: Record<string, unknown>, userId: string, now: string
       fields[key] = value ? { stringValue: value } : { nullValue: null };
     } else if (typeof value === "number") {
       fields[key] = numberValue(value);
+    } else if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+      fields[key] = stringArrayValue(value);
     } else if (value === null) {
       fields[key] = { nullValue: null };
     }
@@ -335,6 +1007,212 @@ async function requireSpendPlan(env: Env, workspaceId: string, sourceId: string,
   }
 
   return spendPlanFromDocument(document);
+}
+
+async function requireClient(env: Env, workspaceId: string, clientId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/clients/${clientId}`);
+
+  if (!document) {
+    throw new Error(`Client ${clientId} not found`);
+  }
+
+  return clientFromDocument(document);
+}
+
+async function requireProject(env: Env, workspaceId: string, projectId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/projects/${projectId}`);
+
+  if (!document) {
+    throw new Error(`Project ${projectId} not found`);
+  }
+
+  return projectFromDocument(document);
+}
+
+async function requireInvoice(env: Env, workspaceId: string, invoiceId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/invoices/${invoiceId}`);
+
+  if (!document) {
+    throw new Error(`Invoice ${invoiceId} not found`);
+  }
+
+  return invoiceFromDocument(document);
+}
+
+async function getContractDocument(env: Env, workspaceId: string, contractId: string) {
+  return getDocument(env, `workspaces/${workspaceId}/contracts/${contractId}`);
+}
+
+async function getWorkspaceDocument(env: Env, workspaceId: string) {
+  return getDocument(env, `workspaces/${workspaceId}`);
+}
+
+async function getInvoiceSettingsDocument(env: Env, workspaceId: string) {
+  return getDocument(env, `workspaces/${workspaceId}/settings/invoice`);
+}
+
+async function requireDashboardReminder(env: Env, workspaceId: string, reminderId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/dashboardReminders/${reminderId}`);
+
+  if (!document) {
+    throw new Error(`Dashboard reminder ${reminderId} not found`);
+  }
+
+  return dashboardReminderFromDocument(document);
+}
+
+async function listDashboardReminderDocuments(env: Env, workspaceId: string) {
+  const documents = await listDocuments(env, `workspaces/${workspaceId}/dashboardReminders`);
+  return documents.map(dashboardReminderFromDocument);
+}
+
+async function listMeetingDocuments(env: Env, workspaceId: string) {
+  return listDocuments(env, `workspaces/${workspaceId}/meetings`);
+}
+
+async function requireMeeting(env: Env, workspaceId: string, meetingId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/meetings/${meetingId}`);
+
+  if (!document) {
+    throw new Error(`Meeting ${meetingId} not found`);
+  }
+
+  return meetingFromDocument(document);
+}
+
+function mergeInvoiceSettings(current: InvoiceSettings, input: UpdateInvoiceSettings): InvoiceSettings {
+  return {
+    ...current,
+    ...input,
+    legalName: input.legalName ?? current.legalName,
+    worksSolo: input.worksSolo ?? current.worksSolo,
+    currency: input.currency ?? current.currency,
+    invoicePrefix: input.invoicePrefix ?? current.invoicePrefix,
+    defaultDueDays: input.defaultDueDays ?? current.defaultDueDays,
+    paymentMethods: input.paymentMethods ?? current.paymentMethods,
+    taxRates: input.taxRates ?? current.taxRates,
+    meetingBookingEnabled: input.meetingBookingEnabled ?? current.meetingBookingEnabled,
+    meetingAvailability: input.meetingAvailability ?? current.meetingAvailability
+  };
+}
+
+function sortEvents(events: DashboardEvent[]) {
+  return [...events].sort((left, right) => {
+    const byDate = left.date.localeCompare(right.date);
+    if (byDate !== 0) {
+      return byDate;
+    }
+
+    const priorityRank = { high: 0, medium: 1, low: 2 };
+    return priorityRank[left.priority] - priorityRank[right.priority];
+  });
+}
+
+function eventCountsWithinWeek(events: DashboardEvent[]) {
+  const today = startOfToday();
+
+  return events.filter((event) => {
+    const delta = daysBetween(today, event.date);
+    return delta >= 0 && delta <= 7 && event.status !== "done";
+  }).length;
+}
+
+function projectDeadlineEvents(projects: Project[]) {
+  return projects.map(projectDeadlineEvent).filter((event): event is DashboardEvent => Boolean(event));
+}
+
+function invoiceDerivedEvents(invoices: Invoice[]) {
+  return invoices.map(invoiceEvent).filter((event): event is DashboardEvent => Boolean(event));
+}
+
+function reminderDerivedEvents(reminders: DashboardReminder[]) {
+  return reminders.map(reminderEvent);
+}
+
+function meetingDerivedEvents(documents: FirestoreDocument[]): DashboardEvent[] {
+  return documents.flatMap((document) => {
+    const fields = document.fields;
+    const date = readString(fields, "date") ?? readString(fields, "scheduledFor") ?? readString(fields, "startDate");
+
+    if (!date) {
+      return [];
+    }
+
+    const event: DashboardEvent = {
+      id: `meeting_${readString(fields, "id") ?? documentId(document)}`,
+      type: "meeting",
+      title: readString(fields, "title") ?? readString(fields, "name") ?? "Meeting",
+      date: date.slice(0, 10),
+      status: statusForDate(date.slice(0, 10)),
+      priority: "medium",
+      sourceLabel: "Meeting",
+      sourcePath: "/dashboard",
+      sourceId: readString(fields, "id") ?? documentId(document),
+      description: readString(fields, "notes")
+    };
+
+    return [event];
+  });
+}
+
+async function buildInvoiceRecord(env: Env, workspaceId: string, input: CreateInvoice, invoiceId: string): Promise<Invoice> {
+  const settings = invoiceSettingsFromDocument(await getInvoiceSettingsDocument(env, workspaceId));
+  const lineItems = normalizeInvoiceLineItems(input.lineItems);
+  const project = input.projectId ? await requireProject(env, workspaceId, input.projectId) : null;
+  const contract = input.contractId ? await getContractDocument(env, workspaceId, input.contractId) : null;
+  const inferredClientId = input.clientId ?? project?.clientId ?? readString(contract?.fields, "clientId");
+  const client = inferredClientId ? await requireClient(env, workspaceId, inferredClientId) : null;
+  const defaultsSnapshot = input.defaultsSnapshot ?? invoiceDefaultsSnapshot(settings);
+  const senderSnapshot = input.senderSnapshot ?? senderSnapshotFromSettings(settings);
+  const recipientSnapshot: InvoiceParty = {
+    name:
+      input.recipientSnapshot.name ||
+      readString(contract?.fields, "recipientName") ||
+      client?.name ||
+      project?.clientName ||
+      "Unknown recipient",
+    companyName:
+      input.recipientSnapshot.companyName ||
+      client?.companyName ||
+      readString(contract?.fields, "recipientCompanyName") ||
+      project?.name,
+    email: input.recipientSnapshot.email || readString(contract?.fields, "recipientEmail") || client?.email,
+    phone: input.recipientSnapshot.phone || client?.phone,
+    address: input.recipientSnapshot.address || client?.companyName
+  };
+  const paymentMethodsSnapshot =
+    input.paymentMethodsSnapshot.length > 0
+      ? input.paymentMethodsSnapshot
+      : settings.paymentMethods.filter((method) => input.selectedPaymentMethodIds.includes(method.id));
+  const invoiceNumber = input.invoiceNumber ?? `${defaultsSnapshot.invoicePrefix}-${String((await listDocuments(env, `workspaces/${workspaceId}/invoices`)).length + 1).padStart(4, "0")}`;
+
+  return {
+    id: invoiceId,
+    invoiceNumber,
+    status: input.status ?? "draft",
+    linkedMode: input.linkedMode,
+    clientId: inferredClientId,
+    projectId: input.projectId,
+    contractId: input.contractId,
+    issueDate: input.issueDate,
+    dueDate: input.dueDate,
+    currency: input.currency ?? settings.currency,
+    lineItems,
+    subtotal: input.subtotal,
+    taxTotal: input.taxTotal,
+    discountTotal: input.discountTotal,
+    total: input.total,
+    notes: input.notes ?? defaultsSnapshot.defaultNotes,
+    selectedPaymentMethodIds: input.selectedPaymentMethodIds,
+    recipientSnapshot,
+    senderSnapshot,
+    paymentMethodsSnapshot,
+    defaultsSnapshot,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    sentAt: undefined,
+    paidAt: undefined
+  };
 }
 
 function parseDate(value: string) {
@@ -405,6 +1283,408 @@ async function listAllLeadSources(env: Env, workspaceId: string) {
 
 export function createFirestoreGrowthStore(env: Env): GrowthStore {
   return {
+    async getWorkspaceNotificationRecipient(workspaceId) {
+      const [workspaceDocument, settings] = await Promise.all([
+        getWorkspaceDocument(env, workspaceId),
+        this.getInvoiceSettings(workspaceId)
+      ]);
+
+      return {
+        name: settings.contactName || settings.businessName || readString(workspaceDocument?.fields, "name") || workspaceId,
+        email: settings.email || readString(workspaceDocument?.fields, "billingEmail"),
+        timezone: readString(workspaceDocument?.fields, "timezone") ?? "UTC"
+      };
+    },
+
+    async getPublicProjectPortal(workspaceId, projectSlugValue) {
+      const [projects, settings, workspaceDocument] = await Promise.all([
+        this.listProjects(workspaceId),
+        this.getInvoiceSettings(workspaceId),
+        getWorkspaceDocument(env, workspaceId)
+      ]);
+      const project = projects.find((item) => projectSlug(item.name) === projectSlugValue);
+
+      if (!project) {
+        return null;
+      }
+
+      return {
+        projectId: project.id,
+        projectName: project.name,
+        projectSlug: projectSlug(project.name),
+        clientName: project.clientName,
+        meetingBookingEnabled: settings.meetingBookingEnabled,
+        meetingAvailability: settings.meetingAvailability,
+        workspaceTimeZone: readString(workspaceDocument?.fields, "timezone") ?? "UTC"
+      };
+    },
+
+    async createPublicMeetingRequest(workspaceId, projectSlugValue, input) {
+      const portal = await this.getPublicProjectPortal(workspaceId, projectSlugValue);
+
+      if (!portal) {
+        throw new Error("Project portal not found.");
+      }
+
+      const validationMessage = requestMatchesAvailability(
+        {
+          ...invoiceSettingsDefaults(),
+          meetingBookingEnabled: portal.meetingBookingEnabled,
+          meetingAvailability: portal.meetingAvailability
+        },
+        portal.workspaceTimeZone,
+        input
+      );
+
+      if (validationMessage) {
+        throw new Error(validationMessage);
+      }
+
+      const meetingId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const meeting: MeetingNotification = {
+        id: meetingId,
+        projectId: portal.projectId,
+        projectName: portal.projectName,
+        projectSlug: portal.projectSlug,
+        clientName: input.clientName,
+        clientEmail: input.clientEmail,
+        requestedStartAt: input.requestedStartAt,
+        requestedEndAt: input.requestedEndAt,
+        requestedTimezone: input.requestedTimezone,
+        status: "pending"
+      };
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/meetings/${meetingId}`, {
+          ...meetingFields(workspaceId, meetingId, null, meeting, now),
+          createdAt: { stringValue: now },
+          createdBy: { stringValue: "public_portal" }
+        })
+      ]);
+
+      return requireMeeting(env, workspaceId, meetingId);
+    },
+
+    async listMeetingNotifications(workspaceId) {
+      const documents = await listMeetingDocuments(env, workspaceId);
+      return documents
+        .map(meetingFromDocument)
+        .filter((meeting) => meeting.status === "pending")
+        .sort((left, right) => left.requestedStartAt.localeCompare(right.requestedStartAt));
+    },
+
+    async listMeetings(workspaceId) {
+      const documents = await listMeetingDocuments(env, workspaceId);
+      return documents
+        .map(meetingFromDocument)
+        .sort((left, right) => left.requestedStartAt.localeCompare(right.requestedStartAt));
+    },
+
+    async confirmMeeting(workspaceId, meetingId, userId, googleMeetUrl) {
+      const now = new Date().toISOString();
+      const current = await requireMeeting(env, workspaceId, meetingId);
+      const allMeetings = await this.listMeetings(workspaceId);
+      const confirmedStart = new Date(current.requestedStartAt).getTime();
+      const confirmedEnd = new Date(current.requestedEndAt).getTime();
+      const writes: unknown[] = [];
+      const autoDeclined: MeetingNotification[] = [];
+
+      writes.push(
+        patchWrite(env, `workspaces/${workspaceId}/meetings/${meetingId}`, {
+          status: { stringValue: "confirmed" },
+          googleMeetUrl: stringValue(googleMeetUrl),
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      );
+
+      for (const meeting of allMeetings) {
+        if (meeting.id === meetingId || meeting.status !== "pending") {
+          continue;
+        }
+
+        const start = new Date(meeting.requestedStartAt).getTime();
+        const end = new Date(meeting.requestedEndAt).getTime();
+        const overlaps = confirmedStart < end && start < confirmedEnd;
+
+        if (overlaps) {
+          autoDeclined.push({
+            ...meeting,
+            status: "auto_declined"
+          });
+          writes.push(
+            patchWrite(env, `workspaces/${workspaceId}/meetings/${meeting.id}`, {
+              status: { stringValue: "auto_declined" },
+              updatedAt: { stringValue: now },
+              updatedBy: { stringValue: userId }
+            })
+          );
+        }
+      }
+
+      await commit(env, writes);
+      return {
+        confirmed: await requireMeeting(env, workspaceId, meetingId),
+        autoDeclined
+      };
+    },
+
+    async declineMeeting(workspaceId, meetingId, userId) {
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/meetings/${meetingId}`, {
+          status: { stringValue: "declined" },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      ]);
+
+      return requireMeeting(env, workspaceId, meetingId);
+    },
+
+    async getDashboardSummary(workspaceId) {
+      const [clients, invoices, projects, pipeline, reminders, meetingDocuments] = await Promise.all([
+        this.listClients(workspaceId),
+        this.listInvoices(workspaceId),
+        this.listProjects(workspaceId),
+        this.listPipeline(workspaceId),
+        this.listDashboardReminders(workspaceId),
+        listMeetingDocuments(env, workspaceId)
+      ]);
+      const events = sortEvents([
+        ...projectDeadlineEvents(projects),
+        ...invoiceDerivedEvents(invoices),
+        ...reminderDerivedEvents(reminders),
+        ...meetingDerivedEvents(meetingDocuments)
+      ]);
+      const urgentItems = events
+        .filter(
+          (event) =>
+            event.status === "overdue" ||
+            event.status === "due_today" ||
+            (event.priority === "high" && event.type !== "manual_reminder")
+        )
+        .slice(0, 6);
+
+      return {
+        metrics: {
+          activeClients: clients.totals.totalClients,
+          openInvoices: invoices.filter((invoice) => invoice.status === "draft" || invoice.status === "sent" || invoice.status === "overdue").length,
+          overdueInvoices: events.filter((event) => event.type === "invoice_overdue").length,
+          pipelineValue: pipeline.reduce((sum, lead) => sum + lead.value, 0),
+          upcomingMeetings: events.filter((event) => event.type === "meeting" && event.status === "upcoming").length,
+          dueThisWeek: eventCountsWithinWeek(events)
+        },
+        urgentItems,
+        calendarEvents: events,
+        upcomingEvents: events.filter((event) => event.status !== "done").slice(0, 12),
+        manualReminders: reminders
+      };
+    },
+
+    async listDashboardReminders(workspaceId) {
+      return listDashboardReminderDocuments(env, workspaceId)
+        .then((reminders) => reminders.sort((a, b) => a.date.localeCompare(b.date)));
+    },
+
+    async createDashboardReminder(workspaceId, userId, input) {
+      const reminderId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const reminder: DashboardReminder = {
+        id: reminderId,
+        title: input.title,
+        date: input.date,
+        notes: input.notes,
+        status: input.status ?? "open",
+        priority: input.priority ?? "medium",
+        createdAt: now,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/dashboardReminders/${reminderId}`, {
+          ...dashboardReminderFields(workspaceId, reminderId, userId, reminder, now),
+          createdBy: { stringValue: userId }
+        })
+      ]);
+
+      return requireDashboardReminder(env, workspaceId, reminderId);
+    },
+
+    async updateDashboardReminder(workspaceId, reminderId, userId, input) {
+      const existing = await requireDashboardReminder(env, workspaceId, reminderId);
+      const now = new Date().toISOString();
+      const next: DashboardReminder = {
+        ...existing,
+        ...input,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/dashboardReminders/${reminderId}`, dashboardReminderFields(workspaceId, reminderId, userId, next, now))
+      ]);
+
+      return requireDashboardReminder(env, workspaceId, reminderId);
+    },
+
+    async getInvoiceSettings(workspaceId) {
+      return invoiceSettingsFromDocument(await getInvoiceSettingsDocument(env, workspaceId));
+    },
+
+    async updateInvoiceSettings(workspaceId, userId, input) {
+      const now = new Date().toISOString();
+      const existingDocument = await getInvoiceSettingsDocument(env, workspaceId);
+      const current = invoiceSettingsFromDocument(existingDocument);
+      const next = mergeInvoiceSettings(current, input);
+
+      await commit(env, [
+        existingDocument
+          ? patchWrite(env, `workspaces/${workspaceId}/settings/invoice`, invoiceSettingsFields(workspaceId, userId, next, now))
+          : createWrite(env, `workspaces/${workspaceId}/settings/invoice`, {
+              ...invoiceSettingsFields(workspaceId, userId, next, now),
+              createdAt: { stringValue: now },
+              createdBy: { stringValue: userId }
+            })
+      ]);
+
+      return next;
+    },
+
+    async listInvoices(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/invoices`);
+      return documents
+        .map(invoiceFromDocument)
+        .filter((invoice) => invoice.status !== "void")
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    },
+
+    async createInvoice(workspaceId, userId, input) {
+      const invoiceId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const invoice = await buildInvoiceRecord(env, workspaceId, input, invoiceId);
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/invoices/${invoiceId}`, {
+          ...invoiceFields(workspaceId, invoiceId, userId, invoice, now),
+          createdBy: { stringValue: userId }
+        })
+      ]);
+
+      return requireInvoice(env, workspaceId, invoiceId);
+    },
+
+    async updateInvoice(workspaceId, invoiceId, userId, input) {
+      const existing = await requireInvoice(env, workspaceId, invoiceId);
+      const now = new Date().toISOString();
+      const merged: Invoice = {
+        ...existing,
+        ...input,
+        lineItems: input.lineItems ? normalizeInvoiceLineItems(input.lineItems) : existing.lineItems,
+        recipientSnapshot: input.recipientSnapshot ?? existing.recipientSnapshot,
+        senderSnapshot: input.senderSnapshot ?? existing.senderSnapshot,
+        paymentMethodsSnapshot: input.paymentMethodsSnapshot ?? existing.paymentMethodsSnapshot,
+        defaultsSnapshot: input.defaultsSnapshot ?? existing.defaultsSnapshot,
+        selectedPaymentMethodIds: input.selectedPaymentMethodIds ?? existing.selectedPaymentMethodIds,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/invoices/${invoiceId}`, invoiceFields(workspaceId, invoiceId, userId, merged, now))
+      ]);
+
+      return requireInvoice(env, workspaceId, invoiceId);
+    },
+
+    async listProjects(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/projects`);
+      return documents
+        .map(projectFromDocument)
+        .filter((project) => project.status !== "archived")
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    },
+
+    async createProject(workspaceId, userId, input) {
+      const projectId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      let clientName: string | undefined;
+      const writes = [];
+
+      if (input.kind === "client_linked" && input.clientId) {
+        const client = await requireClient(env, workspaceId, input.clientId);
+        clientName = client.name;
+        const projectNames = client.projectNames.includes(input.name) ? client.projectNames : [...client.projectNames, input.name];
+
+        writes.push(
+          patchWrite(env, `workspaces/${workspaceId}/clients/${input.clientId}`, {
+            projectNames: stringArrayValue(projectNames),
+            updatedAt: { stringValue: now },
+            updatedBy: { stringValue: userId }
+          })
+        );
+      }
+
+      writes.unshift(
+        createWrite(env, `workspaces/${workspaceId}/projects/${projectId}`, projectFields(workspaceId, projectId, userId, input, clientName, now))
+      );
+
+      await commit(env, writes);
+      return requireProject(env, workspaceId, projectId);
+    },
+
+    async listClients(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/clients`);
+      const clients = documents
+        .map(clientSummaryFromDocument)
+        .filter((client) => client.status !== "archived")
+        .sort((a, b) => b.totalExpectedRevenue - a.totalExpectedRevenue);
+      const currentMonth = new Date().toISOString().slice(0, 7);
+      const spendSummary = await this.listSourceSpendSummary(workspaceId, currentMonth);
+      const plannedSpendBySource = new Map(spendSummary.items.map((item) => [item.sourceName, item.totalPlanned]));
+      const clientsBySource = new Map<string, number>();
+
+      for (const client of clients) {
+        clientsBySource.set(client.sourceName, (clientsBySource.get(client.sourceName) ?? 0) + 1);
+      }
+
+      const items: ClientSummary["items"] = clients.map((client) => {
+        const sourceCount = clientsBySource.get(client.sourceName) ?? 0;
+        const sourcePlannedSpend = plannedSpendBySource.get(client.sourceName) ?? 0;
+        const acquisitionCost =
+          client.sourceCostType === "paid" && sourceCount > 0 ? sourcePlannedSpend / sourceCount : 0;
+        const quality =
+          client.totalOutstanding === 0 && client.totalExpectedRevenue > 0
+            ? "paid"
+            : client.totalPaid > 0 || client.projectNames.length > 1
+              ? "active"
+              : "new";
+
+        return {
+          ...client,
+          acquisitionCost,
+          quality
+        };
+      });
+
+      return {
+        items,
+        totals: {
+          totalClients: items.length,
+          totalExpectedRevenue: items.reduce((sum, item) => sum + item.totalExpectedRevenue, 0),
+          totalPaid: items.reduce((sum, item) => sum + item.totalPaid, 0),
+          totalOutstanding: items.reduce((sum, item) => sum + item.totalOutstanding, 0)
+        },
+        revenueMix: items
+          .map((item) => ({
+            clientId: item.id,
+            clientName: item.name,
+            value: item.totalExpectedRevenue
+          }))
+          .sort((a, b) => b.value - a.value)
+      };
+    },
+
     async listLeadSources(workspaceId) {
       const documents = await listDocuments(env, `workspaces/${workspaceId}/leadSources`);
       return documents
@@ -633,6 +1913,39 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       ]);
 
       return requireLead(env, workspaceId, leadId);
+    },
+
+    async convertLeadToClient(workspaceId, leadId, userId) {
+      const lead = await requireLead(env, workspaceId, leadId);
+
+      if (lead.clientId) {
+        return {
+          lead,
+          client: await requireClient(env, workspaceId, lead.clientId)
+        };
+      }
+
+      if (lead.pipelineStatus !== "won" && lead.pipelineStage !== "won") {
+        throw new Error(`Lead ${leadId} must be won before converting to client`);
+      }
+
+      const clientId = crypto.randomUUID();
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, clientFields(workspaceId, clientId, userId, lead, now)),
+        patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, {
+          clientId: { stringValue: clientId },
+          leadStatus: { stringValue: "closed" },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      ]);
+
+      return {
+        lead: await requireLead(env, workspaceId, leadId),
+        client: await requireClient(env, workspaceId, clientId)
+      };
     }
   };
 }
