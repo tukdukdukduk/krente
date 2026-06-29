@@ -84,6 +84,9 @@ live project or invoice values after creation.
 
 For `Standalone`, the user must provide the recipient email before sending.
 
+If the contract is later linked to a project, that project relationship should
+control whether the contract also appears in the client-facing project portal.
+
 ## Data Model
 
 Contracts should be stored as real workspace records under:
@@ -140,11 +143,35 @@ V1 send behavior is intentionally narrow:
 
 Sending should update contract status and store send metadata.
 
+## Project Portal Behavior
+
+The project portal URL should be the durable client-facing surface:
+
+`app.centralee.com/projects/{username}/{projectname}`
+
+Rules:
+
+- Before a project exists, contract sends should include only the email content
+  and PDF
+- A project link should only be included after the freelancer creates and links
+  a project
+- Once a contract is linked to a project, future sends should include both the
+  PDF and the project portal URL
+- If a contract is created first and linked to a project later, it should begin
+  appearing in that project portal as soon as the link exists
+- The project portal should accumulate linked records over time, including
+  contracts and invoices that become attached later
+
+The contract itself should not get a separate standalone portal URL in this
+version. The project portal is the long-lived shared surface once a project
+exists.
+
 ## Guardrails
 
 - Standalone contracts require recipient email before send
 - Linked contracts prefill data but stay editable
 - Missing linked values should not block editing
+- Project portal links appear only after a real linked project exists
 - The page should follow the same practical tone as other product pages
 
 ## Tests
@@ -155,4 +182,6 @@ Cover:
 - Linked prefill behavior
 - Editable linked fields
 - Standalone email requirement
+- Project-linked contract visibility in the project portal
+- No portal link before project linkage exists
 - Send route behavior
