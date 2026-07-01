@@ -8,6 +8,7 @@ describe("route config", () => {
       "/crm",
       "/pipeline",
       "/leads",
+      "/proposals",
       "/clients",
       "/projects",
       "/invoices",
@@ -23,6 +24,10 @@ describe("route config", () => {
 
   it("keeps the documented API route groups available", () => {
     expect(apiRouteGroups).toContain("/v1/auth/session");
+    expect(apiRouteGroups).toContain("/v1/proposals");
+    expect(apiRouteGroups).toContain("/v1/crm");
+    expect(apiRouteGroups).toContain("/v1/contracts");
+    expect(apiRouteGroups).toContain("/v1/money");
     expect(apiRouteGroups).toContain("/v1/uploads/imagekit-signature");
     expect(apiRouteGroups).toContain("/v1/email");
   });

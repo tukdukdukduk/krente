@@ -33,7 +33,7 @@ explain the product, qualify the visitor, and send them into the app domain.
 
 The landing page should present Centralee as:
 
-`One place to run the full freelancer business: leads, pipeline, clients,
+`One place to run the full freelancer business: leads, pipeline, CRM, clients,
 projects, invoices, contracts, payments, meetings, and client-facing delivery.`
 
 The product story must reflect the actual app structure already present in the
@@ -47,6 +47,9 @@ codebase:
 - `Pipeline`
   Opportunity flow, source management, source mix, stage mix, and source spend
   planning
+- `CRM`
+  Unified relationship hub across leads, clients, projects, invoices,
+  contracts, payments, and timeline activity
 - `Clients`
   Converted client overview with revenue, outstanding balance, source, and
   project linkage
@@ -56,6 +59,9 @@ codebase:
 - `Invoices`
   Standalone or linked invoices with editable sender and recipient snapshots,
   due dates, notes, and selected payment methods
+- `Proposals`
+  Client-ready proposal workflow positioned between qualified pipeline work and
+  contract creation
 - `Contracts`
   Contract creation and send flow positioned around templates, recipient
   tracking, and linked project or invoice context
@@ -396,6 +402,9 @@ positioning:
 - `Invoices`
   Present as flexible invoice drafting with linked project context and saved
   payment methods
+- `Proposals`
+  Present as client-ready proposal workflows connected to pipeline and client
+  work
 - `Contracts`
   Present as reusable agreement workflows and status tracking
 - `Payments`

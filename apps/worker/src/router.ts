@@ -59,7 +59,11 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
       return routeAuthRequest(request, env);
     }
 
-    if (url.pathname.startsWith("/v1/public/projects/")) {
+    if (
+      url.pathname.startsWith("/v1/public/projects/") ||
+      url.pathname.startsWith("/v1/public/contracts/") ||
+      url.pathname.startsWith("/v1/public/proposals/")
+    ) {
       return routePublicGrowthRequest(request, env);
     }
 
@@ -70,6 +74,14 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
       url.pathname.startsWith("/v1/dashboard/") ||
       url.pathname === "/v1/invoices" ||
       url.pathname.startsWith("/v1/invoices/") ||
+      url.pathname === "/v1/contracts" ||
+      url.pathname.startsWith("/v1/contracts/") ||
+      url.pathname === "/v1/money" ||
+      url.pathname.startsWith("/v1/money/") ||
+      url.pathname === "/v1/crm" ||
+      url.pathname.startsWith("/v1/crm/") ||
+      url.pathname === "/v1/proposals" ||
+      url.pathname.startsWith("/v1/proposals/") ||
       url.pathname === "/v1/clients" ||
       url.pathname.startsWith("/v1/clients/") ||
       url.pathname === "/v1/settings" ||

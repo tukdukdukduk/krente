@@ -1,14 +1,25 @@
 import type {
+  AccountingAccount,
   Client,
   ClientSummary,
   ClientSummaryItem,
+  Contract,
+  ContractAuditEvent,
+  ContractSendResponse,
+  CreateAccountingAccount,
+  CreateContract,
+  CreateJournalEntry,
   CreateMeetingRequest,
   CreateDashboardReminder,
   CreateInvoice,
+  CreateMoneyEntry,
   CreateProject,
+  CreateProposal,
   CreateSourceSpendPlan,
   CreateLead,
   CreateLeadSource,
+  CrmSummary,
+  CrmTimelineEvent,
   DashboardEvent,
   DashboardReminder,
   DashboardSummary,
@@ -17,18 +28,27 @@ import type {
   InvoiceParty,
   InvoiceSettings,
   InvoiceTaxRate,
+  JournalEntry,
   Lead,
   LeadSource,
   MeetingNotification,
+  MoneyEntry,
+  MoneySummary,
   PaymentMethod,
   Project,
   ProjectSubtask,
   ProjectTask,
+  Proposal,
+  ProposalConversion,
+  ProposalLineItem,
+  PublicContractSignature,
   SourceSpendPlan,
   SourceSpendSummary,
+  UpdateContract,
   UpdateDashboardReminder,
   UpdateInvoice,
   UpdateInvoiceSettings,
+  UpdateProposal,
   UpdateSourceSpendPlan,
   UpdateLead,
   UpdateLeadSource,
@@ -310,6 +330,36 @@ function leadFromDocument(document: FirestoreDocument): Lead {
     nextFollowUpAt: readString(fields, "nextFollowUpAt"),
     lostReason: readString(fields, "lostReason"),
     clientId: readString(fields, "clientId"),
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt")
+  };
+}
+
+function proposalFromDocument(document: FirestoreDocument): Proposal {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    leadId: readString(fields, "leadId"),
+    clientId: readString(fields, "clientId"),
+    title: readString(fields, "title") ?? "Untitled proposal",
+    status: (readString(fields, "status") as Proposal["status"] | undefined) ?? "draft",
+    contactName: readString(fields, "contactName"),
+    contactEmail: readString(fields, "contactEmail"),
+    contactPhone: readString(fields, "contactPhone"),
+    sourceName: readString(fields, "sourceName"),
+    sourceCostType: readString(fields, "sourceCostType") as Proposal["sourceCostType"] | undefined,
+    currency: readString(fields, "currency") ?? "INR",
+    value: readNumber(fields, "value") ?? 0,
+    scope: readString(fields, "scope"),
+    timeline: readString(fields, "timeline"),
+    terms: readString(fields, "terms"),
+    lineItems: readJson<ProposalLineItem[]>(fields, "lineItemsJson", []),
+    publicToken: readString(fields, "publicToken"),
+    acceptedAt: readString(fields, "acceptedAt"),
+    declinedAt: readString(fields, "declinedAt"),
+    conversionTaskStatus: (readString(fields, "conversionTaskStatus") as Proposal["conversionTaskStatus"] | undefined) ?? "none",
+    conversionSelection: readJson<ProposalConversion | undefined>(fields, "conversionSelectionJson", undefined),
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt")
   };
@@ -833,6 +883,265 @@ function invoiceFields(
   };
 }
 
+const defaultAccountingAccounts: AccountingAccount[] = [
+  { id: "cash", code: "1000", name: "Cash", type: "asset", status: "active" },
+  { id: "accounts_receivable", code: "1100", name: "Accounts receivable", type: "asset", status: "active" },
+  { id: "accounts_payable", code: "2000", name: "Accounts payable", type: "liability", status: "active" },
+  { id: "tax_payable", code: "2100", name: "Tax payable", type: "liability", status: "active" },
+  { id: "owner_equity", code: "3000", name: "Owner equity", type: "equity", status: "active" },
+  { id: "sales_revenue", code: "4000", name: "Sales revenue", type: "income", status: "active" },
+  { id: "service_revenue", code: "4100", name: "Service revenue", type: "income", status: "active" },
+  { id: "lead_acquisition_expense", code: "5000", name: "Lead acquisition expense", type: "expense", status: "active" },
+  { id: "operating_expense", code: "5100", name: "Operating expense", type: "expense", status: "active" },
+  { id: "tax_expense", code: "5200", name: "Tax expense", type: "expense", status: "active" },
+  { id: "write_off_expense", code: "5300", name: "Write-off expense", type: "expense", status: "active" }
+];
+
+async function sha256Hex(value: string) {
+  const encoded = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function accountFromDocument(document: FirestoreDocument): AccountingAccount {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    code: readString(fields, "code") ?? "0000",
+    name: readString(fields, "name") ?? "Untitled account",
+    type: (readString(fields, "type") as AccountingAccount["type"] | undefined) ?? "expense",
+    status: (readString(fields, "status") as AccountingAccount["status"] | undefined) ?? "active"
+  };
+}
+
+function accountFields(workspaceId: string, accountId: string, userId: string, account: AccountingAccount, now: string): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: accountId },
+    workspaceId: { stringValue: workspaceId },
+    code: { stringValue: account.code },
+    name: { stringValue: account.name },
+    type: { stringValue: account.type },
+    status: { stringValue: account.status },
+    createdAt: { stringValue: now },
+    updatedAt: { stringValue: now },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function moneyEntryFromDocument(document: FirestoreDocument): MoneyEntry {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    type: (readString(fields, "type") as MoneyEntry["type"] | undefined) ?? "income",
+    amount: readNumber(fields, "amount") ?? 0,
+    currency: readString(fields, "currency") ?? "INR",
+    occurredOn: readString(fields, "occurredOn") ?? "",
+    description: readString(fields, "description") ?? "Money entry",
+    clientId: readString(fields, "clientId"),
+    leadId: readString(fields, "leadId"),
+    projectId: readString(fields, "projectId"),
+    contractId: readString(fields, "contractId"),
+    invoiceId: readString(fields, "invoiceId"),
+    category: readString(fields, "category"),
+    taxRate: readNumber(fields, "taxRate"),
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt")
+  };
+}
+
+function moneyEntryFields(workspaceId: string, entryId: string, userId: string, entry: MoneyEntry, now: string): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: entryId },
+    workspaceId: { stringValue: workspaceId },
+    type: { stringValue: entry.type },
+    amount: numberValue(entry.amount),
+    currency: { stringValue: entry.currency },
+    occurredOn: { stringValue: entry.occurredOn },
+    description: { stringValue: entry.description },
+    clientId: stringValue(entry.clientId),
+    leadId: stringValue(entry.leadId),
+    projectId: stringValue(entry.projectId),
+    contractId: stringValue(entry.contractId),
+    invoiceId: stringValue(entry.invoiceId),
+    category: stringValue(entry.category),
+    taxRate: numberValue(entry.taxRate),
+    createdAt: { stringValue: entry.createdAt ?? now },
+    updatedAt: { stringValue: now },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function journalEntryFromDocument(document: FirestoreDocument): JournalEntry {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    occurredOn: readString(fields, "occurredOn") ?? "",
+    memo: readString(fields, "memo") ?? "Journal entry",
+    sourceType: readString(fields, "sourceType"),
+    sourceId: readString(fields, "sourceId"),
+    lines: readJson<JournalEntry["lines"]>(fields, "linesJson", []),
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt")
+  };
+}
+
+function journalEntryFields(workspaceId: string, journalId: string, userId: string, entry: JournalEntry, now: string): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: journalId },
+    workspaceId: { stringValue: workspaceId },
+    occurredOn: { stringValue: entry.occurredOn },
+    memo: { stringValue: entry.memo },
+    sourceType: stringValue(entry.sourceType),
+    sourceId: stringValue(entry.sourceId),
+    linesJson: jsonStringValue(entry.lines),
+    createdAt: { stringValue: entry.createdAt ?? now },
+    updatedAt: { stringValue: now },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function journalForMoneyEntry(entry: MoneyEntry): CreateJournalEntry {
+  if (entry.type === "expense") {
+    return {
+      occurredOn: entry.occurredOn,
+      memo: entry.description,
+      sourceType: "money_entry",
+      sourceId: entry.id,
+      lines: [
+        { accountId: "operating_expense", debit: entry.amount, credit: 0 },
+        { accountId: "cash", debit: 0, credit: entry.amount }
+      ]
+    };
+  }
+
+  if (entry.type === "tax") {
+    return {
+      occurredOn: entry.occurredOn,
+      memo: entry.description,
+      sourceType: "money_entry",
+      sourceId: entry.id,
+      lines: [
+        { accountId: "tax_expense", debit: entry.amount, credit: 0 },
+        { accountId: "cash", debit: 0, credit: entry.amount }
+      ]
+    };
+  }
+
+  if (entry.type === "write_off") {
+    return {
+      occurredOn: entry.occurredOn,
+      memo: entry.description,
+      sourceType: "money_entry",
+      sourceId: entry.id,
+      lines: [
+        { accountId: "write_off_expense", debit: entry.amount, credit: 0 },
+        { accountId: "accounts_receivable", debit: 0, credit: entry.amount }
+      ]
+    };
+  }
+
+  if (entry.type === "payment") {
+    return {
+      occurredOn: entry.occurredOn,
+      memo: entry.description,
+      sourceType: "money_entry",
+      sourceId: entry.id,
+      lines: [
+        { accountId: "cash", debit: entry.amount, credit: 0 },
+        { accountId: entry.invoiceId ? "accounts_receivable" : "sales_revenue", debit: 0, credit: entry.amount }
+      ]
+    };
+  }
+
+  return {
+    occurredOn: entry.occurredOn,
+    memo: entry.description,
+    sourceType: "money_entry",
+    sourceId: entry.id,
+    lines: [
+      { accountId: "cash", debit: entry.amount, credit: 0 },
+      { accountId: entry.type === "adjustment" ? "owner_equity" : "service_revenue", debit: 0, credit: entry.amount }
+    ]
+  };
+}
+
+function contractFromDocument(document: FirestoreDocument): Contract {
+  const fields = document.fields;
+
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    title: readString(fields, "title") ?? "Untitled contract",
+    status: (readString(fields, "status") as Contract["status"] | undefined) ?? "draft",
+    templateId: (readString(fields, "templateId") as Contract["templateId"] | undefined) ?? "general_service",
+    linkedMode: (readString(fields, "linkedMode") as Contract["linkedMode"] | undefined) ?? "standalone",
+    clientId: readString(fields, "clientId"),
+    projectId: readString(fields, "projectId"),
+    invoiceId: readString(fields, "invoiceId"),
+    content: readString(fields, "content") ?? "",
+    frozenContent: readString(fields, "frozenContent"),
+    contentHash: readString(fields, "contentHash"),
+    recipientName: readString(fields, "recipientName"),
+    recipientEmail: readString(fields, "recipientEmail"),
+    linkedSnapshot: readJson<Contract["linkedSnapshot"]>(fields, "linkedSnapshotJson", {}),
+    signingTokenHash: readString(fields, "signingTokenHash"),
+    signingTokenExpiresAt: readString(fields, "signingTokenExpiresAt"),
+    sentAt: readString(fields, "sentAt"),
+    viewedAt: readString(fields, "viewedAt"),
+    signedAt: readString(fields, "signedAt"),
+    signatureCertificate: readJson<Contract["signatureCertificate"] | undefined>(fields, "signatureCertificateJson", undefined),
+    auditTrail: readJson<ContractAuditEvent[]>(fields, "auditTrailJson", []),
+    createdAt: readString(fields, "createdAt"),
+    updatedAt: readString(fields, "updatedAt")
+  };
+}
+
+function contractFields(workspaceId: string, contractId: string, userId: string, contract: Contract, now: string): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: contractId },
+    workspaceId: { stringValue: workspaceId },
+    title: { stringValue: contract.title },
+    status: { stringValue: contract.status },
+    templateId: { stringValue: contract.templateId },
+    linkedMode: { stringValue: contract.linkedMode },
+    clientId: stringValue(contract.clientId),
+    projectId: stringValue(contract.projectId),
+    invoiceId: stringValue(contract.invoiceId),
+    content: { stringValue: contract.content },
+    frozenContent: stringValue(contract.frozenContent),
+    contentHash: stringValue(contract.contentHash),
+    recipientName: stringValue(contract.recipientName),
+    recipientEmail: stringValue(contract.recipientEmail),
+    linkedSnapshotJson: jsonStringValue(contract.linkedSnapshot),
+    signingTokenHash: stringValue(contract.signingTokenHash),
+    signingTokenExpiresAt: stringValue(contract.signingTokenExpiresAt),
+    sentAt: stringValue(contract.sentAt),
+    viewedAt: stringValue(contract.viewedAt),
+    signedAt: stringValue(contract.signedAt),
+    signatureCertificateJson: contract.signatureCertificate ? jsonStringValue(contract.signatureCertificate) : { nullValue: null },
+    auditTrailJson: jsonStringValue(contract.auditTrail),
+    createdAt: { stringValue: contract.createdAt ?? now },
+    updatedAt: { stringValue: now },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+async function auditEvent(type: ContractAuditEvent["type"], previousHash: string | undefined, input: Omit<ContractAuditEvent, "id" | "type" | "hash" | "previousHash">): Promise<ContractAuditEvent> {
+  const eventWithoutHash = {
+    id: crypto.randomUUID(),
+    type,
+    previousHash,
+    ...input
+  };
+  const hash = await sha256Hex(JSON.stringify(eventWithoutHash));
+  return {
+    ...eventWithoutHash,
+    hash
+  };
+}
+
 function sourceFields(
   workspaceId: string,
   sourceId: string,
@@ -905,6 +1214,52 @@ function leadFields(workspaceId: string, leadId: string, userId: string, input: 
     createdAt: { stringValue: now },
     updatedAt: { stringValue: now },
     createdBy: { stringValue: userId },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function normalizeProposalLineItems(lineItems: CreateProposal["lineItems"] | Proposal["lineItems"]): ProposalLineItem[] {
+  return lineItems.map((item) => ({
+    id: item.id ?? crypto.randomUUID(),
+    description: item.description,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    total: item.total
+  }));
+}
+
+function proposalFields(
+  workspaceId: string,
+  proposalId: string,
+  userId: string,
+  proposal: Proposal,
+  now: string
+): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: proposalId },
+    workspaceId: { stringValue: workspaceId },
+    leadId: stringValue(proposal.leadId),
+    clientId: stringValue(proposal.clientId),
+    title: { stringValue: proposal.title },
+    status: { stringValue: proposal.status },
+    contactName: stringValue(proposal.contactName),
+    contactEmail: stringValue(proposal.contactEmail),
+    contactPhone: stringValue(proposal.contactPhone),
+    sourceName: stringValue(proposal.sourceName),
+    sourceCostType: stringValue(proposal.sourceCostType),
+    currency: { stringValue: proposal.currency },
+    value: numberValue(proposal.value),
+    scope: stringValue(proposal.scope),
+    timeline: stringValue(proposal.timeline),
+    terms: stringValue(proposal.terms),
+    lineItemsJson: jsonStringValue(proposal.lineItems),
+    publicToken: stringValue(proposal.publicToken),
+    acceptedAt: stringValue(proposal.acceptedAt),
+    declinedAt: stringValue(proposal.declinedAt),
+    conversionTaskStatus: { stringValue: proposal.conversionTaskStatus },
+    conversionSelectionJson: proposal.conversionSelection ? jsonStringValue(proposal.conversionSelection) : { nullValue: null },
+    createdAt: { stringValue: proposal.createdAt ?? now },
+    updatedAt: { stringValue: now },
     updatedBy: { stringValue: userId }
   };
 }
@@ -989,6 +1344,16 @@ async function requireLead(env: Env, workspaceId: string, leadId: string) {
   return leadFromDocument(document);
 }
 
+async function requireProposal(env: Env, workspaceId: string, proposalId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/proposals/${proposalId}`);
+
+  if (!document) {
+    throw new Error(`Proposal ${proposalId} not found`);
+  }
+
+  return proposalFromDocument(document);
+}
+
 async function requireLeadSource(env: Env, workspaceId: string, sourceId: string) {
   const document = await getDocument(env, `workspaces/${workspaceId}/leadSources/${sourceId}`);
 
@@ -1039,8 +1404,37 @@ async function requireInvoice(env: Env, workspaceId: string, invoiceId: string) 
   return invoiceFromDocument(document);
 }
 
+async function requireContract(env: Env, workspaceId: string, contractId: string) {
+  const document = await getDocument(env, `workspaces/${workspaceId}/contracts/${contractId}`);
+
+  if (!document) {
+    throw new Error(`Contract ${contractId} not found`);
+  }
+
+  return contractFromDocument(document);
+}
+
 async function getContractDocument(env: Env, workspaceId: string, contractId: string) {
   return getDocument(env, `workspaces/${workspaceId}/contracts/${contractId}`);
+}
+
+function workspaceIdFromSigningToken(signingToken: string) {
+  const [workspaceId] = signingToken.split(".");
+  return workspaceId || null;
+}
+
+async function findContractBySigningToken(env: Env, signingToken: string) {
+  const workspaceId = workspaceIdFromSigningToken(signingToken);
+
+  if (!workspaceId) {
+    return null;
+  }
+
+  const signingTokenHash = await sha256Hex(signingToken);
+  const contracts = (await listDocuments(env, `workspaces/${workspaceId}/contracts`)).map(contractFromDocument);
+  const contract = contracts.find((item) => item.signingTokenHash === signingTokenHash);
+
+  return contract ? { workspaceId, contract } : null;
 }
 
 async function getWorkspaceDocument(env: Env, workspaceId: string) {
@@ -1317,6 +1711,140 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         meetingAvailability: settings.meetingAvailability,
         workspaceTimeZone: readString(workspaceDocument?.fields, "timezone") ?? "UTC"
       };
+    },
+
+    async getPublicProposal(workspaceId, proposalId, publicToken) {
+      const document = await getDocument(env, `workspaces/${workspaceId}/proposals/${proposalId}`);
+
+      if (!document) {
+        return null;
+      }
+
+      const proposal = proposalFromDocument(document);
+      return proposal.publicToken === publicToken ? proposal : null;
+    },
+
+    async acceptPublicProposal(workspaceId, proposalId, publicToken) {
+      const proposal = await this.getPublicProposal(workspaceId, proposalId, publicToken);
+
+      if (!proposal) {
+        throw new Error("Proposal link not found.");
+      }
+
+      return this.updateProposal(workspaceId, proposalId, "public_proposal", { status: "accepted" });
+    },
+
+    async declinePublicProposal(workspaceId, proposalId, publicToken) {
+      const proposal = await this.getPublicProposal(workspaceId, proposalId, publicToken);
+
+      if (!proposal) {
+        throw new Error("Proposal link not found.");
+      }
+
+      return this.updateProposal(workspaceId, proposalId, "public_proposal", { status: "declined" });
+    },
+
+    async getPublicContractSigning(signingToken) {
+      const found = await findContractBySigningToken(env, signingToken);
+
+      if (!found) {
+        return null;
+      }
+
+      const { workspaceId, contract } = found;
+      if (!contract.frozenContent || !contract.contentHash || !contract.signingTokenExpiresAt || contract.status === "signed" || contract.status === "voided") {
+        return null;
+      }
+
+      if (new Date(contract.signingTokenExpiresAt).getTime() < Date.now()) {
+        return null;
+      }
+
+      const settings = await this.getInvoiceSettings(workspaceId);
+
+      return {
+        contractId: contract.id,
+        title: contract.title,
+        content: contract.frozenContent,
+        recipientName: contract.recipientName,
+        recipientEmail: contract.recipientEmail,
+        senderName: settings.contactName || settings.businessName || workspaceId,
+        contentHash: contract.contentHash,
+        expiresAt: contract.signingTokenExpiresAt
+      };
+    },
+
+    async signPublicContract(signingToken, input, metadata) {
+      const found = await findContractBySigningToken(env, signingToken);
+
+      if (!found) {
+        throw new Error("Contract signing link not found.");
+      }
+
+      const { workspaceId, contract } = found;
+      if (contract.status === "signed") {
+        throw new Error("This contract has already been signed.");
+      }
+
+      if (contract.status === "voided") {
+        throw new Error("This contract has been voided.");
+      }
+
+      if (!contract.contentHash || !contract.frozenContent || !contract.signingTokenExpiresAt) {
+        throw new Error("This contract is not ready for signing.");
+      }
+
+      if (new Date(contract.signingTokenExpiresAt).getTime() < Date.now()) {
+        throw new Error("This signing link has expired.");
+      }
+
+      const now = new Date().toISOString();
+      const previousHash = contract.auditTrail.at(-1)?.hash;
+      const signatureHash = await sha256Hex(JSON.stringify({
+        contractId: contract.id,
+        contentHash: contract.contentHash,
+        signerName: input.signerName,
+        signerEmail: input.signerEmail,
+        typedSignature: input.typedSignature,
+        consentAccepted: input.consentAccepted,
+        ipAddress: metadata.ipAddress,
+        userAgent: metadata.userAgent,
+        signedAt: now
+      }));
+      const signedEvent = await auditEvent("signed", previousHash, {
+        occurredAt: now,
+        actorName: input.signerName,
+        actorEmail: input.signerEmail,
+        ipAddress: metadata.ipAddress,
+        userAgent: metadata.userAgent,
+        metadata: {
+          consentAccepted: input.consentAccepted,
+          signatureHash
+        }
+      });
+      const next: Contract = {
+        ...contract,
+        status: "signed",
+        signedAt: now,
+        signatureCertificate: {
+          signerName: input.signerName,
+          signerEmail: input.signerEmail,
+          signedAt: now,
+          ipAddress: metadata.ipAddress,
+          userAgent: metadata.userAgent,
+          contentHash: contract.contentHash,
+          signatureHash,
+          auditHash: signedEvent.hash
+        },
+        auditTrail: [...contract.auditTrail, signedEvent],
+        updatedAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/contracts/${contract.id}`, contractFields(workspaceId, contract.id, "public_signer", next, now))
+      ]);
+
+      return requireContract(env, workspaceId, contract.id);
     },
 
     async createPublicMeetingRequest(workspaceId, projectSlugValue, input) {
@@ -1597,6 +2125,407 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       return requireInvoice(env, workspaceId, invoiceId);
     },
 
+    async listContracts(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/contracts`);
+      return documents
+        .map(contractFromDocument)
+        .filter((contract) => contract.status !== "voided")
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    },
+
+    async createContract(workspaceId, userId, input) {
+      const contractId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const createdEvent = await auditEvent("created", undefined, {
+        occurredAt: now,
+        actorName: userId,
+        metadata: {
+          templateId: input.templateId,
+          linkedMode: input.linkedMode
+        }
+      });
+      const contract: Contract = {
+        id: contractId,
+        title: input.title,
+        status: input.status ?? "draft",
+        templateId: input.templateId,
+        linkedMode: input.linkedMode,
+        clientId: input.clientId,
+        projectId: input.projectId,
+        invoiceId: input.invoiceId,
+        content: input.content,
+        recipientName: input.recipientName,
+        recipientEmail: input.recipientEmail,
+        linkedSnapshot: input.linkedSnapshot ?? {},
+        auditTrail: [createdEvent],
+        createdAt: now,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, {
+          ...contractFields(workspaceId, contractId, userId, contract, now),
+          createdBy: { stringValue: userId }
+        })
+      ]);
+
+      return requireContract(env, workspaceId, contractId);
+    },
+
+    async updateContract(workspaceId, contractId, userId, input) {
+      const existing = await requireContract(env, workspaceId, contractId);
+
+      if (existing.status === "signed") {
+        throw new Error(`Contract ${contractId} is signed and cannot be edited`);
+      }
+
+      const now = new Date().toISOString();
+      const updatedEvent = await auditEvent("updated", existing.auditTrail.at(-1)?.hash, {
+        occurredAt: now,
+        actorName: userId
+      });
+      const next: Contract = {
+        ...existing,
+        ...input,
+        linkedSnapshot: input.linkedSnapshot ?? existing.linkedSnapshot,
+        auditTrail: [...existing.auditTrail, updatedEvent],
+        updatedAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, contractFields(workspaceId, contractId, userId, next, now))
+      ]);
+
+      return requireContract(env, workspaceId, contractId);
+    },
+
+    async sendContract(workspaceId, contractId, userId): Promise<ContractSendResponse> {
+      const existing = await requireContract(env, workspaceId, contractId);
+
+      if (!existing.recipientEmail) {
+        throw new Error("Contracts require a recipient email before sending.");
+      }
+
+      if (existing.status === "signed") {
+        throw new Error(`Contract ${contractId} is already signed`);
+      }
+
+      const now = new Date().toISOString();
+      const token = `${workspaceId}.${crypto.randomUUID()}`;
+      const contentHash = await sha256Hex(existing.content);
+      const sentEvent = await auditEvent("sent", existing.auditTrail.at(-1)?.hash, {
+        occurredAt: now,
+        actorName: userId,
+        actorEmail: undefined,
+        metadata: {
+          recipientEmail: existing.recipientEmail
+        }
+      });
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const next: Contract = {
+        ...existing,
+        status: "sent",
+        frozenContent: existing.content,
+        contentHash,
+        signingTokenHash: await sha256Hex(token),
+        signingTokenExpiresAt: expiresAt,
+        sentAt: now,
+        auditTrail: [...existing.auditTrail, sentEvent],
+        updatedAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, contractFields(workspaceId, contractId, userId, next, now))
+      ]);
+
+      return {
+        contract: await requireContract(env, workspaceId, contractId),
+        signingPath: `/contracts/sign/${encodeURIComponent(token)}`,
+        expiresAt
+      };
+    },
+
+    async getMoneySummary(workspaceId) {
+      const [invoices, leads, pipeline, entries, accounts] = await Promise.all([
+        this.listInvoices(workspaceId),
+        this.listLeads(workspaceId),
+        this.listPipeline(workspaceId),
+        this.listMoneyEntries(workspaceId),
+        this.listAccountingAccounts(workspaceId)
+      ]);
+      const today = new Date().toISOString().slice(0, 10);
+      const currentMonth = today.slice(0, 7);
+      const receivables = invoices
+        .filter((invoice) => invoice.status !== "paid" && invoice.status !== "void")
+        .reduce((sum, invoice) => sum + invoice.total, 0);
+      const overdue = invoices
+        .filter((invoice) => invoice.status !== "paid" && invoice.status !== "void" && invoice.dueDate < today)
+        .reduce((sum, invoice) => sum + invoice.total, 0);
+      const monthEntries = entries.filter((entry) => entry.occurredOn.startsWith(currentMonth));
+      const inflowTypes = new Set<MoneyEntry["type"]>(["income", "payment", "adjustment"]);
+      const outflowTypes = new Set<MoneyEntry["type"]>(["expense", "tax", "write_off"]);
+      const paidThisMonth = monthEntries.filter((entry) => inflowTypes.has(entry.type)).reduce((sum, entry) => sum + entry.amount, 0);
+      const expensesThisMonth = monthEntries.filter((entry) => outflowTypes.has(entry.type)).reduce((sum, entry) => sum + entry.amount, 0);
+      const totalInflows = entries.filter((entry) => inflowTypes.has(entry.type)).reduce((sum, entry) => sum + entry.amount, 0);
+      const totalOutflows = entries.filter((entry) => outflowTypes.has(entry.type)).reduce((sum, entry) => sum + entry.amount, 0);
+      const taxLiability = invoices.reduce((sum, invoice) => sum + invoice.taxTotal, 0) - entries.filter((entry) => entry.type === "tax").reduce((sum, entry) => sum + entry.amount, 0);
+      const forecastLeadValue = leads.filter((lead) => lead.pipelineStatus === "not_started").reduce((sum, lead) => sum + lead.value, 0);
+      const forecastPipelineValue = pipeline.reduce((sum, lead) => sum + lead.value, 0);
+
+      return {
+        currency: "INR",
+        receivables,
+        overdue,
+        paidThisMonth,
+        expensesThisMonth,
+        taxLiability: Math.max(0, taxLiability),
+        profitThisMonth: paidThisMonth - expensesThisMonth,
+        cashPosition: totalInflows - totalOutflows,
+        forecastPipelineValue,
+        forecastLeadValue,
+        accounts,
+        profitAndLoss: {
+          income: paidThisMonth,
+          expenses: expensesThisMonth,
+          netProfit: paidThisMonth - expensesThisMonth
+        },
+        balanceSheet: {
+          assets: receivables + totalInflows - totalOutflows,
+          liabilities: Math.max(0, taxLiability),
+          equity: receivables + totalInflows - totalOutflows - Math.max(0, taxLiability)
+        },
+        cashFlow: {
+          inflows: paidThisMonth,
+          outflows: expensesThisMonth,
+          netCashFlow: paidThisMonth - expensesThisMonth
+        }
+      };
+    },
+
+    async listMoneyEntries(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/moneyEntries`);
+      return documents
+        .map(moneyEntryFromDocument)
+        .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+    },
+
+    async createMoneyEntry(workspaceId, userId, input) {
+      const entryId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const entry: MoneyEntry = {
+        id: entryId,
+        ...input,
+        createdAt: now,
+        updatedAt: now
+      };
+      const journalId = crypto.randomUUID();
+      const journalInput = journalForMoneyEntry(entry);
+      const journal: JournalEntry = {
+        id: journalId,
+        ...journalInput,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/moneyEntries/${entryId}`, {
+          ...moneyEntryFields(workspaceId, entryId, userId, entry, now),
+          createdBy: { stringValue: userId }
+        }),
+        createWrite(env, `workspaces/${workspaceId}/journalEntries/${journalId}`, {
+          ...journalEntryFields(workspaceId, journalId, userId, journal, now),
+          createdBy: { stringValue: userId }
+        })
+      ]);
+
+      return moneyEntryFromDocument({
+        name: `workspaces/${workspaceId}/moneyEntries/${entryId}`,
+        fields: moneyEntryFields(workspaceId, entryId, userId, entry, now)
+      });
+    },
+
+    async listAccountingAccounts(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/accounts`);
+      const customAccounts = documents.map(accountFromDocument);
+      const customById = new Map(customAccounts.map((account) => [account.id, account]));
+
+      return [
+        ...defaultAccountingAccounts.map((account) => customById.get(account.id) ?? account),
+        ...customAccounts.filter((account) => !defaultAccountingAccounts.some((item) => item.id === account.id))
+      ].filter((account) => account.status === "active");
+    },
+
+    async createAccountingAccount(workspaceId, userId, input) {
+      const accountId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const account: AccountingAccount = {
+        id: accountId,
+        ...input
+      };
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/accounts/${accountId}`, {
+          ...accountFields(workspaceId, accountId, userId, account, now),
+          createdBy: { stringValue: userId }
+        })
+      ]);
+
+      return account;
+    },
+
+    async listJournalEntries(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/journalEntries`);
+      return documents
+        .map(journalEntryFromDocument)
+        .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn));
+    },
+
+    async createJournalEntry(workspaceId, userId, input) {
+      const journalId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const entry: JournalEntry = {
+        id: journalId,
+        ...input,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/journalEntries/${journalId}`, {
+          ...journalEntryFields(workspaceId, journalId, userId, entry, now),
+          createdBy: { stringValue: userId }
+        })
+      ]);
+
+      return entry;
+    },
+
+    async getCrmSummary(workspaceId) {
+      const [clients, leads, pipeline, projects, invoices, contracts, moneyEntries, meetingDocuments] = await Promise.all([
+        this.listClients(workspaceId),
+        this.listLeads(workspaceId),
+        this.listPipeline(workspaceId),
+        this.listProjects(workspaceId),
+        this.listInvoices(workspaceId),
+        this.listContracts(workspaceId),
+        this.listMoneyEntries(workspaceId),
+        listMeetingDocuments(env, workspaceId)
+      ]);
+      const relationships: CrmSummary["relationships"] = [
+        ...leads.map((lead) => ({
+          id: lead.id,
+          kind: lead.pipelineStatus === "not_started" ? "lead" as const : "pipeline" as const,
+          name: lead.contactName ?? lead.title,
+          sourceName: lead.sourceName,
+          status: lead.pipelineStatus === "not_started" ? lead.leadStatus : lead.pipelineStage ?? lead.pipelineStatus,
+          expectedValue: lead.value,
+          paidValue: 0,
+          outstandingValue: lead.value,
+          projectNames: []
+        })),
+        ...clients.items.map((client) => ({
+          id: client.id,
+          kind: "client" as const,
+          name: client.name,
+          sourceName: client.sourceName,
+          status: client.status,
+          expectedValue: client.totalExpectedRevenue,
+          paidValue: client.totalPaid,
+          outstandingValue: client.totalOutstanding,
+          projectNames: client.projectNames
+        }))
+      ];
+      const timeline: CrmTimelineEvent[] = [
+        ...leads.map((lead) => ({
+          id: `lead_${lead.id}`,
+          type: "lead_created" as const,
+          title: `${lead.title} captured`,
+          occurredAt: lead.createdAt ?? "",
+          relationshipName: lead.contactName ?? lead.title,
+          amount: lead.value,
+          sourcePath: "/leads"
+        })),
+        ...pipeline.map((lead) => ({
+          id: `pipeline_${lead.id}`,
+          type: "pipeline_updated" as const,
+          title: `${lead.title} in ${lead.pipelineStage ?? lead.pipelineStatus}`,
+          occurredAt: lead.updatedAt ?? lead.enteredPipelineAt ?? "",
+          relationshipName: lead.contactName ?? lead.title,
+          amount: lead.value,
+          sourcePath: "/pipeline"
+        })),
+        ...projects.map((project) => ({
+          id: `project_${project.id}`,
+          type: "project_created" as const,
+          title: `${project.name} project`,
+          occurredAt: project.createdAt ?? "",
+          relationshipName: project.clientName,
+          amount: project.worth,
+          sourcePath: "/projects"
+        })),
+        ...invoices.map((invoice) => ({
+          id: `invoice_${invoice.id}`,
+          type: invoice.status === "paid" ? "invoice_paid" as const : "invoice_created" as const,
+          title: `${invoice.invoiceNumber} ${invoice.status}`,
+          occurredAt: invoice.paidAt ?? invoice.createdAt ?? invoice.issueDate,
+          relationshipName: invoice.recipientSnapshot.name,
+          amount: invoice.total,
+          sourcePath: "/invoices"
+        })),
+        ...contracts.flatMap((contract) => {
+          const events: CrmTimelineEvent[] = [];
+          if (contract.sentAt) {
+            events.push({
+              id: `contract_sent_${contract.id}`,
+              type: "contract_sent",
+              title: `${contract.title} sent`,
+              occurredAt: contract.sentAt,
+              relationshipName: contract.recipientName,
+              sourcePath: "/contracts"
+            });
+          }
+          if (contract.signedAt) {
+            events.push({
+              id: `contract_signed_${contract.id}`,
+              type: "contract_signed",
+              title: `${contract.title} signed`,
+              occurredAt: contract.signedAt,
+              relationshipName: contract.recipientName,
+              sourcePath: "/contracts"
+            });
+          }
+          return events;
+        }),
+        ...moneyEntries.map((entry) => ({
+          id: `money_${entry.id}`,
+          type: "payment_recorded" as const,
+          title: entry.description,
+          occurredAt: entry.occurredOn,
+          amount: entry.amount,
+          sourcePath: "/payments"
+        })),
+        ...meetingDocuments.map(meetingFromDocument).map((meeting) => ({
+          id: `meeting_${meeting.id}`,
+          type: "meeting_requested" as const,
+          title: `${meeting.clientName} requested a meeting`,
+          occurredAt: meeting.requestedStartAt,
+          relationshipName: meeting.clientName,
+          sourcePath: "/dashboard"
+        }))
+      ].filter((event) => event.occurredAt);
+
+      return {
+        metrics: {
+          totalRelationships: relationships.length,
+          activeClients: clients.totals.totalClients,
+          pipelineValue: pipeline.reduce((sum, lead) => sum + lead.value, 0),
+          outstandingValue: clients.totals.totalOutstanding + invoices.filter((invoice) => invoice.status !== "paid" && invoice.status !== "void").reduce((sum, invoice) => sum + invoice.total, 0)
+        },
+        relationships,
+        timeline: timeline.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+      };
+    },
+
     async listProjects(workspaceId) {
       const documents = await listDocuments(env, `workspaces/${workspaceId}/projects`);
       return documents
@@ -1829,6 +2758,113 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         .map(leadFromDocument)
         .filter((lead) => lead.leadStatus !== "archived")
         .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    },
+
+    async listProposals(workspaceId) {
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/proposals`);
+      return documents
+        .map(proposalFromDocument)
+        .filter((proposal) => proposal.status !== "archived")
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    },
+
+    async createProposal(workspaceId, userId, input) {
+      const proposalId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      const lead = input.leadId ? await requireLead(env, workspaceId, input.leadId) : null;
+      const proposal: Proposal = {
+        id: proposalId,
+        leadId: input.leadId,
+        clientId: input.clientId ?? lead?.clientId,
+        title: input.title,
+        status: input.status ?? "draft",
+        contactName: input.contactName ?? lead?.contactName,
+        contactEmail: input.contactEmail ?? lead?.email,
+        contactPhone: input.contactPhone ?? lead?.phone,
+        sourceName: input.sourceName ?? lead?.sourceName,
+        sourceCostType: input.sourceCostType ?? lead?.sourceCostType,
+        currency: input.currency ?? lead?.currency ?? "INR",
+        value: input.value > 0 ? input.value : lead?.value ?? 0,
+        scope: input.scope ?? lead?.notes,
+        timeline: input.timeline,
+        terms: input.terms,
+        lineItems: normalizeProposalLineItems(input.lineItems),
+        publicToken: crypto.randomUUID(),
+        conversionTaskStatus: input.conversionTaskStatus ?? "none",
+        createdAt: now,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`, {
+          ...proposalFields(workspaceId, proposalId, userId, proposal, now),
+          createdBy: { stringValue: userId }
+        })
+      ]);
+
+      return requireProposal(env, workspaceId, proposalId);
+    },
+
+    async updateProposal(workspaceId, proposalId, userId, input) {
+      const existing = await requireProposal(env, workspaceId, proposalId);
+      const now = new Date().toISOString();
+      const nextStatus = input.status ?? existing.status;
+      const acceptedNow = nextStatus === "accepted" && existing.status !== "accepted";
+      const declinedNow = nextStatus === "declined" && existing.status !== "declined";
+      const next: Proposal = {
+        ...existing,
+        ...input,
+        status: nextStatus,
+        lineItems: input.lineItems ? normalizeProposalLineItems(input.lineItems) : existing.lineItems,
+        acceptedAt: acceptedNow ? now : existing.acceptedAt,
+        declinedAt: declinedNow ? now : existing.declinedAt,
+        conversionTaskStatus: acceptedNow ? "open" : input.conversionTaskStatus ?? existing.conversionTaskStatus,
+        conversionSelection: input.conversionSelection ?? existing.conversionSelection,
+        updatedAt: now
+      };
+      const writes: unknown[] = [
+        patchWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`, proposalFields(workspaceId, proposalId, userId, next, now))
+      ];
+
+      if (acceptedNow && existing.leadId) {
+        const lead = await requireLead(env, workspaceId, existing.leadId);
+
+        if (!["closed", "lost", "archived"].includes(lead.leadStatus)) {
+          writes.push(
+            patchWrite(env, `workspaces/${workspaceId}/leads/${existing.leadId}`, {
+              leadStatus: { stringValue: "proposal_sent" },
+              ...(lead.pipelineStatus !== "not_started" ? { pipelineStage: { stringValue: "proposal" } } : {}),
+              updatedAt: { stringValue: now },
+              updatedBy: { stringValue: userId }
+            })
+          );
+        }
+      }
+
+      await commit(env, writes);
+      return requireProposal(env, workspaceId, proposalId);
+    },
+
+    async convertProposal(workspaceId, proposalId, userId, input) {
+      const existing = await requireProposal(env, workspaceId, proposalId);
+
+      if (existing.status !== "accepted") {
+        throw new Error(`Proposal ${proposalId} must be accepted before conversion choices are saved`);
+      }
+
+      const now = new Date().toISOString();
+      const next: Proposal = {
+        ...existing,
+        conversionTaskStatus: "completed",
+        conversionSelection: input,
+        updatedAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`, proposalFields(workspaceId, proposalId, userId, next, now))
+      ]);
+
+      return requireProposal(env, workspaceId, proposalId);
     },
 
     async createLead(workspaceId, userId, input) {

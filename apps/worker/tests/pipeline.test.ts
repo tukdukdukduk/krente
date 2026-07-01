@@ -101,6 +101,27 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listPipeline: vi.fn().mockResolvedValue([]),
     updatePipelineLead: vi.fn(),
     convertLeadToClient: vi.fn(),
+    listProposals: vi.fn().mockResolvedValue([]),
+    createProposal: vi.fn(),
+    updateProposal: vi.fn(),
+    convertProposal: vi.fn(),
+    getPublicProposal: vi.fn(),
+    acceptPublicProposal: vi.fn(),
+    declinePublicProposal: vi.fn(),
+    listContracts: vi.fn().mockResolvedValue([]),
+    createContract: vi.fn(),
+    updateContract: vi.fn(),
+    sendContract: vi.fn(),
+    getPublicContractSigning: vi.fn(),
+    signPublicContract: vi.fn(),
+    getMoneySummary: vi.fn(),
+    listMoneyEntries: vi.fn().mockResolvedValue([]),
+    createMoneyEntry: vi.fn(),
+    listAccountingAccounts: vi.fn().mockResolvedValue([]),
+    createAccountingAccount: vi.fn(),
+    listJournalEntries: vi.fn().mockResolvedValue([]),
+    createJournalEntry: vi.fn(),
+    getCrmSummary: vi.fn(),
     ...overrides
   } satisfies GrowthStore;
 }
@@ -197,6 +218,497 @@ describe("growth routes", () => {
         projectName: "Orbit Site"
       })
     ]);
+  });
+
+  it("creates and accepts proposals through authenticated routes", async () => {
+    const createdProposal = {
+      id: "proposal_1",
+      leadId: "lead_1",
+      title: "Website redesign proposal",
+      status: "draft",
+      contactName: "Meera Shah",
+      contactEmail: "meera@example.com",
+      sourceName: "Referral",
+      sourceCostType: "free",
+      currency: "INR",
+      value: 50000,
+      scope: "Design and build the marketing site.",
+      timeline: "3 weeks",
+      terms: "50% upfront.",
+      lineItems: [
+        {
+          id: "line_1",
+          description: "Website redesign",
+          quantity: 1,
+          unitPrice: 50000,
+          total: 50000
+        }
+      ],
+      publicToken: "proposal-token",
+      conversionTaskStatus: "none"
+    };
+    const store = createStore({
+      createProposal: vi.fn().mockResolvedValue(createdProposal),
+      updateProposal: vi.fn().mockResolvedValue({
+        ...createdProposal,
+        status: "accepted",
+        acceptedAt: "2026-07-01T10:00:00.000Z",
+        conversionTaskStatus: "open"
+      })
+    });
+
+    const createResponse = await routeGrowthRequest(
+      request("/v1/proposals", {
+        method: "POST",
+        body: JSON.stringify({
+          leadId: "lead_1",
+          title: "Website redesign proposal",
+          contactName: "Meera Shah",
+          contactEmail: "meera@example.com",
+          sourceName: "Referral",
+          sourceCostType: "free",
+          value: 50000,
+          scope: "Design and build the marketing site.",
+          timeline: "3 weeks",
+          terms: "50% upfront.",
+          lineItems: [
+            {
+              description: "Website redesign",
+              quantity: 1,
+              unitPrice: 50000,
+              total: 50000
+            }
+          ]
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const createBody = await readJson(createResponse);
+
+    expect(createResponse.status).toBe(200);
+    expect(createBody.data).toEqual(expect.objectContaining({ id: "proposal_1", status: "draft" }));
+    expect(store.createProposal).toHaveBeenCalledWith(
+      "apoorvdesigns",
+      "uid_123",
+      expect.objectContaining({
+        leadId: "lead_1",
+        title: "Website redesign proposal"
+      })
+    );
+
+    const acceptResponse = await routeGrowthRequest(
+      request("/v1/proposals/proposal_1", {
+        method: "PATCH",
+        body: JSON.stringify({ status: "accepted" })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const acceptBody = await readJson(acceptResponse);
+
+    expect(acceptResponse.status).toBe(200);
+    expect(acceptBody.data).toEqual(expect.objectContaining({
+      status: "accepted",
+      conversionTaskStatus: "open"
+    }));
+  });
+
+  it("lets a client accept a public proposal without creating downstream records", async () => {
+    const publicProposal = {
+      id: "proposal_1",
+      leadId: "lead_1",
+      title: "Website redesign proposal",
+      status: "sent",
+      contactName: "Meera Shah",
+      contactEmail: "meera@example.com",
+      currency: "INR",
+      value: 50000,
+      scope: "Design and build the marketing site.",
+      timeline: "3 weeks",
+      terms: "50% upfront.",
+      lineItems: [],
+      publicToken: "proposal-token",
+      conversionTaskStatus: "none"
+    };
+    const store = createStore({
+      getPublicProposal: vi.fn().mockResolvedValue(publicProposal),
+      acceptPublicProposal: vi.fn().mockResolvedValue({
+        ...publicProposal,
+        status: "accepted",
+        acceptedAt: "2026-07-01T10:00:00.000Z",
+        conversionTaskStatus: "open"
+      })
+    });
+
+    const lookupResponse = await routePublicGrowthRequest(
+      new Request("https://apifreelancer.centralee.com/v1/public/proposals/apoorvdesigns/proposal_1/proposal-token"),
+      env,
+      { store }
+    );
+    const lookupBody = await readJson(lookupResponse);
+
+    expect(lookupResponse.status).toBe(200);
+    expect(lookupBody.data).toEqual(expect.objectContaining({
+      id: "proposal_1",
+      title: "Website redesign proposal"
+    }));
+
+    const acceptResponse = await routePublicGrowthRequest(
+      new Request("https://apifreelancer.centralee.com/v1/public/proposals/apoorvdesigns/proposal_1/proposal-token/accept", {
+        method: "POST",
+        headers: { "content-type": "application/json" }
+      }),
+      env,
+      { store }
+    );
+    const acceptBody = await readJson(acceptResponse);
+
+    expect(acceptResponse.status).toBe(200);
+    expect(acceptBody.data).toEqual(expect.objectContaining({
+      status: "accepted",
+      conversionTaskStatus: "open"
+    }));
+    expect(store.acceptPublicProposal).toHaveBeenCalledWith("apoorvdesigns", "proposal_1", "proposal-token");
+    expect(store.createProject).not.toHaveBeenCalled();
+    expect(store.createInvoice).not.toHaveBeenCalled();
+  });
+
+  it("stores proposal conversion choices without creating downstream records automatically", async () => {
+    const store = createStore({
+      convertProposal: vi.fn().mockResolvedValue({
+        id: "proposal_1",
+        title: "Website redesign proposal",
+        status: "accepted",
+        currency: "INR",
+        value: 50000,
+        lineItems: [],
+        conversionTaskStatus: "completed",
+        conversionSelection: {
+          project: true,
+          contract: true,
+          invoice: false
+        }
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/proposals/proposal_1/conversion", {
+        method: "POST",
+        body: JSON.stringify({
+          project: true,
+          contract: true,
+          invoice: false
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual(expect.objectContaining({
+      conversionTaskStatus: "completed",
+      conversionSelection: {
+        project: true,
+        contract: true,
+        invoice: false
+      }
+    }));
+    expect(store.createProject).not.toHaveBeenCalled();
+    expect(store.createInvoice).not.toHaveBeenCalled();
+  });
+
+  it("creates, sends, and publicly signs contracts with IP audit metadata", async () => {
+    const createdContract = {
+      id: "contract_1",
+      title: "General service agreement",
+      status: "draft",
+      templateId: "general_service",
+      linkedMode: "standalone",
+      content: "Agreement body",
+      recipientName: "Meera Shah",
+      recipientEmail: "meera@example.com",
+      linkedSnapshot: {},
+      auditTrail: []
+    };
+    const sentContract = {
+      ...createdContract,
+      status: "sent",
+      frozenContent: "Agreement body",
+      contentHash: "content_hash",
+      signingTokenExpiresAt: "2026-07-08T10:00:00.000Z",
+      sentAt: "2026-07-01T10:00:00.000Z",
+      auditTrail: [
+        {
+          id: "audit_sent",
+          type: "sent",
+          occurredAt: "2026-07-01T10:00:00.000Z",
+          actorName: "Apoorv",
+          actorEmail: "freelancer@example.com",
+          hash: "sent_hash"
+        }
+      ]
+    };
+    const signedContract = {
+      ...sentContract,
+      status: "signed",
+      signedAt: "2026-07-01T10:30:00.000Z",
+      signatureCertificate: {
+        signerName: "Meera Shah",
+        signerEmail: "meera@example.com",
+        signedAt: "2026-07-01T10:30:00.000Z",
+        ipAddress: "203.0.113.10",
+        userAgent: "Mozilla/5.0",
+        contentHash: "content_hash",
+        signatureHash: "signature_hash",
+        auditHash: "signed_hash"
+      },
+      auditTrail: [
+        ...sentContract.auditTrail,
+        {
+          id: "audit_signed",
+          type: "signed",
+          occurredAt: "2026-07-01T10:30:00.000Z",
+          actorName: "Meera Shah",
+          actorEmail: "meera@example.com",
+          ipAddress: "203.0.113.10",
+          userAgent: "Mozilla/5.0",
+          previousHash: "sent_hash",
+          hash: "signed_hash"
+        }
+      ]
+    };
+    const store = createStore({
+      createContract: vi.fn().mockResolvedValue(createdContract),
+      sendContract: vi.fn().mockResolvedValue({
+        contract: sentContract,
+        signingPath: "/contracts/sign/apoorvdesigns.signing-token",
+        expiresAt: "2026-07-08T10:00:00.000Z"
+      }),
+      getPublicContractSigning: vi.fn().mockResolvedValue({
+        contractId: "contract_1",
+        title: "General service agreement",
+        content: "Agreement body",
+        recipientName: "Meera Shah",
+        recipientEmail: "meera@example.com",
+        senderName: "Apoorv",
+        contentHash: "content_hash",
+        expiresAt: "2026-07-08T10:00:00.000Z"
+      }),
+      signPublicContract: vi.fn().mockResolvedValue(signedContract)
+    });
+
+    const createResponse = await routeGrowthRequest(
+      request("/v1/contracts", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "General service agreement",
+          templateId: "general_service",
+          linkedMode: "standalone",
+          content: "Agreement body",
+          recipientName: "Meera Shah",
+          recipientEmail: "meera@example.com"
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const createBody = await readJson(createResponse);
+
+    expect(createResponse.status).toBe(200);
+    expect(createBody.data).toEqual(expect.objectContaining({ id: "contract_1", status: "draft" }));
+    expect(store.createContract).toHaveBeenCalledWith(
+      "apoorvdesigns",
+      "uid_123",
+      expect.objectContaining({ title: "General service agreement" })
+    );
+
+    const sendResponse = await routeGrowthRequest(
+      request("/v1/contracts/contract_1/send", { method: "POST" }),
+      env,
+      { ...authDependencies, store }
+    );
+    const sendBody = await readJson(sendResponse);
+
+    expect(sendResponse.status).toBe(200);
+    expect(sendBody.data).toEqual(expect.objectContaining({
+      contract: expect.objectContaining({ status: "sent", contentHash: "content_hash" }),
+      signingPath: "/contracts/sign/apoorvdesigns.signing-token",
+      expiresAt: "2026-07-08T10:00:00.000Z"
+    }));
+    expect(store.sendContract).toHaveBeenCalledWith("apoorvdesigns", "contract_1", "uid_123");
+
+    const publicResponse = await routePublicGrowthRequest(
+      new Request("https://apifreelancer.centralee.com/v1/public/contracts/signing-token"),
+      env,
+      { store }
+    );
+    const publicBody = await readJson(publicResponse);
+
+    expect(publicResponse.status).toBe(200);
+    expect(publicBody.data).toEqual(expect.objectContaining({ contractId: "contract_1", contentHash: "content_hash" }));
+
+    const signResponse = await routePublicGrowthRequest(
+      new Request("https://apifreelancer.centralee.com/v1/public/contracts/signing-token/sign", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "cf-connecting-ip": "203.0.113.10",
+          "user-agent": "Mozilla/5.0"
+        },
+        body: JSON.stringify({
+          signerName: "Meera Shah",
+          signerEmail: "meera@example.com",
+          typedSignature: "Meera Shah",
+          consentAccepted: true
+        })
+      }),
+      env,
+      { store }
+    );
+    const signBody = await readJson(signResponse);
+
+    expect(signResponse.status).toBe(200);
+    expect(signBody.data).toEqual(expect.objectContaining({
+      status: "signed",
+      signatureCertificate: expect.objectContaining({
+        ipAddress: "203.0.113.10",
+        userAgent: "Mozilla/5.0"
+      })
+    }));
+    expect(store.signPublicContract).toHaveBeenCalledWith(
+      "signing-token",
+      expect.objectContaining({ typedSignature: "Meera Shah", consentAccepted: true }),
+      expect.objectContaining({ ipAddress: "203.0.113.10", userAgent: "Mozilla/5.0" })
+    );
+  });
+
+  it("serves money summaries, manual money entries, balanced journals, and CRM summaries", async () => {
+    const store = createStore({
+      getMoneySummary: vi.fn().mockResolvedValue({
+        currency: "INR",
+        receivables: 50000,
+        overdue: 10000,
+        paidThisMonth: 30000,
+        expensesThisMonth: 8000,
+        taxLiability: 5400,
+        profitThisMonth: 22000,
+        cashPosition: 30000,
+        forecastPipelineValue: 120000,
+        forecastLeadValue: 50000,
+        accounts: [],
+        profitAndLoss: { income: 30000, expenses: 8000, netProfit: 22000 },
+        balanceSheet: { assets: 80000, liabilities: 5400, equity: 74600 },
+        cashFlow: { inflows: 30000, outflows: 8000, netCashFlow: 22000 }
+      }),
+      createMoneyEntry: vi.fn().mockResolvedValue({
+        id: "entry_1",
+        type: "expense",
+        amount: 8000,
+        currency: "INR",
+        occurredOn: "2026-07-01",
+        description: "Software subscription"
+      }),
+      createJournalEntry: vi.fn().mockResolvedValue({
+        id: "journal_1",
+        occurredOn: "2026-07-01",
+        memo: "Record software expense",
+        lines: [
+          { accountId: "operating_expense", debit: 8000, credit: 0 },
+          { accountId: "cash", debit: 0, credit: 8000 }
+        ]
+      }),
+      getCrmSummary: vi.fn().mockResolvedValue({
+        metrics: {
+          totalRelationships: 2,
+          activeClients: 1,
+          pipelineValue: 120000,
+          outstandingValue: 50000
+        },
+        relationships: [],
+        timeline: []
+      })
+    });
+
+    const moneyResponse = await routeGrowthRequest(request("/v1/money"), env, { ...authDependencies, store });
+    const moneyBody = await readJson(moneyResponse);
+
+    expect(moneyResponse.status).toBe(200);
+    expect(moneyBody.data).toEqual(expect.objectContaining({ profitThisMonth: 22000, receivables: 50000 }));
+    expect(store.getMoneySummary).toHaveBeenCalledWith("apoorvdesigns");
+
+    const moneyEntryResponse = await routeGrowthRequest(
+      request("/v1/money/entries", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "expense",
+          amount: 8000,
+          currency: "INR",
+          occurredOn: "2026-07-01",
+          description: "Software subscription"
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+
+    expect(moneyEntryResponse.status).toBe(200);
+    expect(store.createMoneyEntry).toHaveBeenCalledWith(
+      "apoorvdesigns",
+      "uid_123",
+      expect.objectContaining({ type: "expense", amount: 8000 })
+    );
+
+    const badJournalResponse = await routeGrowthRequest(
+      request("/v1/money/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({
+          occurredOn: "2026-07-01",
+          memo: "Bad journal",
+          lines: [
+            { accountId: "cash", debit: 1000, credit: 0 },
+            { accountId: "sales_revenue", debit: 0, credit: 900 }
+          ]
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+
+    expect(badJournalResponse.status).toBe(400);
+
+    const goodJournalResponse = await routeGrowthRequest(
+      request("/v1/money/journal-entries", {
+        method: "POST",
+        body: JSON.stringify({
+          occurredOn: "2026-07-01",
+          memo: "Record software expense",
+          lines: [
+            { accountId: "operating_expense", debit: 8000, credit: 0 },
+            { accountId: "cash", debit: 0, credit: 8000 }
+          ]
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+
+    expect(goodJournalResponse.status).toBe(200);
+    expect(store.createJournalEntry).toHaveBeenCalledWith(
+      "apoorvdesigns",
+      "uid_123",
+      expect.objectContaining({ memo: "Record software expense" })
+    );
+
+    const crmResponse = await routeGrowthRequest(request("/v1/crm"), env, { ...authDependencies, store });
+    const crmBody = await readJson(crmResponse);
+
+    expect(crmResponse.status).toBe(200);
+    expect(crmBody.data).toEqual(expect.objectContaining({
+      metrics: expect.objectContaining({ pipelineValue: 120000 })
+    }));
+    expect(store.getCrmSummary).toHaveBeenCalledWith("apoorvdesigns");
   });
 
   it("confirms a meeting request through the authenticated meeting route", async () => {

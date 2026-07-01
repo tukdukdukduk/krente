@@ -5,7 +5,9 @@ import { AppLayout } from "../components/layout/AppLayout";
 import { AuthActionPage } from "../pages/AuthActionPage";
 import { LoginPage } from "../pages/LoginPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { PublicContractSigningPage } from "../pages/PublicContractSigningPage";
 import { PublicProjectPortalPage } from "../pages/PublicProjectPortalPage";
+import { PublicProposalPage } from "../pages/PublicProposalPage";
 import { FreelancerTypePage } from "../pages/onboarding/FreelancerTypePage";
 import { ProfileOnboardingPage } from "../pages/onboarding/ProfileOnboardingPage";
 import { UsernamePage } from "../pages/onboarding/UsernamePage";
@@ -41,6 +43,8 @@ export const router = createBrowserRouter([
 
   // Public project portal
   { path: "/projects/:username/:projectSlug", element: <PublicProjectPortalPage /> },
+  { path: "/proposals/:username/:proposalId/:publicToken", element: <PublicProposalPage /> },
+  { path: "/contracts/sign/:signingToken", element: <PublicContractSigningPage /> },
 
   // Onboarding — always accessible (auth check lives in the API)
   { path: "/onboarding/profile", element: <ProfileOnboardingPage /> },

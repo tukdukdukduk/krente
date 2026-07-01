@@ -1,16 +1,32 @@
 import {
+  accountingAccountSchema,
+  contractSendResponseSchema,
+  contractSchema,
   createInvoiceSchema,
+  createAccountingAccountSchema,
+  createContractSchema,
+  createJournalEntrySchema,
+  createMoneyEntrySchema,
   type CreateMeetingRequest,
   clientSummarySchema,
   createMeetingRequestSchema,
   createDashboardReminderSchema,
   createProjectSchema,
+  crmSummarySchema,
   dashboardReminderSchema,
   dashboardSummarySchema,
   invoiceSettingsSchema,
   invoiceSchema,
+  journalEntrySchema,
   leadClientConversionSchema,
   meetingNotificationSchema,
+  moneyEntrySchema,
+  moneySummarySchema,
+  proposalConversionSchema,
+  proposalSchema,
+  publicContractSignatureSchema,
+  publicContractSigningSchema,
+  createProposalSchema,
   createSourceSpendPlanSchema,
   updateSourceSpendPlanSchema,
   createLeadSchema,
@@ -20,24 +36,42 @@ import {
   updateLeadSchema,
   updateLeadSourceSchema,
   updatePipelineLeadSchema,
+  updateContractSchema,
+  type AccountingAccount,
+  type Contract,
+  type ContractSendResponse,
   type CreateInvoice,
+  type CreateAccountingAccount,
+  type CreateContract,
   type CreateDashboardReminder,
+  type CreateJournalEntry,
+  type CreateMoneyEntry,
   type CreateSourceSpendPlan,
   type CreateProject,
+  type CreateProposal,
   type CreateLead,
   type CreateLeadSource,
   type ClientSummary,
+  type CrmSummary,
   type DashboardReminder,
   type DashboardSummary,
   type Invoice,
   type InvoiceSettings,
+  type JournalEntry,
   type Lead,
   type LeadClientConversion,
   type LeadSource,
   type MeetingNotification,
+  type MoneyEntry,
+  type MoneySummary,
   type Project,
+  type Proposal,
+  type ProposalConversion,
+  type PublicContractSignature,
+  type PublicContractSigning,
   type SourceSpendPlan,
   type SourceSpendSummary,
+  type UpdateContract,
   type UpdateInvoice,
   type UpdateInvoiceSettings,
   type UpdateDashboardReminder,
@@ -45,7 +79,9 @@ import {
   type UpdateSourceSpendPlan,
   type UpdateLead,
   type UpdateLeadSource,
-  type UpdatePipelineLead
+  type UpdatePipelineLead,
+  type UpdateProposal,
+  updateProposalSchema
 } from "@centralee/shared";
 import type { Env } from "../env";
 import { errorResponse, jsonResponse } from "../responses";
@@ -70,6 +106,11 @@ type ConfirmMeetingResult = {
   autoDeclined: MeetingNotification[];
 };
 
+type PublicSignatureMetadata = {
+  ipAddress: string;
+  userAgent: string;
+};
+
 type WorkspaceNotificationRecipient = {
   name: string;
   email?: string;
@@ -87,6 +128,11 @@ export type GrowthStore = {
     meetingAvailability: InvoiceSettings["meetingAvailability"];
     workspaceTimeZone: string;
   } | null>;
+  getPublicProposal(workspaceId: string, proposalId: string, publicToken: string): Promise<Proposal | null>;
+  acceptPublicProposal(workspaceId: string, proposalId: string, publicToken: string): Promise<Proposal>;
+  declinePublicProposal(workspaceId: string, proposalId: string, publicToken: string): Promise<Proposal>;
+  getPublicContractSigning(signingToken: string): Promise<PublicContractSigning | null>;
+  signPublicContract(signingToken: string, input: PublicContractSignature, metadata: PublicSignatureMetadata): Promise<Contract>;
   createPublicMeetingRequest(workspaceId: string, projectSlug: string, input: CreateMeetingRequest): Promise<MeetingNotification>;
   listMeetingNotifications(workspaceId: string): Promise<MeetingNotification[]>;
   listMeetings(workspaceId: string): Promise<MeetingNotification[]>;
@@ -101,6 +147,18 @@ export type GrowthStore = {
   listInvoices(workspaceId: string): Promise<Invoice[]>;
   createInvoice(workspaceId: string, userId: string, input: CreateInvoice): Promise<Invoice>;
   updateInvoice(workspaceId: string, invoiceId: string, userId: string, input: UpdateInvoice): Promise<Invoice>;
+  listContracts(workspaceId: string): Promise<Contract[]>;
+  createContract(workspaceId: string, userId: string, input: CreateContract): Promise<Contract>;
+  updateContract(workspaceId: string, contractId: string, userId: string, input: UpdateContract): Promise<Contract>;
+  sendContract(workspaceId: string, contractId: string, userId: string): Promise<ContractSendResponse>;
+  getMoneySummary(workspaceId: string): Promise<MoneySummary>;
+  listMoneyEntries(workspaceId: string): Promise<MoneyEntry[]>;
+  createMoneyEntry(workspaceId: string, userId: string, input: CreateMoneyEntry): Promise<MoneyEntry>;
+  listAccountingAccounts(workspaceId: string): Promise<AccountingAccount[]>;
+  createAccountingAccount(workspaceId: string, userId: string, input: CreateAccountingAccount): Promise<AccountingAccount>;
+  listJournalEntries(workspaceId: string): Promise<JournalEntry[]>;
+  createJournalEntry(workspaceId: string, userId: string, input: CreateJournalEntry): Promise<JournalEntry>;
+  getCrmSummary(workspaceId: string): Promise<CrmSummary>;
   listProjects(workspaceId: string): Promise<Project[]>;
   createProject(workspaceId: string, userId: string, input: CreateProject): Promise<Project>;
   listClients(workspaceId: string): Promise<ClientSummary>;
@@ -121,6 +179,10 @@ export type GrowthStore = {
   listPipeline(workspaceId: string): Promise<Lead[]>;
   updatePipelineLead(workspaceId: string, leadId: string, userId: string, input: UpdatePipelineLead): Promise<Lead>;
   convertLeadToClient(workspaceId: string, leadId: string, userId: string): Promise<LeadClientConversion>;
+  listProposals(workspaceId: string): Promise<Proposal[]>;
+  createProposal(workspaceId: string, userId: string, input: CreateProposal): Promise<Proposal>;
+  updateProposal(workspaceId: string, proposalId: string, userId: string, input: UpdateProposal): Promise<Proposal>;
+  convertProposal(workspaceId: string, proposalId: string, userId: string, input: ProposalConversion): Promise<Proposal>;
 };
 
 type GrowthRouteDependencies = {
@@ -176,6 +238,14 @@ function isResponse(value: unknown): value is Response {
   return value instanceof Response;
 }
 
+function requestIpAddress(request: Request) {
+  return request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+}
+
+function requestUserAgent(request: Request) {
+  return request.headers.get("user-agent") ?? "unknown";
+}
+
 function projectSlugFromName(name: string) {
   return name
     .trim()
@@ -210,6 +280,83 @@ export async function routePublicGrowthRequest(
   const parts = pathParts(url.pathname);
   const store = dependencies.store ?? createFirestoreGrowthStore(env);
   const sendMeetingEmail = dependencies.sendMeetingEmail ?? defaultSendMeetingEmail;
+
+  if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "proposals" && parts[3] && parts[4] && parts[5] && parts.length === 6) {
+    if (request.method !== "GET") {
+      return errorResponse("method_not_allowed", "Use GET for public proposal lookups.", 405);
+    }
+
+    const proposal = await store.getPublicProposal(parts[3], parts[4], parts[5]);
+
+    if (!proposal) {
+      return errorResponse("not_found", "Proposal link not found.", 404);
+    }
+
+    return jsonResponse(proposalSchema.parse(proposal));
+  }
+
+  if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "proposals" && parts[3] && parts[4] && parts[5] && parts[6] && parts.length === 7) {
+    if (request.method !== "POST") {
+      return errorResponse("method_not_allowed", "Use POST for public proposal decisions.", 405);
+    }
+
+    try {
+      if (parts[6] === "accept") {
+        return jsonResponse(proposalSchema.parse(await store.acceptPublicProposal(parts[3], parts[4], parts[5])));
+      }
+
+      if (parts[6] === "decline") {
+        return jsonResponse(proposalSchema.parse(await store.declinePublicProposal(parts[3], parts[4], parts[5])));
+      }
+    } catch (error) {
+      return errorResponse(
+        "validation_error",
+        error instanceof Error ? error.message : "Could not update this proposal.",
+        400
+      );
+    }
+
+    return errorResponse("not_found", "Public proposal action not found.", 404);
+  }
+
+  if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "contracts" && parts[3] && parts.length === 4) {
+    if (request.method !== "GET") {
+      return errorResponse("method_not_allowed", "Use GET for public contract signing lookups.", 405);
+    }
+
+    const contract = await store.getPublicContractSigning(parts[3]);
+
+    if (!contract) {
+      return errorResponse("not_found", "Contract signing link not found.", 404);
+    }
+
+    return jsonResponse(publicContractSigningSchema.parse(contract));
+  }
+
+  if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "contracts" && parts[3] && parts[4] === "sign" && parts.length === 5) {
+    if (request.method !== "POST") {
+      return errorResponse("method_not_allowed", "Use POST to sign a contract.", 405);
+    }
+
+    const parsed = publicContractSignatureSchema.safeParse(await jsonBody(request));
+
+    if (!parsed.success) {
+      return errorResponse("validation_error", "Accept electronic signature consent and enter signer details.", 400);
+    }
+
+    try {
+      return jsonResponse(contractSchema.parse(await store.signPublicContract(parts[3], parsed.data, {
+        ipAddress: requestIpAddress(request),
+        userAgent: requestUserAgent(request)
+      })));
+    } catch (error) {
+      return errorResponse(
+        "validation_error",
+        error instanceof Error ? error.message : "Could not sign this contract.",
+        400
+      );
+    }
+  }
 
   if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "projects" && parts[3] && parts[4] && parts.length === 5) {
     if (request.method !== "GET") {
@@ -385,6 +532,86 @@ export async function routeGrowthRequest(
       return errorResponse("method_not_allowed", "Use GET or POST for invoices.", 405);
     }
 
+    if (url.pathname === "/v1/contracts") {
+      if (request.method === "GET") {
+        return jsonResponse((await store.listContracts(workspaceId)).map((contract) => contractSchema.parse(contract)));
+      }
+
+      if (request.method === "POST") {
+        const parsed = createContractSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the contract fields and try again.", 400);
+        }
+
+        return jsonResponse(contractSchema.parse(await store.createContract(workspaceId, user.uid, parsed.data)));
+      }
+
+      return errorResponse("method_not_allowed", "Use GET or POST for contracts.", 405);
+    }
+
+    if (url.pathname === "/v1/money") {
+      if (request.method !== "GET") {
+        return errorResponse("method_not_allowed", "Use GET for money summaries.", 405);
+      }
+
+      return jsonResponse(moneySummarySchema.parse(await store.getMoneySummary(workspaceId)));
+    }
+
+    if (url.pathname === "/v1/money/entries") {
+      if (request.method === "GET") {
+        return jsonResponse((await store.listMoneyEntries(workspaceId)).map((entry) => moneyEntrySchema.parse(entry)));
+      }
+
+      if (request.method === "POST") {
+        const parsed = createMoneyEntrySchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the money entry fields and try again.", 400);
+        }
+
+        return jsonResponse(moneyEntrySchema.parse(await store.createMoneyEntry(workspaceId, user.uid, parsed.data)));
+      }
+
+      return errorResponse("method_not_allowed", "Use GET or POST for money entries.", 405);
+    }
+
+    if (url.pathname === "/v1/money/accounts") {
+      if (request.method === "GET") {
+        return jsonResponse((await store.listAccountingAccounts(workspaceId)).map((account) => accountingAccountSchema.parse(account)));
+      }
+
+      if (request.method === "POST") {
+        const parsed = createAccountingAccountSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the account fields and try again.", 400);
+        }
+
+        return jsonResponse(accountingAccountSchema.parse(await store.createAccountingAccount(workspaceId, user.uid, parsed.data)));
+      }
+
+      return errorResponse("method_not_allowed", "Use GET or POST for accounting accounts.", 405);
+    }
+
+    if (url.pathname === "/v1/money/journal-entries") {
+      if (request.method === "GET") {
+        return jsonResponse((await store.listJournalEntries(workspaceId)).map((entry) => journalEntrySchema.parse(entry)));
+      }
+
+      if (request.method === "POST") {
+        const parsed = createJournalEntrySchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Journal entries must be balanced and complete.", 400);
+        }
+
+        return jsonResponse(journalEntrySchema.parse(await store.createJournalEntry(workspaceId, user.uid, parsed.data)));
+      }
+
+      return errorResponse("method_not_allowed", "Use GET or POST for journal entries.", 405);
+    }
+
     if (url.pathname === "/v1/lead-sources") {
       if (request.method === "GET") {
         return jsonResponse(await store.listLeadSources(workspaceId));
@@ -409,6 +636,14 @@ export async function routeGrowthRequest(
       }
 
       return jsonResponse(clientSummarySchema.parse(await store.listClients(workspaceId)));
+    }
+
+    if (url.pathname === "/v1/crm") {
+      if (request.method !== "GET") {
+        return errorResponse("method_not_allowed", "Use GET for CRM summaries.", 405);
+      }
+
+      return jsonResponse(crmSummarySchema.parse(await store.getCrmSummary(workspaceId)));
     }
 
     if (parts[0] === "v1" && parts[1] === "lead-sources" && parts[2] && parts.length === 3) {
@@ -441,6 +676,28 @@ export async function routeGrowthRequest(
       }
 
       return jsonResponse(invoiceSchema.parse(await store.updateInvoice(workspaceId, parts[2], user.uid, parsed.data)));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "contracts" && parts[2] && parts[3] === "send" && parts.length === 4) {
+      if (request.method !== "POST") {
+        return errorResponse("method_not_allowed", "Use POST to send contracts.", 405);
+      }
+
+      return jsonResponse(contractSendResponseSchema.parse(await store.sendContract(workspaceId, parts[2], user.uid)));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "contracts" && parts[2] && parts.length === 3) {
+      if (request.method !== "PATCH") {
+        return errorResponse("method_not_allowed", "Use PATCH for contract updates.", 405);
+      }
+
+      const parsed = updateContractSchema.safeParse(await jsonBody(request));
+
+      if (!parsed.success) {
+        return errorResponse("validation_error", "Check the contract fields and try again.", 400);
+      }
+
+      return jsonResponse(contractSchema.parse(await store.updateContract(workspaceId, parts[2], user.uid, parsed.data)));
     }
 
     if (parts[0] === "v1" && parts[1] === "meetings" && parts[2] && parts[3] === "confirm" && parts.length === 4) {
@@ -595,6 +852,52 @@ export async function routeGrowthRequest(
       }
 
       return errorResponse("method_not_allowed", "Use PATCH or DELETE for source spend plan updates.", 405);
+    }
+
+    if (url.pathname === "/v1/proposals") {
+      if (request.method === "GET") {
+        return jsonResponse((await store.listProposals(workspaceId)).map((proposal) => proposalSchema.parse(proposal)));
+      }
+
+      if (request.method === "POST") {
+        const parsed = createProposalSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the proposal fields and try again.", 400);
+        }
+
+        return jsonResponse(proposalSchema.parse(await store.createProposal(workspaceId, user.uid, parsed.data)));
+      }
+
+      return errorResponse("method_not_allowed", "Use GET or POST for proposals.", 405);
+    }
+
+    if (parts[0] === "v1" && parts[1] === "proposals" && parts[2] && parts[3] === "conversion" && parts.length === 4) {
+      if (request.method !== "POST") {
+        return errorResponse("method_not_allowed", "Use POST for proposal conversion choices.", 405);
+      }
+
+      const parsed = proposalConversionSchema.safeParse(await jsonBody(request));
+
+      if (!parsed.success) {
+        return errorResponse("validation_error", "Choose at least one next step for this proposal.", 400);
+      }
+
+      return jsonResponse(proposalSchema.parse(await store.convertProposal(workspaceId, parts[2], user.uid, parsed.data)));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "proposals" && parts[2] && parts.length === 3) {
+      if (request.method !== "PATCH") {
+        return errorResponse("method_not_allowed", "Use PATCH for proposal updates.", 405);
+      }
+
+      const parsed = updateProposalSchema.safeParse(await jsonBody(request));
+
+      if (!parsed.success) {
+        return errorResponse("validation_error", "Check the proposal fields and try again.", 400);
+      }
+
+      return jsonResponse(proposalSchema.parse(await store.updateProposal(workspaceId, parts[2], user.uid, parsed.data)));
     }
 
     if (url.pathname === "/v1/leads") {

@@ -36,6 +36,14 @@ export const projectKindSchema = z.enum(["client_linked", "standalone"]);
 export const invoiceStatusSchema = z.enum(["draft", "sent", "paid", "overdue", "void"]);
 export const invoiceLinkedModeSchema = z.enum(["standalone", "project", "contract", "project_and_contract"]);
 export const paymentMethodTypeSchema = z.enum(["bank_transfer", "upi", "paypal", "card", "cash", "other"]);
+export const proposalStatusSchema = z.enum(["draft", "sent", "accepted", "declined", "archived"]);
+export const proposalConversionTaskStatusSchema = z.enum(["none", "open", "completed"]);
+export const contractStatusSchema = z.enum(["draft", "ready_to_send", "sent", "viewed", "signed", "voided"]);
+export const contractTemplateIdSchema = z.enum(["general_service", "statement_of_work", "retainer", "nda"]);
+export const contractLinkedModeSchema = z.enum(["standalone", "project", "invoice", "project_and_invoice"]);
+export const contractAuditEventTypeSchema = z.enum(["created", "updated", "sent", "viewed", "signed", "voided"]);
+export const moneyEntryTypeSchema = z.enum(["income", "payment", "expense", "tax", "write_off", "adjustment"]);
+export const accountingAccountTypeSchema = z.enum(["asset", "liability", "equity", "income", "expense"]);
 export const meetingStatusSchema = z.enum(["pending", "confirmed", "declined", "auto_declined", "cancelled", "completed"]);
 export const dashboardEventTypeSchema = z.enum([
   "project_deadline",
@@ -340,6 +348,74 @@ export const createInvoiceLineItemSchema = invoiceLineItemSchema.omit({ id: true
   id: z.string().min(1).optional()
 });
 
+export const proposalLineItemSchema = invoiceLineItemSchema;
+export const createProposalLineItemSchema = createInvoiceLineItemSchema;
+
+export const proposalConversionSchema = z
+  .object({
+    project: z.boolean().default(false),
+    contract: z.boolean().default(false),
+    invoice: z.boolean().default(false)
+  })
+  .superRefine((input, ctx) => {
+    if (!input.project && !input.contract && !input.invoice) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Choose at least one next step.",
+        path: ["project"]
+      });
+    }
+  });
+
+export const proposalSchema = z.object({
+  id: z.string().min(1),
+  leadId: z.string().min(1).optional(),
+  clientId: z.string().min(1).optional(),
+  title: z.string().min(1),
+  status: proposalStatusSchema.default("draft"),
+  contactName: z.string().optional(),
+  contactEmail: z.string().email().optional(),
+  contactPhone: z.string().optional(),
+  sourceName: z.string().optional(),
+  sourceCostType: leadSourceCostTypeSchema.optional(),
+  value: z.number().nonnegative().default(0),
+  currency: z.string().length(3).default("INR"),
+  scope: z.string().optional(),
+  timeline: z.string().optional(),
+  terms: z.string().optional(),
+  lineItems: z.array(proposalLineItemSchema).default([]),
+  publicToken: z.string().min(1).optional(),
+  acceptedAt: z.string().datetime().optional(),
+  declinedAt: z.string().datetime().optional(),
+  conversionTaskStatus: proposalConversionTaskStatusSchema.default("none"),
+  conversionSelection: proposalConversionSchema.optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional()
+});
+
+export const createProposalSchema = proposalSchema.omit({
+  id: true,
+  status: true,
+  lineItems: true,
+  publicToken: true,
+  acceptedAt: true,
+  declinedAt: true,
+  conversionTaskStatus: true,
+  conversionSelection: true,
+  createdAt: true,
+  updatedAt: true
+}).extend({
+  status: proposalStatusSchema.default("draft"),
+  lineItems: z.array(createProposalLineItemSchema).default([]),
+  conversionTaskStatus: proposalConversionTaskStatusSchema.default("none")
+});
+
+export const updateProposalSchema = createProposalSchema.partial().extend({
+  status: proposalStatusSchema.optional(),
+  conversionTaskStatus: proposalConversionTaskStatusSchema.optional(),
+  conversionSelection: proposalConversionSchema.optional()
+});
+
 export const invoiceDefaultsSnapshotSchema = z.object({
   invoicePrefix: z.string().trim().min(1).default("INV"),
   defaultDueDays: z.number().int().nonnegative().default(7),
@@ -468,6 +544,267 @@ export const updateInvoiceSchema = createInvoiceSchema.partial().extend({
   status: invoiceStatusSchema.optional()
 });
 
+export const contractLinkedSnapshotSchema = z.object({
+  clientName: z.string().optional(),
+  projectName: z.string().optional(),
+  invoiceNumber: z.string().optional(),
+  invoiceTotal: z.number().nonnegative().optional(),
+  currency: z.string().length(3).optional()
+});
+
+export const contractAuditEventSchema = z.object({
+  id: z.string().min(1),
+  type: contractAuditEventTypeSchema,
+  occurredAt: z.string().datetime(),
+  actorName: z.string().min(1).optional(),
+  actorEmail: z.string().email().optional(),
+  ipAddress: z.string().min(1).optional(),
+  userAgent: z.string().min(1).optional(),
+  previousHash: z.string().min(1).optional(),
+  hash: z.string().min(1),
+  metadata: z.record(z.unknown()).optional()
+});
+
+export const contractSignatureCertificateSchema = z.object({
+  signerName: z.string().min(1),
+  signerEmail: z.string().email(),
+  signedAt: z.string().datetime(),
+  ipAddress: z.string().min(1),
+  userAgent: z.string().min(1),
+  contentHash: z.string().min(1),
+  signatureHash: z.string().min(1),
+  auditHash: z.string().min(1)
+});
+
+export const contractSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  status: contractStatusSchema.default("draft"),
+  templateId: contractTemplateIdSchema,
+  linkedMode: contractLinkedModeSchema.default("standalone"),
+  clientId: z.string().min(1).optional(),
+  projectId: z.string().min(1).optional(),
+  invoiceId: z.string().min(1).optional(),
+  content: z.string().min(1),
+  frozenContent: z.string().min(1).optional(),
+  contentHash: z.string().min(1).optional(),
+  recipientName: z.string().min(1).optional(),
+  recipientEmail: z.string().email().optional(),
+  linkedSnapshot: contractLinkedSnapshotSchema.default({}),
+  signingTokenHash: z.string().min(1).optional(),
+  signingTokenExpiresAt: z.string().datetime().optional(),
+  sentAt: z.string().datetime().optional(),
+  viewedAt: z.string().datetime().optional(),
+  signedAt: z.string().datetime().optional(),
+  signatureCertificate: contractSignatureCertificateSchema.optional(),
+  auditTrail: z.array(contractAuditEventSchema).default([]),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional()
+});
+
+export const contractSendResponseSchema = z.object({
+  contract: contractSchema,
+  signingPath: z.string().min(1),
+  expiresAt: z.string().datetime()
+});
+
+export const createContractSchema = contractSchema.omit({
+  id: true,
+  status: true,
+  frozenContent: true,
+  contentHash: true,
+  signingTokenHash: true,
+  signingTokenExpiresAt: true,
+  sentAt: true,
+  viewedAt: true,
+  signedAt: true,
+  signatureCertificate: true,
+  auditTrail: true,
+  createdAt: true,
+  updatedAt: true
+}).extend({
+  status: contractStatusSchema.default("draft")
+});
+
+export const updateContractSchema = createContractSchema.partial().extend({
+  status: contractStatusSchema.optional()
+});
+
+export const publicContractSigningSchema = z.object({
+  contractId: z.string().min(1),
+  title: z.string().min(1),
+  content: z.string().min(1),
+  recipientName: z.string().min(1).optional(),
+  recipientEmail: z.string().email().optional(),
+  senderName: z.string().min(1),
+  contentHash: z.string().min(1),
+  expiresAt: z.string().datetime()
+});
+
+export const publicContractSignatureSchema = z
+  .object({
+    signerName: z.string().trim().min(1),
+    signerEmail: z.string().trim().email(),
+    typedSignature: z.string().trim().min(1),
+    consentAccepted: z.boolean()
+  })
+  .superRefine((input, ctx) => {
+    if (!input.consentAccepted) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Electronic signature consent must be accepted.",
+        path: ["consentAccepted"]
+      });
+    }
+  });
+
+export const moneyEntrySchema = z.object({
+  id: z.string().min(1),
+  type: moneyEntryTypeSchema,
+  amount: z.number().nonnegative(),
+  currency: z.string().length(3).default("INR"),
+  occurredOn: dateStringSchema,
+  description: z.string().min(1),
+  clientId: z.string().min(1).optional(),
+  leadId: z.string().min(1).optional(),
+  projectId: z.string().min(1).optional(),
+  contractId: z.string().min(1).optional(),
+  invoiceId: z.string().min(1).optional(),
+  category: z.string().optional(),
+  taxRate: z.number().nonnegative().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional()
+});
+
+export const createMoneyEntrySchema = moneyEntrySchema.omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+
+export const accountingAccountSchema = z.object({
+  id: z.string().min(1),
+  code: z.string().min(1),
+  name: z.string().min(1),
+  type: accountingAccountTypeSchema,
+  status: z.enum(["active", "archived"]).default("active")
+});
+
+export const createAccountingAccountSchema = accountingAccountSchema.omit({
+  id: true,
+  status: true
+}).extend({
+  status: z.enum(["active", "archived"]).default("active")
+});
+
+export const journalEntryLineSchema = z.object({
+  accountId: z.string().min(1),
+  debit: z.number().nonnegative().default(0),
+  credit: z.number().nonnegative().default(0),
+  description: z.string().optional()
+});
+
+export const journalEntrySchema = z.object({
+  id: z.string().min(1),
+  occurredOn: dateStringSchema,
+  memo: z.string().min(1),
+  sourceType: z.string().optional(),
+  sourceId: z.string().optional(),
+  lines: z.array(journalEntryLineSchema).min(2),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional()
+});
+
+export const createJournalEntrySchema = journalEntrySchema.omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+}).superRefine((input, ctx) => {
+  const debitTotal = input.lines.reduce((sum, line) => sum + line.debit, 0);
+  const creditTotal = input.lines.reduce((sum, line) => sum + line.credit, 0);
+
+  if (Math.abs(debitTotal - creditTotal) > 0.000001) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Journal entries must be balanced.",
+      path: ["lines"]
+    });
+  }
+});
+
+export const moneySummarySchema = z.object({
+  currency: z.string().length(3).default("INR"),
+  receivables: z.number().nonnegative(),
+  overdue: z.number().nonnegative(),
+  paidThisMonth: z.number().nonnegative(),
+  expensesThisMonth: z.number().nonnegative(),
+  taxLiability: z.number().nonnegative(),
+  profitThisMonth: z.number(),
+  cashPosition: z.number(),
+  forecastPipelineValue: z.number().nonnegative(),
+  forecastLeadValue: z.number().nonnegative(),
+  accounts: z.array(accountingAccountSchema),
+  profitAndLoss: z.object({
+    income: z.number().nonnegative(),
+    expenses: z.number().nonnegative(),
+    netProfit: z.number()
+  }),
+  balanceSheet: z.object({
+    assets: z.number(),
+    liabilities: z.number(),
+    equity: z.number()
+  }),
+  cashFlow: z.object({
+    inflows: z.number().nonnegative(),
+    outflows: z.number().nonnegative(),
+    netCashFlow: z.number()
+  })
+});
+
+export const crmRelationshipSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["lead", "pipeline", "client"]),
+  name: z.string().min(1),
+  sourceName: z.string().optional(),
+  status: z.string().min(1),
+  expectedValue: z.number().nonnegative().default(0),
+  paidValue: z.number().nonnegative().default(0),
+  outstandingValue: z.number().nonnegative().default(0),
+  projectNames: z.array(z.string()).default([])
+});
+
+export const crmTimelineEventSchema = z.object({
+  id: z.string().min(1),
+  type: z.enum([
+    "lead_created",
+    "pipeline_updated",
+    "client_created",
+    "project_created",
+    "invoice_created",
+    "invoice_paid",
+    "contract_sent",
+    "contract_signed",
+    "payment_recorded",
+    "meeting_requested"
+  ]),
+  title: z.string().min(1),
+  occurredAt: z.string(),
+  relationshipName: z.string().optional(),
+  amount: z.number().nonnegative().optional(),
+  sourcePath: z.string().min(1)
+});
+
+export const crmSummarySchema = z.object({
+  metrics: z.object({
+    totalRelationships: z.number().int().nonnegative(),
+    activeClients: z.number().int().nonnegative(),
+    pipelineValue: z.number().nonnegative(),
+    outstandingValue: z.number().nonnegative()
+  }),
+  relationships: z.array(crmRelationshipSchema),
+  timeline: z.array(crmTimelineEventSchema)
+});
+
 export const dashboardEventSchema = z.object({
   id: z.string().min(1),
   type: dashboardEventTypeSchema,
@@ -543,6 +880,12 @@ export type InvoiceParty = z.infer<typeof invoicePartySchema>;
 export type InvoiceTaxRate = z.infer<typeof invoiceTaxRateSchema>;
 export type InvoiceLineItem = z.infer<typeof invoiceLineItemSchema>;
 export type CreateInvoiceLineItem = z.infer<typeof createInvoiceLineItemSchema>;
+export type ProposalLineItem = z.infer<typeof proposalLineItemSchema>;
+export type CreateProposalLineItem = z.infer<typeof createProposalLineItemSchema>;
+export type ProposalConversion = z.infer<typeof proposalConversionSchema>;
+export type Proposal = z.infer<typeof proposalSchema>;
+export type CreateProposal = z.infer<typeof createProposalSchema>;
+export type UpdateProposal = z.infer<typeof updateProposalSchema>;
 export type InvoiceDefaultsSnapshot = z.infer<typeof invoiceDefaultsSnapshotSchema>;
 export type InvoiceSettings = z.infer<typeof invoiceSettingsSchema>;
 export type UpdateInvoiceSettings = z.infer<typeof updateInvoiceSettingsSchema>;
@@ -569,4 +912,21 @@ export type LeadClientConversion = z.infer<typeof leadClientConversionSchema>;
 export type Invoice = z.infer<typeof invoiceSchema>;
 export type CreateInvoice = z.infer<typeof createInvoiceSchema>;
 export type UpdateInvoice = z.infer<typeof updateInvoiceSchema>;
+export type ContractAuditEvent = z.infer<typeof contractAuditEventSchema>;
+export type Contract = z.infer<typeof contractSchema>;
+export type ContractSendResponse = z.infer<typeof contractSendResponseSchema>;
+export type CreateContract = z.infer<typeof createContractSchema>;
+export type UpdateContract = z.infer<typeof updateContractSchema>;
+export type PublicContractSigning = z.infer<typeof publicContractSigningSchema>;
+export type PublicContractSignature = z.infer<typeof publicContractSignatureSchema>;
+export type MoneyEntry = z.infer<typeof moneyEntrySchema>;
+export type CreateMoneyEntry = z.infer<typeof createMoneyEntrySchema>;
+export type AccountingAccount = z.infer<typeof accountingAccountSchema>;
+export type CreateAccountingAccount = z.infer<typeof createAccountingAccountSchema>;
+export type JournalEntry = z.infer<typeof journalEntrySchema>;
+export type CreateJournalEntry = z.infer<typeof createJournalEntrySchema>;
+export type MoneySummary = z.infer<typeof moneySummarySchema>;
+export type CrmRelationship = z.infer<typeof crmRelationshipSchema>;
+export type CrmTimelineEvent = z.infer<typeof crmTimelineEventSchema>;
+export type CrmSummary = z.infer<typeof crmSummarySchema>;
 export type ImageKitSignatureRequest = z.infer<typeof imageKitSignatureRequestSchema>;

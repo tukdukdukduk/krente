@@ -133,7 +133,7 @@ describe("DashboardPage", () => {
     apiPost.mockResolvedValue({
       id: "reminder_2",
       title: "Send contract reminder",
-      date: "2026-07-01",
+      date: "2099-07-01",
       notes: "Retainer follow-up",
       status: "open",
       priority: "high"
@@ -185,7 +185,7 @@ describe("DashboardPage", () => {
     });
 
     fireEvent.change(screen.getByLabelText("Reminder title"), { target: { value: "Send contract reminder" } });
-    fireEvent.change(screen.getByLabelText("Reminder date"), { target: { value: "2026-07-01" } });
+    fireEvent.change(screen.getByLabelText("Reminder date"), { target: { value: "2099-07-01" } });
     fireEvent.change(screen.getByLabelText("Reminder notes"), { target: { value: "Retainer follow-up" } });
     fireEvent.change(screen.getByLabelText("Reminder priority"), { target: { value: "high" } });
     fireEvent.click(screen.getByRole("button", { name: /add reminder/i }));
@@ -195,7 +195,7 @@ describe("DashboardPage", () => {
         "/v1/dashboard/reminders",
         expect.objectContaining({
           title: "Send contract reminder",
-          date: "2026-07-01",
+          date: "2099-07-01",
           notes: "Retainer follow-up",
           priority: "high"
         }),

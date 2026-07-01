@@ -72,11 +72,11 @@ export function InvoicesPage() {
         setSettings(normalizedSettings);
         setInvoices(nextInvoices);
         setProjects(nextProjects);
-        setDueDate(addDays(issueDate, normalizedSettings.defaultDueDays));
+        setDueDate(addDays(today(), normalizedSettings.defaultDueDays));
         setNotes(normalizedSettings.defaultNotes ?? "");
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load invoices."));
-  }, [issueDate, token]);
+  }, [token]);
 
   const totals = useMemo(
     () => ({
@@ -95,6 +95,11 @@ export function InvoicesPage() {
     setSelectedPaymentMethodIds((current) =>
       current.includes(id) ? current.filter((methodId) => methodId !== id) : [...current, id]
     );
+  }
+
+  function updateIssueDate(nextIssueDate: string) {
+    setIssueDate(nextIssueDate);
+    setDueDate(addDays(nextIssueDate, settings.defaultDueDays));
   }
 
   async function createInvoice(event: FormEvent<HTMLFormElement>) {
@@ -254,7 +259,7 @@ export function InvoicesPage() {
         <div className="grid gap-3 md:grid-cols-2">
           <label className="grid gap-2 text-sm">
             <span>Issue date</span>
-            <input aria-label="Issue date" className="rounded border border-line px-3 py-2" onChange={(event) => setIssueDate(event.target.value)} required type="date" value={issueDate} />
+            <input aria-label="Issue date" className="rounded border border-line px-3 py-2" onChange={(event) => updateIssueDate(event.target.value)} required type="date" value={issueDate} />
           </label>
           <label className="grid gap-2 text-sm">
             <span>Due date</span>
