@@ -4,6 +4,8 @@ import { AuthLayout } from "../components/AuthLayout";
 import { fetchAuthMethods, requestAuthEmailLink, signInWithGoogle, signInWithPassword } from "../auth/authActions";
 import { useAuth } from "../auth/AuthProvider";
 import { touchActivity } from "../auth/sessionActivity";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
@@ -234,10 +236,10 @@ export function LoginPage() {
           <form className="mt-5 space-y-4" onSubmit={step === 1 ? handleContinue : handlePassword}>
             {step === 1 ? (
               <>
-                <label className="block text-sm font-medium">
-                  Email
-                  <input
-                    className="mt-2 w-full rounded-md border border-line bg-paper px-3 py-2 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
                     onChange={(e) => {
                       setEmail(e.target.value);
                       setMessage("");
@@ -246,7 +248,7 @@ export function LoginPage() {
                     type="email"
                     value={email}
                   />
-                </label>
+                </div>
 
                 <button
                   className="flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:opacity-60"
@@ -268,11 +270,12 @@ export function LoginPage() {
                   <button type="button" onClick={() => { setStep(1); setMessage(""); }} className="text-accent font-semibold hover:underline shrink-0">Edit</button>
                 </div>
 
-                <label className="block text-sm font-medium">
-                  Password
+                <div className="space-y-1.5">
+                  <Label htmlFor="password">Password</Label>
                   <div className="relative mt-2">
-                    <input
-                      className="w-full rounded-md border border-line bg-paper px-3 py-2 pr-10 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+                    <Input
+                      id="password"
+                      className="pr-10"
                       onChange={(e) => handlePasswordChange(e.target.value)}
                       required
                       autoFocus
@@ -292,7 +295,7 @@ export function LoginPage() {
                       <EyeIcon open={showPassword} />
                     </button>
                   </div>
-                </label>
+                </div>
 
                 <button
                   className="flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:opacity-60"

@@ -1,12 +1,15 @@
 import { appRoutes } from "@centralee/config";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
+import { LogOut, Settings } from "lucide-react";
+import { Button } from "../ui/button";
+import { motion } from "framer-motion";
 
 export function AppLayout() {
   const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
 
   if (isLoading) {
-    return <main className="grid min-h-screen place-items-center bg-paper text-ink">Loading workspace...</main>;
+    return <main className="grid min-h-screen place-items-center bg-background text-foreground">Loading workspace...</main>;
   }
 
   if (!isAuthenticated) {
@@ -18,24 +21,27 @@ export function AppLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-line bg-white px-4 py-6 lg:flex lg:flex-col">
-        <div className="mb-8">
-          <img src="/logo.png" alt="Centralee" className="h-6 w-auto object-contain mb-3" />
-          <h1 className="mt-2 text-xl font-semibold">Freelancer OS</h1>
+    <div className="min-h-screen bg-muted/20 text-foreground font-sans">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 py-6 lg:flex lg:flex-col shadow-sm z-30">
+        <div className="mb-8 pl-2 flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <span className="font-bold text-lg leading-none">C</span>
+          </div>
+          <h1 className="text-xl font-bold tracking-tight">Centralee</h1>
         </div>
 
-        <nav className="flex-1 space-y-1">
+        <nav className="flex-1 space-y-1.5" aria-label="Sidebar">
           {appRoutes.map((route) => (
             <NavLink
-              className={({ isActive }) =>
-                [
-                  "block rounded-md px-3 py-2 text-sm font-medium",
-                  isActive ? "bg-ink text-white" : "text-ink hover:bg-paper"
-                ].join(" ")
-              }
               key={route.path}
               to={route.path}
+              className={({ isActive }) =>
+                `group flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
+                  isActive 
+                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/20" 
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`
+              }
             >
               {route.label}
             </NavLink>
@@ -43,34 +49,39 @@ export function AppLayout() {
         </nav>
 
         {/* Logout — pinned to sidebar bottom */}
-        <div className="mt-4 border-t border-line pt-4">
-          <button
-            className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-neutral-500 transition-colors hover:bg-red-50 hover:text-red-600"
+        <div className="mt-auto border-t border-border pt-4">
+          <Button
+            variant="ghost"
+            className="w-full justify-start text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
             onClick={() => logout()}
-            type="button"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
+            <LogOut className="mr-2 h-4 w-4" />
             Log out
-          </button>
+          </Button>
         </div>
       </aside>
 
-      <main className="lg:pl-64">
-        <header className="flex items-center justify-between border-b border-line bg-white px-5 py-4">
+      <main className="lg:pl-64 flex flex-col min-h-screen">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-background/95 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60 shadow-sm">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.18em] text-accent">Workspace</p>
-            <p className="text-sm text-neutral-600">{userName}'s business</p>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-0.5">Workspace</p>
+            <p className="text-sm font-medium text-foreground">{userName}'s business</p>
           </div>
-          <a className="rounded-md border border-line px-3 py-2 text-sm" href="/settings">
-            Settings
-          </a>
+          <Button variant="outline" size="sm" asChild className="rounded-full shadow-sm">
+            <a href="/settings">
+              <Settings className="mr-2 h-4 w-4" />
+              Settings
+            </a>
+          </Button>
         </header>
-        <div className="px-5 py-6">
-          <Outlet />
+        <div className="flex-1 p-6 lg:p-8">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+          >
+            <Outlet />
+          </motion.div>
         </div>
       </main>
     </div>

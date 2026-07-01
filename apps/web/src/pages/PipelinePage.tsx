@@ -3,6 +3,7 @@ import { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 
 const stages = ["new", "contacted", "qualified", "proposal", "won", "lost"] as const;
 const chartColors = ["#165c4a", "#d89122", "#3d6fb6", "#8b5a2b", "#7d6a55", "#222222"];
@@ -103,6 +104,10 @@ export function PipelinePage() {
   const [editSpendStartDate, setEditSpendStartDate] = useState("");
   const [editSpendEndDate, setEditSpendEndDate] = useState("");
   const currentMonth = new Date().toISOString().slice(0, 7);
+
+  const [sourcesListRef] = useAutoAnimate();
+  const [spendPlansListRef] = useAutoAnimate();
+  const [pipelineTableRef] = useAutoAnimate();
 
   const totals = useMemo(() => {
     const active = pipeline.filter((lead) => lead.pipelineStatus === "active").length;
@@ -387,7 +392,7 @@ export function PipelinePage() {
 
         <div className="rounded-md border border-line bg-white p-4">
           <h3 className="text-lg font-semibold">Sources</h3>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4 space-y-2" ref={sourcesListRef}>
             {sources.map((source) => (
               <div className="rounded border border-line px-3 py-2 text-sm" key={source.id}>
                 {editingSourceId === source.id ? (
@@ -539,7 +544,7 @@ export function PipelinePage() {
 
       <div className="rounded-md border border-line bg-white p-4">
         <h3 className="text-lg font-semibold">Current source spend plans</h3>
-        <div className="mt-4 space-y-2">
+        <div className="mt-4 space-y-2" ref={spendPlansListRef}>
           {spendPlans.map((plan, index) => (
             <div className="rounded border border-line px-3 py-2 text-sm" key={plan.id}>
               {editingSpendPlanId === plan.id ? (
@@ -633,7 +638,7 @@ export function PipelinePage() {
               <th className="p-3">Stage</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={pipelineTableRef}>
             {pipeline.map((lead) => (
               <tr className="border-b border-line last:border-0" key={lead.id}>
                 <td className="p-3">
