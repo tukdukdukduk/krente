@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectsPage } from "../src/pages/ProjectsPage";
 
@@ -59,7 +60,11 @@ describe("ProjectsPage", () => {
   });
 
   it("renders the project workspace with add action and linked record indicators", async () => {
-    render(<ProjectsPage />);
+    render(
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    );
 
     expect(await screen.findByText("Existing Retainer")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add project" })).toBeInTheDocument();
@@ -100,11 +105,15 @@ describe("ProjectsPage", () => {
       linkedInvoiceCount: 0
     });
 
-    render(<ProjectsPage />);
+    render(
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Add project" }));
 
-    fireEvent.change(screen.getByLabelText("Project type"), { target: { value: "client_linked" } });
+    fireEvent.click(screen.getByRole("button", { name: /client linked/i }));
     fireEvent.change(screen.getByLabelText("Client"), { target: { value: "client_1" } });
     fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Website build" } });
     fireEvent.change(screen.getByLabelText("Project worth"), { target: { value: "40000" } });
@@ -157,7 +166,11 @@ describe("ProjectsPage", () => {
       status: "archived"
     });
 
-    render(<ProjectsPage />);
+    render(
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: /edit existing retainer/i }));
 

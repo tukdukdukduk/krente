@@ -1,5 +1,6 @@
 import type { ClientSummary, CreateProjectTask, CreateProjectSubtask, Project } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import {
   Dialog,
@@ -90,6 +91,12 @@ function LinkBadge({ count, label }: { count: number; label: string }) {
       {count}
     </span>
   );
+}
+
+function projectTypeSummary(kind: Project["kind"]) {
+  return kind === "client_linked"
+    ? "Tie delivery, value, and linked client records together from the start."
+    : "Track internal or pre-sale work before it belongs to a client record.";
 }
 
 export function ProjectsPage() {
@@ -283,6 +290,12 @@ export function ProjectsPage() {
             >
               Add project
             </button>
+            <Link
+              className="inline-flex items-center justify-center rounded-md border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-neutral-50"
+              to="/pipeline"
+            >
+              Open pipeline
+            </Link>
           </div>
         </div>
       </div>
@@ -411,24 +424,38 @@ export function ProjectsPage() {
           </DialogHeader>
 
           <form className="grid gap-4" onSubmit={saveProject}>
-            <div className="grid gap-3 md:grid-cols-2">
-              <label className="grid gap-2 text-sm">
-                <span>Project type</span>
-                <select
-                  aria-label="Project type"
-                  className="rounded border border-line px-3 py-2"
-                  onChange={(event) =>
-                    updateDraft({
-                      projectType: event.target.value as Project["kind"],
-                      clientId: event.target.value === "standalone" ? "" : draft.clientId
-                    })
-                  }
-                  value={draft.projectType}
-                >
-                  <option value="standalone">Standalone</option>
-                  <option value="client_linked">Client linked</option>
-                </select>
-              </label>
+            <div className="grid gap-3 rounded border border-line p-4 md:grid-cols-2">
+              <button
+                aria-pressed={draft.projectType === "client_linked"}
+                className={`rounded border px-4 py-3 text-left text-sm font-semibold transition-colors ${draft.projectType === "client_linked" ? "border-accent bg-accent/5 text-accent" : "border-line text-ink hover:bg-neutral-50"}`}
+                onClick={() => updateDraft({ projectType: "client_linked" })}
+                type="button"
+              >
+                Client linked
+                <div className="mt-1 text-xs font-normal text-neutral-500">
+                  {projectTypeSummary("client_linked")}
+                </div>
+              </button>
+              <button
+                aria-pressed={draft.projectType === "standalone"}
+                className={`rounded border px-4 py-3 text-left text-sm font-semibold transition-colors ${draft.projectType === "standalone" ? "border-accent bg-accent/5 text-accent" : "border-line text-ink hover:bg-neutral-50"}`}
+                onClick={() => updateDraft({ projectType: "standalone", clientId: "" })}
+                type="button"
+              >
+                Standalone
+                <div className="mt-1 text-xs font-normal text-neutral-500">
+                  {projectTypeSummary("standalone")}
+                </div>
+              </button>
+            </div>
+
+            <div className="grid gap-3 rounded border border-line p-4">
+              <div>
+                <h3 className="text-base font-semibold">Project setup</h3>
+                <p className="mt-1 text-sm text-neutral-500">
+                  Use this one surface for the client, money, timeline, and delivery notes.
+                </p>
+              </div>
 
               {draft.projectType === "client_linked" ? (
                 <label className="grid gap-2 text-sm">
@@ -449,68 +476,74 @@ export function ProjectsPage() {
                   </select>
                 </label>
               ) : null}
-            </div>
 
-            <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-3">
+                <label className="grid gap-2 text-sm">
+                  <span>Project name</span>
+                  <input
+                    aria-label="Project name"
+                    className="rounded border border-line px-3 py-2"
+                    onChange={(event) => updateDraft({ projectName: event.target.value })}
+                    required
+                    value={draft.projectName}
+                  />
+                </label>
+                <label className="grid gap-2 text-sm">
+                  <span>Project worth</span>
+                  <input
+                    aria-label="Project worth"
+                    className="rounded border border-line px-3 py-2"
+                    min="0"
+                    onChange={(event) => updateDraft({ projectWorth: event.target.value })}
+                    required
+                    type="number"
+                    value={draft.projectWorth}
+                  />
+                </label>
+                <label className="grid gap-2 text-sm">
+                  <span>Project deadline</span>
+                  <input
+                    aria-label="Project deadline"
+                    className="rounded border border-line px-3 py-2"
+                    onChange={(event) => updateDraft({ projectDeadline: event.target.value })}
+                    type="date"
+                    value={draft.projectDeadline}
+                  />
+                </label>
+              </div>
+
               <label className="grid gap-2 text-sm">
-                <span>Project name</span>
+                <span>Estimated hours</span>
                 <input
-                  aria-label="Project name"
-                  className="rounded border border-line px-3 py-2"
-                  onChange={(event) => updateDraft({ projectName: event.target.value })}
-                  required
-                  value={draft.projectName}
-                />
-              </label>
-              <label className="grid gap-2 text-sm">
-                <span>Project worth</span>
-                <input
-                  aria-label="Project worth"
+                  aria-label="Estimated hours"
                   className="rounded border border-line px-3 py-2"
                   min="0"
-                  onChange={(event) => updateDraft({ projectWorth: event.target.value })}
+                  onChange={(event) => updateDraft({ estimatedHours: event.target.value })}
                   required
                   type="number"
-                  value={draft.projectWorth}
+                  value={draft.estimatedHours}
                 />
               </label>
+
               <label className="grid gap-2 text-sm">
-                <span>Project deadline</span>
-                <input
-                  aria-label="Project deadline"
+                <span>Description</span>
+                <textarea
+                  aria-label="Description"
                   className="rounded border border-line px-3 py-2"
-                  onChange={(event) => updateDraft({ projectDeadline: event.target.value })}
-                  type="date"
-                  value={draft.projectDeadline}
+                  onChange={(event) => updateDraft({ description: event.target.value })}
+                  value={draft.description}
                 />
               </label>
             </div>
 
-            <label className="grid gap-2 text-sm">
-              <span>Estimated hours</span>
-              <input
-                aria-label="Estimated hours"
-                className="rounded border border-line px-3 py-2"
-                min="0"
-                onChange={(event) => updateDraft({ estimatedHours: event.target.value })}
-                required
-                type="number"
-                value={draft.estimatedHours}
-              />
-            </label>
-
-            <label className="grid gap-2 text-sm">
-              <span>Description</span>
-              <textarea
-                aria-label="Description"
-                className="rounded border border-line px-3 py-2"
-                onChange={(event) => updateDraft({ description: event.target.value })}
-                value={draft.description}
-              />
-            </label>
-
             <div className="grid gap-3 rounded border border-line p-3">
-              <h4 className="font-medium">Tasks</h4>
+              <div>
+                <h4 className="font-medium">Delivery plan</h4>
+                <p className="mt-1 text-sm text-neutral-500">
+                  Break the project down here so the scope lives beside the money, not in another tool.
+                </p>
+              </div>
+
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="grid gap-2 text-sm">
                   <span>Task title</span>
