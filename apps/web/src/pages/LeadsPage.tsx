@@ -12,8 +12,13 @@ const LEAD_STATUS_OPTIONS: Array<{ value: Lead["leadStatus"]; label: string }> =
   { value: "lost", label: "Lost" }
 ];
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const LEADS_PAGE_SNAPSHOT_NAME = "leads-page-v1";
+
 export function LeadsPage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [leadError, setLeadError] = useState("");
@@ -49,6 +54,11 @@ export function LeadsPage() {
 
     setSources(nextSources);
     setLeads(nextLeads);
+    saveWorkspaceSnapshot(snapshotScope, LEADS_PAGE_SNAPSHOT_NAME, {
+      sources: nextSources,
+      leads: nextLeads
+    });
+
     if (!selectedSourceId && nextSources[0]) {
       setSelectedSourceId(nextSources[0].id);
     }
@@ -59,8 +69,20 @@ export function LeadsPage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<{ sources: LeadSource[]; leads: Lead[] }>(
+      snapshotScope,
+      LEADS_PAGE_SNAPSHOT_NAME,
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "leads" in input ? { success: true, data: input as { sources: LeadSource[]; leads: Lead[] } } : { success: false }) }
+    );
+    if (cached) {
+      setSources(cached.sources);
+      setLeads(cached.leads);
+    }
+
+    // 2. Silent background revalidation
     loadData(token).catch((err) => setLeadError(err instanceof Error ? err.message : "Could not load leads."));
-  }, [token]);
+  }, [snapshotScope, token]);
 
   async function createLead(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

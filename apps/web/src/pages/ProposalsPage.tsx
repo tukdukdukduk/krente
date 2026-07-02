@@ -13,8 +13,13 @@ function titleCase(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const PROPOSALS_PAGE_SNAPSHOT_NAME = "proposals-page-v1";
+
 export function ProposalsPage() {
   const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [leads, setLeads] = useState<Lead[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [error, setError] = useState("");
@@ -37,13 +42,29 @@ export function ProposalsPage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<{ leads: Lead[]; proposals: Proposal[] }>(
+      snapshotScope,
+      PROPOSALS_PAGE_SNAPSHOT_NAME,
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "proposals" in input ? { success: true, data: input as { leads: Lead[]; proposals: Proposal[] } } : { success: false }) }
+    );
+    if (cached) {
+      setLeads(cached.leads);
+      setProposals(cached.proposals);
+    }
+
+    // 2. Silent background revalidation
     Promise.all([apiGet<Lead[]>("/v1/leads", token), apiGet<Proposal[]>("/v1/proposals", token)])
       .then(([nextLeads, nextProposals]) => {
         setLeads(nextLeads);
         setProposals(nextProposals);
+        saveWorkspaceSnapshot(snapshotScope, PROPOSALS_PAGE_SNAPSHOT_NAME, {
+          leads: nextLeads,
+          proposals: nextProposals
+        });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load proposals."));
-  }, [token]);
+  }, [snapshotScope, token]);
 
   const totals = useMemo(
     () => ({

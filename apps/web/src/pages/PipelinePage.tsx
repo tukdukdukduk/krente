@@ -107,8 +107,13 @@ function PieChart({ data, emptyLabel }: { data: DistributionDatum[]; emptyLabel:
   );
 }
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const PIPELINE_PAGE_SNAPSHOT_NAME = "pipeline-page-v1";
+
 export function PipelinePage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [performance, setPerformance] = useState<PipelineSourcePerformance | null>(null);
   const [spendPlans, setSpendPlans] = useState<SourceSpendPlan[]>([]);
@@ -162,6 +167,10 @@ export function PipelinePage() {
 
     setSources(nextSources);
     setPerformance(nextPerformance);
+    saveWorkspaceSnapshot(snapshotScope, PIPELINE_PAGE_SNAPSHOT_NAME, {
+      sources: nextSources,
+      performance: nextPerformance
+    });
 
     if (!selectedSourceId && nextSources[0]) {
       setSelectedSourceId(nextSources[0].id);
@@ -177,10 +186,22 @@ export function PipelinePage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<{ sources: LeadSource[]; performance: PipelineSourcePerformance }>(
+      snapshotScope,
+      PIPELINE_PAGE_SNAPSHOT_NAME,
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "sources" in input && "performance" in input ? { success: true, data: input as { sources: LeadSource[]; performance: PipelineSourcePerformance } } : { success: false }) }
+    );
+    if (cached) {
+      setSources(cached.sources);
+      setPerformance(cached.performance);
+    }
+
+    // 2. Silent background revalidation
     loadData(token).catch((err) => {
       setPageError(err instanceof Error ? err.message : "Could not load pipeline performance.");
     });
-  }, [token]);
+  }, [snapshotScope, token]);
 
   useEffect(() => {
     if (!token || !editorOpen || editorMode !== "edit" || !selectedSourceId) {

@@ -133,8 +133,13 @@ function withDerivedSlices(summary: DashboardSummary): DashboardSummary {
   };
 }
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const DASHBOARD_PAGE_SNAPSHOT_NAME = "dashboard-page-v1";
+
 export function DashboardPage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   type DashboardPriority = DashboardEvent["priority"];
   const [dashboard, setDashboard] = useState<DashboardSummary>(emptyDashboard);
   const [meetingRequests, setMeetingRequests] = useState<MeetingNotification[]>([]);
@@ -150,16 +155,33 @@ export function DashboardPage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<{ dashboard: DashboardSummary; notifications: MeetingNotification[] }>(
+      snapshotScope,
+      DASHBOARD_PAGE_SNAPSHOT_NAME,
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "dashboard" in input ? { success: true, data: input as { dashboard: DashboardSummary; notifications: MeetingNotification[] } } : { success: false }) }
+    );
+    if (cached) {
+      setDashboard(cached.dashboard);
+      setMeetingRequests(cached.notifications ?? []);
+    }
+
+    // 2. Silent background revalidation
     Promise.all([
       apiGet<DashboardSummary>("/v1/dashboard", token),
       apiGet<MeetingNotification[]>("/v1/notifications", token)
     ])
       .then(([data, notifications]) => {
-        setDashboard(withDerivedSlices(data));
+        const nextDashboard = withDerivedSlices(data);
+        setDashboard(nextDashboard);
         setMeetingRequests(notifications);
+        saveWorkspaceSnapshot(snapshotScope, DASHBOARD_PAGE_SNAPSHOT_NAME, {
+          dashboard: nextDashboard,
+          notifications
+        });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load dashboard."));
-  }, [token]);
+  }, [snapshotScope, token]);
 
   const eventsByDate = useMemo(() => {
     return dashboard.calendarEvents.reduce<Record<string, DashboardEvent[]>>((accumulator, event) => {

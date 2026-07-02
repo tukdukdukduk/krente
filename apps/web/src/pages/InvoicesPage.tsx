@@ -31,8 +31,13 @@ function addDays(start: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const INVOICES_PAGE_SNAPSHOT_NAME = "invoices-page-v1";
+
 export function InvoicesPage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [settings, setSettings] = useState<InvoiceSettings>(emptySettings);
   const [projects, setProjects] = useState<Project[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -56,6 +61,19 @@ export function InvoicesPage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<{ settings: InvoiceSettings; invoices: Invoice[]; projects: Project[] }>(
+      snapshotScope,
+      INVOICES_PAGE_SNAPSHOT_NAME,
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "invoices" in input ? { success: true, data: input as { settings: InvoiceSettings; invoices: Invoice[]; projects: Project[] } } : { success: false }) }
+    );
+    if (cached) {
+      setSettings(cached.settings);
+      setInvoices(cached.invoices);
+      setProjects(cached.projects);
+    }
+
+    // 2. Silent background revalidation
     Promise.all([
       apiGet<InvoiceSettings>("/v1/settings", token),
       apiGet<Invoice[]>("/v1/invoices", token),
@@ -74,9 +92,14 @@ export function InvoicesPage() {
         setProjects(nextProjects);
         setDueDate(addDays(today(), normalizedSettings.defaultDueDays));
         setNotes(normalizedSettings.defaultNotes ?? "");
+        saveWorkspaceSnapshot(snapshotScope, INVOICES_PAGE_SNAPSHOT_NAME, {
+          settings: normalizedSettings,
+          invoices: nextInvoices,
+          projects: nextProjects
+        });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load invoices."));
-  }, [token]);
+  }, [snapshotScope, token]);
 
   const totals = useMemo(
     () => ({

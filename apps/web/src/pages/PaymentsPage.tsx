@@ -33,8 +33,13 @@ function titleCase(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const PAYMENTS_PAGE_SNAPSHOT_NAME = "payments-page-v1";
+
 export function PaymentsPage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [summary, setSummary] = useState<MoneySummary>(emptySummary);
   const [entries, setEntries] = useState<MoneyEntry[]>([]);
   const [accounts, setAccounts] = useState<AccountingAccount[]>([]);
@@ -50,6 +55,35 @@ export function PaymentsPage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<{
+      summary: MoneySummary;
+      entries: MoneyEntry[];
+      accounts: AccountingAccount[];
+      journals: JournalEntry[];
+    }>(snapshotScope, PAYMENTS_PAGE_SNAPSHOT_NAME, {
+      safeParse: (input: unknown) =>
+        input && typeof input === "object" && "summary" in input
+          ? {
+              success: true,
+              data: input as {
+                summary: MoneySummary;
+                entries: MoneyEntry[];
+                accounts: AccountingAccount[];
+                journals: JournalEntry[];
+              }
+            }
+          : { success: false }
+    });
+
+    if (cached) {
+      setSummary(cached.summary);
+      setEntries(cached.entries);
+      setAccounts(cached.accounts);
+      setJournals(cached.journals);
+    }
+
+    // 2. Silent background revalidation
     Promise.all([
       apiGet<MoneySummary>("/v1/money", token),
       apiGet<MoneyEntry[]>("/v1/money/entries", token),
@@ -61,9 +95,15 @@ export function PaymentsPage() {
         setEntries(nextEntries);
         setAccounts(nextAccounts);
         setJournals(nextJournals);
+        saveWorkspaceSnapshot(snapshotScope, PAYMENTS_PAGE_SNAPSHOT_NAME, {
+          summary: nextSummary,
+          entries: nextEntries,
+          accounts: nextAccounts,
+          journals: nextJournals
+        });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load payments."));
-  }, [token]);
+  }, [snapshotScope, token]);
 
   async function createEntry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

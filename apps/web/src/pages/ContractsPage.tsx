@@ -22,8 +22,13 @@ function absoluteSigningUrl(path: string) {
   return new URL(path, window.location.origin).toString();
 }
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const CONTRACTS_PAGE_SNAPSHOT_NAME = "contracts-page-v1";
+
 export function ContractsPage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [signingPaths, setSigningPaths] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -39,10 +44,24 @@ export function ContractsPage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<Contract[]>(
+      snapshotScope,
+      CONTRACTS_PAGE_SNAPSHOT_NAME,
+      { safeParse: (input: unknown) => (Array.isArray(input) ? { success: true, data: input as Contract[] } : { success: false }) }
+    );
+    if (cached) {
+      setContracts(cached);
+    }
+
+    // 2. Silent background revalidation
     apiGet<Contract[]>("/v1/contracts", token)
-      .then(setContracts)
+      .then((nextContracts) => {
+        setContracts(nextContracts);
+        saveWorkspaceSnapshot(snapshotScope, CONTRACTS_PAGE_SNAPSHOT_NAME, nextContracts);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load contracts."));
-  }, [token]);
+  }, [snapshotScope, token]);
 
   const totals = useMemo(
     () => ({

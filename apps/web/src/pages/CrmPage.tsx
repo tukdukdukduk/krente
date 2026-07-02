@@ -22,8 +22,13 @@ function titleCase(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+
+const CRM_PAGE_SNAPSHOT_NAME = "crm-page-v1";
+
 export function CrmPage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [summary, setSummary] = useState<CrmSummary>(emptySummary);
   const [error, setError] = useState("");
 
@@ -32,10 +37,24 @@ export function CrmPage() {
       return;
     }
 
+    // 1. Instant local render (0ms)
+    const cached = loadWorkspaceSnapshot<CrmSummary>(
+      snapshotScope,
+      CRM_PAGE_SNAPSHOT_NAME,
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "metrics" in input ? { success: true, data: input as CrmSummary } : { success: false }) }
+    );
+    if (cached) {
+      setSummary(cached);
+    }
+
+    // 2. Silent background revalidation
     apiGet<CrmSummary>("/v1/crm", token)
-      .then(setSummary)
+      .then((nextSummary) => {
+        setSummary(nextSummary);
+        saveWorkspaceSnapshot(snapshotScope, CRM_PAGE_SNAPSHOT_NAME, nextSummary);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load CRM."));
-  }, [token]);
+  }, [snapshotScope, token]);
 
   return (
     <section className="space-y-8">
