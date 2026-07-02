@@ -1,8 +1,40 @@
 import type { AccountingAccount, CreateMoneyEntry, JournalEntry, MoneyEntry, MoneySummary } from "@centralee/shared";
-import type { ReactNode } from "react";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPost } from "../lib/apiClient";
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  DollarSign,
+  TrendingUp,
+  TrendingDown,
+  CreditCard,
+  Wallet,
+  PieChart,
+  Plus,
+  Search,
+  XCircle,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Scale,
+  Receipt,
+  FileText,
+  Sparkles,
+  BookOpen,
+  Zap,
+  CheckCircle2,
+  Filter,
+  Layers,
+  Calendar
+} from "lucide-react";
+
+const PAYMENTS_PAGE_SNAPSHOT_NAME = "payments-page-v2";
 
 const emptySummary: MoneySummary = {
   currency: "INR",
@@ -25,17 +57,13 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function money(value: number) {
-  return `INR ${value}`;
+function formatINR(value: number) {
+  return `₹${value.toLocaleString("en-IN")}`;
 }
 
 function titleCase(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
-
-import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
-
-const PAYMENTS_PAGE_SNAPSHOT_NAME = "payments-page-v1";
 
 export function PaymentsPage() {
   const { token, session } = useAuth();
@@ -45,15 +73,21 @@ export function PaymentsPage() {
   const [accounts, setAccounts] = useState<AccountingAccount[]>([]);
   const [journals, setJournals] = useState<JournalEntry[]>([]);
   const [error, setError] = useState("");
+
+  // Filter & Modal State
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState<string>("all");
+  const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // New Entry Form State
   const [entryType, setEntryType] = useState<CreateMoneyEntry["type"]>("income");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today());
   const [description, setDescription] = useState("");
 
   useEffect(() => {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     // 1. Instant local render (0ms)
     const cached = loadWorkspaceSnapshot<{
@@ -105,13 +139,26 @@ export function PaymentsPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load payments."));
   }, [snapshotScope, token]);
 
+  // Filtered Entries List
+  const filteredEntries = useMemo(() => {
+    return entries.filter((entry) => {
+      const term = searchTerm.toLowerCase().trim();
+      const matchesSearch = !term || entry.description.toLowerCase().includes(term) || entry.type.toLowerCase().includes(term);
+      if (!matchesSearch) return false;
+
+      if (activeTab === "income") return entry.type === "income" || entry.type === "payment";
+      if (activeTab === "expense") return entry.type === "expense";
+      if (activeTab === "tax") return entry.type === "tax";
+      return true;
+    });
+  }, [entries, searchTerm, activeTab]);
+
   async function createEntry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) {
-      return;
-    }
+    if (!token || !amount || !description) return;
 
     setError("");
+    setIsSubmitting(true);
 
     try {
       const created = await apiPost<MoneyEntry>(
@@ -125,171 +172,466 @@ export function PaymentsPage() {
         },
         token
       );
-      setEntries((current) => [created, ...current]);
+      const nextEntries = [created, ...entries];
+      setEntries(nextEntries);
       setAmount("");
       setDescription("");
       setEntryType("income");
       setDate(today());
+      setIsEntryModalOpen(false);
+
+      saveWorkspaceSnapshot(snapshotScope, PAYMENTS_PAGE_SNAPSHOT_NAME, {
+        summary,
+        entries: nextEntries,
+        accounts,
+        journals
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not record money entry.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function getEntryBadge(type: string) {
+    switch (type) {
+      case "income":
+      case "payment":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40";
+      case "expense":
+        return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40";
+      case "tax":
+        return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40";
+      default:
+        return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800";
     }
   }
 
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Payments</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          Manage manual payments, expenses, receivables, journal entries, and freelancer accounting without a payment gateway.
-        </p>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-4">
-        <Metric label="Receivables" value={money(summary.receivables)} />
-        <Metric label="Overdue" value={money(summary.overdue)} />
-        <Metric label="Paid this month" value={money(summary.paidThisMonth)} />
-        <Metric label="Cash position" value={money(summary.cashPosition)} />
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <Metric label="Expenses this month" value={money(summary.expensesThisMonth)} />
-        <Metric label="Tax liability" value={money(summary.taxLiability)} />
-        <Metric label="Profit this month" value={money(summary.profitThisMonth)} />
-      </div>
-
-      <form className="grid gap-4 rounded-md border border-line bg-white p-4" onSubmit={createEntry}>
+    <section className="space-y-8 pb-12">
+      {/* Header & Quick Action Launcher */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
         <div>
-          <h3 className="text-lg font-semibold">Record money entry</h3>
-          <p className="mt-1 text-sm text-neutral-500">Use this for manual payments, income, expenses, tax, write-offs, and adjustments.</p>
-        </div>
-        <div className="grid gap-3 md:grid-cols-4">
-          <label className="grid gap-2 text-sm">
-            <span>Entry type</span>
-            <select aria-label="Entry type" className="rounded border border-line px-3 py-2" onChange={(event) => setEntryType(event.target.value as CreateMoneyEntry["type"])} value={entryType}>
-              <option value="income">Income</option>
-              <option value="payment">Payment</option>
-              <option value="expense">Expense</option>
-              <option value="tax">Tax</option>
-              <option value="write_off">Write off</option>
-              <option value="adjustment">Adjustment</option>
-            </select>
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Entry amount</span>
-            <input aria-label="Entry amount" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setAmount(event.target.value)} required type="number" value={amount} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Entry date</span>
-            <input aria-label="Entry date" className="rounded border border-line px-3 py-2" onChange={(event) => setDate(event.target.value)} required type="date" value={date} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Entry description</span>
-            <input aria-label="Entry description" className="rounded border border-line px-3 py-2" onChange={(event) => setDescription(event.target.value)} required value={description} />
-          </label>
-        </div>
-        <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">Record money entry</button>
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      </form>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Report title="Profit and loss" rows={[
-          ["Income", summary.profitAndLoss.income],
-          ["Expenses", summary.profitAndLoss.expenses],
-          ["Net profit", summary.profitAndLoss.netProfit]
-        ]} />
-        <Report title="Balance sheet" rows={[
-          ["Assets", summary.balanceSheet.assets],
-          ["Liabilities", summary.balanceSheet.liabilities],
-          ["Equity", summary.balanceSheet.equity]
-        ]} />
-        <Report title="Cash flow" rows={[
-          ["Inflows", summary.cashFlow.inflows],
-          ["Outflows", summary.cashFlow.outflows],
-          ["Net cash flow", summary.cashFlow.netCashFlow]
-        ]} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <List title="Chart of accounts">
-          {accounts.map((account) => (
-            <div className="flex justify-between border-b border-line py-2 text-sm last:border-0" key={account.id}>
-              <span>{account.name}</span>
-              <span className="text-neutral-500">{account.code} - {titleCase(account.type)}</span>
-            </div>
-          ))}
-        </List>
-
-        <List title="Journal entries">
-          {journals.map((journal) => (
-            <div className="border-b border-line py-2 text-sm last:border-0" key={journal.id}>
-              <div className="font-medium">{journal.memo}</div>
-              <div className="text-neutral-500">{journal.occurredOn} - {journal.lines.length} lines</div>
-            </div>
-          ))}
-          {journals.length === 0 ? <p className="text-sm text-neutral-500">Journal entries will appear as accounting records are created.</p> : null}
-        </List>
-      </div>
-
-      <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-neutral-500">
-            <tr>
-              <th className="p-3">Entry</th>
-              <th className="p-3">Type</th>
-              <th className="p-3">Date</th>
-              <th className="p-3">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry) => (
-              <tr className="border-b border-line last:border-0" key={entry.id}>
-                <td className="p-3">{entry.description}</td>
-                <td className="p-3">{titleCase(entry.type)}</td>
-                <td className="p-3">{entry.occurredOn}</td>
-                <td className="p-3">{money(entry.amount)}</td>
-              </tr>
-            ))}
-            {entries.length === 0 ? (
-              <tr><td className="p-4 text-neutral-500" colSpan={4}>No money entries yet.</td></tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-md border border-line bg-white p-4">
-      <p className="text-sm text-neutral-500">{label}</p>
-      <p className="mt-3 text-2xl font-semibold">{value}</p>
-    </div>
-  );
-}
-
-function Report({ title, rows }: { title: string; rows: [string, number][] }) {
-  return (
-    <div className="rounded-md border border-line bg-white p-4">
-      <h3 className="text-lg font-semibold">{title}</h3>
-      <div className="mt-3 space-y-2">
-        {rows.map(([label, value]) => (
-          <div className="flex justify-between text-sm" key={label}>
-            <span className="text-neutral-500">{label}</span>
-            <span className="font-medium">{money(value)}</span>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <Sparkles className="h-3 w-3" /> Financial Accounting & Control
+            </span>
           </div>
-        ))}
-      </div>
-    </div>
-  );
-}
+          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">Payments & Treasury</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Track receivables, operating expenses, tax liability, financial statements (P&L, Balance Sheet), and manual money entries.
+          </p>
+        </div>
 
-function List({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rounded-md border border-line bg-white p-4">
-      <h3 className="text-lg font-semibold">{title}</h3>
-      <div className="mt-3">{children}</div>
-    </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setIsEntryModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
+            type="button"
+          >
+            <Plus className="h-4 w-4" />
+            Record Money Entry
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* 4 Primary Financial Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Receivables</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 group-hover:scale-110 transition-transform">
+              <Receipt className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.receivables)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {summary.overdue > 0 ? (
+              <span className="text-rose-600 font-bold flex items-center gap-1">
+                ⚠️ Overdue: {formatINR(summary.overdue)}
+              </span>
+            ) : (
+              "All receivables on schedule"
+            )}
+          </p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Paid This Month</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
+              <ArrowDownLeft className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-emerald-600">{formatINR(summary.paidThisMonth)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Collected client revenue</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Expenses This Month</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 group-hover:scale-110 transition-transform">
+              <ArrowUpRight className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.expensesThisMonth)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Operating & vendor expenses</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Cash Position</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 group-hover:scale-110 transition-transform">
+              <Wallet className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.cashPosition)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Available liquid treasury</p>
+        </div>
+      </div>
+
+      {/* Financial Statements Grid (P&L, Balance Sheet, Cash Flow) */}
+      <div className="grid gap-6 md:grid-cols-3">
+        {/* Profit & Loss Card */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-emerald-600" /> Profit & Loss Statement
+            </h3>
+            <span className="text-[10px] uppercase font-mono text-muted-foreground font-semibold">P&L</span>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between py-1 border-b border-border/40">
+              <span className="text-muted-foreground">Total Operating Income</span>
+              <span className="font-bold text-emerald-600">{formatINR(summary.profitAndLoss.income)}</span>
+            </div>
+            <div className="flex items-center justify-between py-1 border-b border-border/40">
+              <span className="text-muted-foreground">Total Operating Expenses</span>
+              <span className="font-bold text-rose-600">{formatINR(summary.profitAndLoss.expenses)}</span>
+            </div>
+            <div className="flex items-center justify-between py-1.5 pt-2 font-extrabold text-sm">
+              <span>Net Operating Profit</span>
+              <span className={summary.profitAndLoss.netProfit >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                {formatINR(summary.profitAndLoss.netProfit)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Balance Sheet Card */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+              <Scale className="h-4 w-4 text-blue-600" /> Balance Sheet
+            </h3>
+            <span className="text-[10px] uppercase font-mono text-muted-foreground font-semibold">BS</span>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between py-1 border-b border-border/40">
+              <span className="text-muted-foreground">Total Current Assets</span>
+              <span className="font-bold text-foreground">{formatINR(summary.balanceSheet.assets)}</span>
+            </div>
+            <div className="flex items-center justify-between py-1 border-b border-border/40">
+              <span className="text-muted-foreground">Total Liabilities</span>
+              <span className="font-bold text-foreground">{formatINR(summary.balanceSheet.liabilities)}</span>
+            </div>
+            <div className="flex items-center justify-between py-1.5 pt-2 font-extrabold text-sm">
+              <span>Owner's Equity</span>
+              <span className="text-blue-600">{formatINR(summary.balanceSheet.equity)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Cash Flow Statement Card */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+              <PieChart className="h-4 w-4 text-purple-600" /> Cash Flow Statement
+            </h3>
+            <span className="text-[10px] uppercase font-mono text-muted-foreground font-semibold">CF</span>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between py-1 border-b border-border/40">
+              <span className="text-muted-foreground">Gross Cash Inflows</span>
+              <span className="font-bold text-emerald-600">{formatINR(summary.cashFlow.inflows)}</span>
+            </div>
+            <div className="flex items-center justify-between py-1 border-b border-border/40">
+              <span className="text-muted-foreground">Gross Cash Outflows</span>
+              <span className="font-bold text-rose-600">{formatINR(summary.cashFlow.outflows)}</span>
+            </div>
+            <div className="flex items-center justify-between py-1.5 pt-2 font-extrabold text-sm">
+              <span>Net Cash Movement</span>
+              <span className={summary.cashFlow.netCashFlow >= 0 ? "text-purple-600" : "text-rose-600"}>
+                {formatINR(summary.cashFlow.netCashFlow)}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Transaction Ledger Table & General Ledger Side Panel */}
+      <div className="grid gap-8 lg:grid-cols-3">
+        {/* Transaction Ledger Table (Span 2) */}
+        <div className="lg:col-span-2 space-y-4">
+          <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+            {/* Toolbar */}
+            <div className="p-5 border-b border-border/60 space-y-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search transaction entries by description..."
+                    className="w-full rounded-xl border border-input bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                  />
+                  {searchTerm && (
+                    <button onClick={() => setSearchTerm("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                      <XCircle className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="text-xs text-muted-foreground font-medium">
+                  Showing <span className="font-semibold text-foreground">{filteredEntries.length}</span> of {entries.length} entries
+                </div>
+              </div>
+
+              {/* Category Filter Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {[
+                  { id: "all", label: `All Entries (${entries.length})` },
+                  { id: "income", label: "Income & Payments" },
+                  { id: "expense", label: "Expenses" },
+                  { id: "tax", label: "Tax & Adjustments" }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 transition-all ${
+                      activeTab === tab.id
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm border-collapse">
+                <thead className="bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+                  <tr>
+                    <th className="px-5 py-3.5">Entry Description</th>
+                    <th className="px-5 py-3.5">Type</th>
+                    <th className="px-5 py-3.5">Date</th>
+                    <th className="px-5 py-3.5 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {filteredEntries.map((entry) => (
+                    <tr key={entry.id} className="group hover:bg-muted/30 transition-colors">
+                      <td className="px-5 py-4 font-semibold text-foreground">{entry.description}</td>
+                      <td className="px-5 py-4">
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${getEntryBadge(entry.type)}`}>
+                          {titleCase(entry.type)}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-xs text-muted-foreground font-mono">{entry.occurredOn}</td>
+                      <td className={`px-5 py-4 text-right font-extrabold ${entry.type === "expense" ? "text-rose-600" : "text-emerald-600"}`}>
+                        {entry.type === "expense" ? `- ${formatINR(entry.amount)}` : `+ ${formatINR(entry.amount)}`}
+                      </td>
+                    </tr>
+                  ))}
+
+                  {filteredEntries.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-12 text-center text-muted-foreground">
+                        <div className="flex flex-col items-center justify-center space-y-2">
+                          <Receipt className="h-8 w-8 text-muted-foreground/50" />
+                          <p className="text-sm font-semibold">No money entries recorded yet</p>
+                          <p className="text-xs max-w-xs text-muted-foreground">
+                            Click 'Record Money Entry' to record income, expenses, or payments.
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* General Ledger Side Panel (Chart of Accounts & Journals) */}
+        <div className="space-y-6">
+          {/* Chart of Accounts */}
+          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-primary" /> Chart of Accounts
+              </h3>
+              <span className="text-[11px] text-muted-foreground font-semibold">{accounts.length} accounts</span>
+            </div>
+
+            <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+              {accounts.map((account) => (
+                <div key={account.id} className="flex items-center justify-between p-2.5 rounded-xl border border-border/60 bg-muted/20 text-xs">
+                  <span className="font-bold text-foreground">{account.name}</span>
+                  <span className="text-muted-foreground font-mono text-[11px]">
+                    {account.code} · {titleCase(account.type)}
+                  </span>
+                </div>
+              ))}
+
+              {accounts.length === 0 && (
+                <div className="py-6 text-center text-xs text-muted-foreground">
+                  Default ledger accounts will load automatically.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Double-Entry Journal Records */}
+          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                <Layers className="h-4 w-4 text-indigo-600" /> Double-Entry Journals
+              </h3>
+              <span className="text-[11px] text-muted-foreground font-semibold">{journals.length} records</span>
+            </div>
+
+            <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
+              {journals.map((journal) => (
+                <div key={journal.id} className="p-3 rounded-xl border border-border/60 bg-muted/20 text-xs space-y-1">
+                  <div className="font-bold text-foreground">{journal.memo}</div>
+                  <div className="text-[11px] text-muted-foreground flex items-center justify-between">
+                    <span>{journal.occurredOn}</span>
+                    <span className="font-mono">{journal.lines.length} accounting lines</span>
+                  </div>
+                </div>
+              ))}
+
+              {journals.length === 0 && (
+                <div className="py-6 text-center text-xs text-muted-foreground">
+                  Journal entries generate automatically from financial events.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* RECORD MONEY ENTRY MODAL DIALOG */}
+      <Dialog open={isEntryModalOpen} onOpenChange={setIsEntryModalOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Plus className="h-5 w-5 text-primary" /> Record Money Entry
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Record manual income, client payments, vendor expenses, taxes, write-offs, or accounting adjustments.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form className="space-y-4 mt-3" onSubmit={createEntry}>
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Entry Type *</label>
+              <select
+                value={entryType}
+                onChange={(e) => setEntryType(e.target.value as CreateMoneyEntry["type"])}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="income">Income (Revenue)</option>
+                <option value="payment">Payment Collected</option>
+                <option value="expense">Expense (Operating Cost)</option>
+                <option value="tax">Tax Payment / Liability</option>
+                <option value="write_off">Write Off</option>
+                <option value="adjustment">Adjustment</option>
+              </select>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Amount (₹) *</label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="e.g. 50000"
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Entry Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Entry Description *</label>
+              <input
+                required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="e.g. Web Development retainer payment for June"
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setIsEntryModalOpen(false)}
+                className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                {isSubmitting ? "Saving..." : "Record Entry"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }
