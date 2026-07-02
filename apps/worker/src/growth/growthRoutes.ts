@@ -13,6 +13,7 @@ import {
   createMeetingRequestSchema,
   createDashboardReminderSchema,
   createProjectSchema,
+  updateProjectSchema,
   crmSummarySchema,
   dashboardReminderSchema,
   dashboardSummarySchema,
@@ -78,6 +79,7 @@ import {
   type UpdateContract,
   type UpdateInvoice,
   type UpdateInvoiceSettings,
+  type UpdateProject,
   type UpdateDashboardReminder,
   updateDashboardReminderSchema,
   type UpdateSourceSpendPlan,
@@ -165,6 +167,8 @@ export type GrowthStore = {
   getCrmSummary(workspaceId: string): Promise<CrmSummary>;
   listProjects(workspaceId: string): Promise<Project[]>;
   createProject(workspaceId: string, userId: string, input: CreateProject): Promise<Project>;
+  updateProject(workspaceId: string, projectId: string, userId: string, input: UpdateProject): Promise<Project>;
+  deleteProject(workspaceId: string, projectId: string, userId: string): Promise<Project>;
   listClients(workspaceId: string): Promise<ClientSummary>;
   createClient(workspaceId: string, userId: string, input: CreateClient): Promise<ClientSummary["items"][number]>;
   listLeadSources(workspaceId: string): Promise<LeadSource[]>;
@@ -474,6 +478,24 @@ export async function routeGrowthRequest(
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for projects.", 405);
+    }
+
+    if (parts[0] === "v1" && parts[1] === "projects" && parts[2] && parts.length === 3) {
+      if (request.method === "PATCH") {
+        const parsed = updateProjectSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the project fields and try again.", 400);
+        }
+
+        return jsonResponse(await store.updateProject(workspaceId, parts[2], user.uid, parsed.data));
+      }
+
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteProject(workspaceId, parts[2], user.uid));
+      }
+
+      return errorResponse("method_not_allowed", "Use PATCH or DELETE for a project.", 405);
     }
 
     if (url.pathname === "/v1/dashboard") {

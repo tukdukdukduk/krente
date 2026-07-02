@@ -323,24 +323,41 @@ export const projectSchema = z.object({
   status: projectStatusSchema.default("new"),
   description: z.string().optional(),
   tasks: z.array(projectTaskSchema).default([]),
+  linkedContractCount: z.number().int().nonnegative().default(0),
+  linkedInvoiceCount: z.number().int().nonnegative().default(0),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional()
 });
 
-export const createProjectSchema = z
-  .object({
-    name: z.string().trim().min(1),
-    clientId: z.string().trim().min(1).optional(),
-    kind: projectKindSchema.default("standalone"),
-    worth: z.number().nonnegative().default(0),
-    currency: z.string().trim().length(3).default("INR"),
-    dueDate: dateStringSchema.optional(),
-    estimatedHours: z.number().nonnegative().default(0),
-    description: z.string().trim().optional(),
-    tasks: z.array(createProjectTaskSchema).default([])
+const projectInputSchema = z.object({
+  name: z.string().trim().min(1),
+  clientId: z.string().trim().min(1).optional(),
+  kind: projectKindSchema.default("standalone"),
+  worth: z.number().nonnegative().default(0),
+  currency: z.string().trim().length(3).default("INR"),
+  dueDate: dateStringSchema.optional(),
+  estimatedHours: z.number().nonnegative().default(0),
+  description: z.string().trim().optional(),
+  tasks: z.array(createProjectTaskSchema).default([])
+});
+
+export const createProjectSchema = projectInputSchema.superRefine((input, ctx) => {
+    if (input.kind === "client_linked" && !input.clientId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Linked projects must reference a client.",
+        path: ["clientId"]
+      });
+    }
+  });
+
+export const updateProjectSchema = projectInputSchema
+  .partial()
+  .extend({
+    status: projectStatusSchema.optional()
   })
   .superRefine((input, ctx) => {
-    if (input.kind === "client_linked" && !input.clientId) {
+    if (input.kind === "client_linked" && input.clientId === "") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "Linked projects must reference a client.",
@@ -936,6 +953,7 @@ export type ProjectTask = z.infer<typeof projectTaskSchema>;
 export type CreateProjectTask = z.infer<typeof createProjectTaskSchema>;
 export type Project = z.infer<typeof projectSchema>;
 export type CreateProject = z.infer<typeof createProjectSchema>;
+export type UpdateProject = z.infer<typeof updateProjectSchema>;
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 export type MeetingAvailabilityDay = z.infer<typeof meetingAvailabilityDaySchema>;
 export type MeetingAvailabilityWindow = z.infer<typeof meetingAvailabilityWindowSchema>;

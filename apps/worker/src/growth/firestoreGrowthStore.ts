@@ -50,6 +50,7 @@ import type {
   UpdateDashboardReminder,
   UpdateInvoice,
   UpdateInvoiceSettings,
+  UpdateProject,
   UpdateProposal,
   UpdateSourceSpendPlan,
   UpdateLead,
@@ -474,6 +475,8 @@ function projectFromDocument(document: FirestoreDocument): Project {
     status: (readString(fields, "status") as Project["status"] | undefined) ?? "new",
     description: readString(fields, "description"),
     tasks,
+    linkedContractCount: 0,
+    linkedInvoiceCount: 0,
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt")
   };
@@ -1335,29 +1338,116 @@ function manualClientFields(workspaceId: string, clientId: string, userId: strin
 }
 
 function projectFields(workspaceId: string, projectId: string, userId: string, input: CreateProject, clientName: string | undefined, now: string): Record<string, FirestoreValue> {
+  const project: Project = {
+    id: projectId,
+    name: input.name,
+    clientId: input.clientId,
+    clientName,
+    kind: input.kind,
+    worth: input.worth,
+    currency: input.currency,
+    dueDate: input.dueDate,
+    estimatedHours: input.estimatedHours,
+    status: "new",
+    description: input.description,
+    tasks: input.tasks.map((task) => ({
+      id: crypto.randomUUID(),
+      title: task.title,
+      status: "todo",
+      estimatedHours: task.estimatedHours,
+      subtasks: task.subtasks.map((subtask) => ({
+        id: crypto.randomUUID(),
+        title: subtask.title,
+        status: "todo",
+        estimatedHours: subtask.estimatedHours
+      }))
+    })),
+    linkedContractCount: 0,
+    linkedInvoiceCount: 0,
+    createdAt: now,
+    updatedAt: now
+  };
+
+  return projectRecordFields(workspaceId, projectId, userId, project, now);
+}
+
+function projectRecordFields(
+  workspaceId: string,
+  projectId: string,
+  userId: string,
+  project: Project,
+  now: string
+): Record<string, FirestoreValue> {
   return {
     id: { stringValue: projectId },
     workspaceId: { stringValue: workspaceId },
-    name: { stringValue: input.name },
-    clientId: stringValue(input.clientId),
-    clientName: stringValue(clientName),
-    kind: { stringValue: input.kind },
-    worth: numberValue(input.worth),
-    currency: { stringValue: input.currency },
-    dueDate: stringValue(input.dueDate),
-    estimatedHours: numberValue(input.estimatedHours),
-    status: { stringValue: "new" },
-    description: stringValue(input.description),
+    name: { stringValue: project.name },
+    clientId: stringValue(project.clientId),
+    clientName: stringValue(project.clientName),
+    kind: { stringValue: project.kind },
+    worth: numberValue(project.worth),
+    currency: { stringValue: project.currency },
+    dueDate: stringValue(project.dueDate),
+    estimatedHours: numberValue(project.estimatedHours),
+    status: { stringValue: project.status },
+    description: stringValue(project.description),
     tasks: {
       arrayValue: {
-        values: input.tasks.map(projectTaskValue)
+        values: project.tasks.map(projectTaskValue)
       }
     },
-    createdAt: { stringValue: now },
+    createdAt: { stringValue: project.createdAt ?? now },
     updatedAt: { stringValue: now },
-    createdBy: { stringValue: userId },
     updatedBy: { stringValue: userId }
   };
+}
+
+async function projectLinkCounts(env: Env, workspaceId: string) {
+  const [contracts, invoices] = await Promise.all([
+    listDocuments(env, `workspaces/${workspaceId}/contracts`),
+    listDocuments(env, `workspaces/${workspaceId}/invoices`)
+  ]);
+  const contractCounts = new Map<string, number>();
+  const invoiceCounts = new Map<string, number>();
+
+  for (const contract of contracts.map(contractFromDocument)) {
+    if (!contract.projectId) {
+      continue;
+    }
+
+    contractCounts.set(contract.projectId, (contractCounts.get(contract.projectId) ?? 0) + 1);
+  }
+
+  for (const invoice of invoices.map(invoiceFromDocument)) {
+    if (!invoice.projectId) {
+      continue;
+    }
+
+    invoiceCounts.set(invoice.projectId, (invoiceCounts.get(invoice.projectId) ?? 0) + 1);
+  }
+
+  return { contractCounts, invoiceCounts };
+}
+
+function withProjectLinkCounts(
+  project: Project,
+  counts: { contractCounts: Map<string, number>; invoiceCounts: Map<string, number> }
+): Project {
+  return {
+    ...project,
+    linkedContractCount: counts.contractCounts.get(project.id) ?? 0,
+    linkedInvoiceCount: counts.invoiceCounts.get(project.id) ?? 0
+  };
+}
+
+function syncProjectNames(projectNames: string[], previousName: string, nextName?: string) {
+  const names = projectNames.filter((name) => name !== previousName);
+
+  if (nextName) {
+    names.push(nextName);
+  }
+
+  return Array.from(new Set(names));
 }
 
 function patchFields(input: Record<string, unknown>, userId: string, now: string) {
@@ -2574,9 +2664,14 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async listProjects(workspaceId) {
-      const documents = await listDocuments(env, `workspaces/${workspaceId}/projects`);
+      const [documents, counts] = await Promise.all([
+        listDocuments(env, `workspaces/${workspaceId}/projects`),
+        projectLinkCounts(env, workspaceId)
+      ]);
+
       return documents
         .map(projectFromDocument)
+        .map((project) => withProjectLinkCounts(project, counts))
         .filter((project) => project.status !== "archived")
         .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
     },
@@ -2602,11 +2697,119 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       writes.unshift(
-        createWrite(env, `workspaces/${workspaceId}/projects/${projectId}`, projectFields(workspaceId, projectId, userId, input, clientName, now))
+        createWrite(env, `workspaces/${workspaceId}/projects/${projectId}`, {
+          ...projectFields(workspaceId, projectId, userId, input, clientName, now),
+          createdBy: { stringValue: userId }
+        })
       );
 
       await commit(env, writes);
-      return requireProject(env, workspaceId, projectId);
+      return withProjectLinkCounts(await requireProject(env, workspaceId, projectId), {
+        contractCounts: new Map(),
+        invoiceCounts: new Map()
+      });
+    },
+
+    async updateProject(workspaceId, projectId, userId, input) {
+      const existing = await requireProject(env, workspaceId, projectId);
+      const now = new Date().toISOString();
+      const nextClientId = input.kind === "standalone" ? undefined : input.clientId ?? existing.clientId;
+      const nextKind = input.kind ?? existing.kind;
+      let nextClientName = existing.clientName;
+      const writes = [];
+
+      if (nextKind === "client_linked" && nextClientId) {
+        const nextClient = await requireClient(env, workspaceId, nextClientId);
+        nextClientName = nextClient.name;
+      } else if (nextKind === "standalone") {
+        nextClientName = undefined;
+      }
+
+      const next: Project = {
+        ...existing,
+        ...input,
+        clientId: nextClientId,
+        clientName: nextClientName,
+        kind: nextKind,
+        tasks: input.tasks
+          ? input.tasks.map((task) => ({
+              id: crypto.randomUUID(),
+              title: task.title,
+              status: "todo",
+              estimatedHours: task.estimatedHours,
+              subtasks: task.subtasks.map((subtask) => ({
+                id: crypto.randomUUID(),
+                title: subtask.title,
+                status: "todo",
+                estimatedHours: subtask.estimatedHours
+              }))
+            }))
+          : existing.tasks,
+        updatedAt: now
+      };
+
+      if (existing.clientId && existing.clientId !== next.clientId) {
+        const previousClient = await requireClient(env, workspaceId, existing.clientId);
+        writes.push(
+          patchWrite(env, `workspaces/${workspaceId}/clients/${existing.clientId}`, {
+            projectNames: stringArrayValue(syncProjectNames(previousClient.projectNames, existing.name)),
+            updatedAt: { stringValue: now },
+            updatedBy: { stringValue: userId }
+          })
+        );
+      }
+
+      if (next.clientId) {
+        const currentClient = await requireClient(env, workspaceId, next.clientId);
+        writes.push(
+          patchWrite(env, `workspaces/${workspaceId}/clients/${next.clientId}`, {
+            projectNames: stringArrayValue(
+              syncProjectNames(currentClient.projectNames, existing.clientId === next.clientId ? existing.name : "", next.name)
+            ),
+            updatedAt: { stringValue: now },
+            updatedBy: { stringValue: userId }
+          })
+        );
+      }
+
+      writes.unshift(
+        patchWrite(
+          env,
+          `workspaces/${workspaceId}/projects/${projectId}`,
+          projectRecordFields(workspaceId, projectId, userId, next, now)
+        )
+      );
+
+      await commit(env, writes);
+      return withProjectLinkCounts(await requireProject(env, workspaceId, projectId), await projectLinkCounts(env, workspaceId));
+    },
+
+    async deleteProject(workspaceId, projectId, userId) {
+      const existing = await requireProject(env, workspaceId, projectId);
+      const now = new Date().toISOString();
+      const writes = [];
+
+      if (existing.clientId) {
+        const client = await requireClient(env, workspaceId, existing.clientId);
+        writes.push(
+          patchWrite(env, `workspaces/${workspaceId}/clients/${existing.clientId}`, {
+            projectNames: stringArrayValue(syncProjectNames(client.projectNames, existing.name)),
+            updatedAt: { stringValue: now },
+            updatedBy: { stringValue: userId }
+          })
+        );
+      }
+
+      writes.unshift(
+        patchWrite(env, `workspaces/${workspaceId}/projects/${projectId}`, {
+          status: { stringValue: "archived" },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      );
+
+      await commit(env, writes);
+      return withProjectLinkCounts(await requireProject(env, workspaceId, projectId), await projectLinkCounts(env, workspaceId));
     },
 
     async listClients(workspaceId) {
@@ -2822,14 +3025,19 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async getPipelineSourcePerformance(workspaceId): Promise<PipelineSourcePerformance> {
-      const [sources, leads] = await Promise.all([
+      const [sources, leads, projects, clientDocuments] = await Promise.all([
         this.listLeadSources(workspaceId),
-        this.listPipeline(workspaceId)
+        this.listPipeline(workspaceId),
+        this.listProjects(workspaceId),
+        listDocuments(env, `workspaces/${workspaceId}/clients`)
       ]);
 
+      const clients = clientDocuments.map(clientSummaryFromDocument);
+      const clientById = new Map(clients.map((client) => [client.id, client]));
       const months = lastThreeMonths();
       const spendBySourceAndMonth = new Map<string, number>();
       const leadsBySource = new Map<string, Lead[]>();
+      const projectsBySource = new Map<string, Project[]>();
 
       await Promise.all(
         sources.map(async (source) => {
@@ -2852,23 +3060,53 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         leadsBySource.set(lead.sourceId, current);
       }
 
+      for (const project of projects) {
+        if (!project.clientId) {
+          continue;
+        }
+
+        const client = clientById.get(project.clientId);
+
+        if (!client) {
+          continue;
+        }
+
+        const matchingSource = sources.find((source) => source.name === client.sourceName);
+
+        if (!matchingSource) {
+          continue;
+        }
+
+        const current = projectsBySource.get(matchingSource.id) ?? [];
+        current.push(project);
+        projectsBySource.set(matchingSource.id, current);
+      }
+
       const rows = sources.map((source) => {
         const sourceLeads = leadsBySource.get(source.id) ?? [];
         const wonLeads = sourceLeads.filter((lead) => lead.pipelineStatus === "won" || lead.pipelineStage === "won");
+        const sourceProjects = projectsBySource.get(source.id) ?? [];
+        const projectClientIds = new Set(sourceProjects.map((project) => project.clientId).filter((clientId): clientId is string => Boolean(clientId)));
+        const fallbackWonLeads = wonLeads.filter((lead) => !lead.clientId || !projectClientIds.has(lead.clientId));
         const spendByMonth = months.map((month) => ({
           month,
           spend: spendBySourceAndMonth.get(`${source.id}:${month}`) ?? 0
         }));
         const spend = spendByMonth.reduce((sum, item) => sum + item.spend, 0);
         const revenueByMonth = months.map((month) => {
-          const revenueWon = wonLeads
+          const projectRevenueWon = sourceProjects
+            .filter((project) => (project.createdAt ?? "").slice(0, 7) === month)
+            .reduce((sum, project) => sum + project.worth, 0);
+          const fallbackLeadRevenueWon = fallbackWonLeads
             .filter((lead) => leadPerformanceMonth(lead) === month)
             .reduce((sum, lead) => sum + lead.value, 0);
 
-          return { month, revenueWon };
+          return { month, revenueWon: projectRevenueWon + fallbackLeadRevenueWon };
         });
-        const revenueWon = wonLeads.reduce((sum, lead) => sum + lead.value, 0);
-        const clientsWon = wonLeads.length;
+        const revenueWon =
+          sourceProjects.reduce((sum, project) => sum + project.worth, 0) +
+          fallbackWonLeads.reduce((sum, lead) => sum + lead.value, 0);
+        const clientsWon = projectClientIds.size + fallbackWonLeads.length;
         const totalPipelineLeads = sourceLeads.length;
         const conversionRate = totalPipelineLeads > 0 ? (clientsWon / totalPipelineLeads) * 100 : 0;
         const roas = spend > 0 ? revenueWon / spend : null;

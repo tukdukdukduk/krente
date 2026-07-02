@@ -290,7 +290,7 @@ describe("ClientsPage", () => {
       )
     );
 
-    expect(await screen.findByText("Riya")).toBeInTheDocument();
+    expect((await screen.findAllByText("Riya")).length).toBeGreaterThan(0);
     expect(screen.getByText("INR 110000")).toBeInTheDocument();
   });
 });

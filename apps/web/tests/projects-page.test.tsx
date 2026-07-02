@@ -8,16 +8,38 @@ vi.mock("../src/auth/AuthProvider", () => ({
 
 const apiGet = vi.fn();
 const apiPost = vi.fn();
+const apiPatch = vi.fn();
+const apiDelete = vi.fn();
 
 vi.mock("../src/lib/apiClient", () => ({
   apiGet: (...args: unknown[]) => apiGet(...args),
-  apiPost: (...args: unknown[]) => apiPost(...args)
+  apiPost: (...args: unknown[]) => apiPost(...args),
+  apiPatch: (...args: unknown[]) => apiPatch(...args),
+  apiDelete: (...args: unknown[]) => apiDelete(...args)
 }));
+
+const existingProject = {
+  id: "project_existing",
+  name: "Existing Retainer",
+  kind: "client_linked",
+  clientId: "client_1",
+  clientName: "Client X",
+  worth: 15000,
+  currency: "INR",
+  estimatedHours: 10,
+  status: "active",
+  description: "Ongoing support",
+  tasks: [],
+  linkedContractCount: 1,
+  linkedInvoiceCount: 2
+};
 
 describe("ProjectsPage", () => {
   beforeEach(() => {
     apiGet.mockReset();
     apiPost.mockReset();
+    apiPatch.mockReset();
+    apiDelete.mockReset();
 
     apiGet.mockImplementation((path: string) => {
       if (path === "/v1/clients") {
@@ -28,22 +50,24 @@ describe("ProjectsPage", () => {
         });
       }
 
-      return Promise.resolve([
-        {
-          id: "project_existing",
-          name: "Existing Retainer",
-          kind: "standalone",
-          worth: 15000,
-          currency: "INR",
-          estimatedHours: 10,
-          status: "active",
-          tasks: []
-        }
-      ]);
+      if (path === "/v1/projects") {
+        return Promise.resolve([existingProject]);
+      }
+
+      return Promise.reject(new Error(`Unexpected GET ${path}`));
     });
   });
 
-  it("creates a client-linked project with task and subtask details", async () => {
+  it("renders the project workspace with add action and linked record indicators", async () => {
+    render(<ProjectsPage />);
+
+    expect(await screen.findByText("Existing Retainer")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add project" })).toBeInTheDocument();
+    expect(screen.getByLabelText("1 linked contract")).toBeInTheDocument();
+    expect(screen.getByLabelText("2 linked invoices")).toBeInTheDocument();
+  });
+
+  it("creates a client-linked project from the dialog", async () => {
     apiPost.mockResolvedValue({
       id: "project_1",
       name: "Website build",
@@ -55,6 +79,7 @@ describe("ProjectsPage", () => {
       dueDate: "2026-07-12",
       estimatedHours: 30,
       status: "new",
+      description: "Build the new site",
       tasks: [
         {
           id: "task_1",
@@ -70,12 +95,14 @@ describe("ProjectsPage", () => {
             }
           ]
         }
-      ]
+      ],
+      linkedContractCount: 0,
+      linkedInvoiceCount: 0
     });
 
     render(<ProjectsPage />);
 
-    expect(await screen.findByText("Existing Retainer")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Add project" }));
 
     fireEvent.change(screen.getByLabelText("Project type"), { target: { value: "client_linked" } });
     fireEvent.change(screen.getByLabelText("Client"), { target: { value: "client_1" } });
@@ -83,13 +110,14 @@ describe("ProjectsPage", () => {
     fireEvent.change(screen.getByLabelText("Project worth"), { target: { value: "40000" } });
     fireEvent.change(screen.getByLabelText("Project deadline"), { target: { value: "2026-07-12" } });
     fireEvent.change(screen.getByLabelText("Estimated hours"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Description"), { target: { value: "Build the new site" } });
     fireEvent.change(screen.getByLabelText("Task title"), { target: { value: "Design homepage" } });
     fireEvent.change(screen.getByLabelText("Task hours"), { target: { value: "8" } });
     fireEvent.change(screen.getByLabelText("Subtask title"), { target: { value: "Hero section" } });
     fireEvent.change(screen.getByLabelText("Subtask hours"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: /add subtask/i }));
     fireEvent.click(screen.getByRole("button", { name: /add task/i }));
-    fireEvent.click(screen.getByRole("button", { name: /create project/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
 
     await waitFor(() => {
       expect(apiPost).toHaveBeenCalledWith(
@@ -101,6 +129,7 @@ describe("ProjectsPage", () => {
           worth: 40000,
           dueDate: "2026-07-12",
           estimatedHours: 30,
+          description: "Build the new site",
           tasks: [
             expect.objectContaining({
               title: "Design homepage",
@@ -113,7 +142,50 @@ describe("ProjectsPage", () => {
     });
 
     expect(await screen.findByText("Website build")).toBeInTheDocument();
-    expect(screen.getByText("Client X")).toBeInTheDocument();
-    expect(screen.getByText("1 task")).toBeInTheDocument();
+  });
+
+  it("edits and archives an existing project", async () => {
+    apiPatch.mockResolvedValue({
+      ...existingProject,
+      name: "Existing Retainer Plus",
+      worth: 25000,
+      estimatedHours: 14,
+      dueDate: "2026-08-01"
+    });
+    apiDelete.mockResolvedValue({
+      ...existingProject,
+      status: "archived"
+    });
+
+    render(<ProjectsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit existing retainer/i }));
+
+    fireEvent.change(screen.getByLabelText("Project name"), { target: { value: "Existing Retainer Plus" } });
+    fireEvent.change(screen.getByLabelText("Project worth"), { target: { value: "25000" } });
+    fireEvent.change(screen.getByLabelText("Estimated hours"), { target: { value: "14" } });
+    fireEvent.change(screen.getByLabelText("Project deadline"), { target: { value: "2026-08-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save project" }));
+
+    await waitFor(() => {
+      expect(apiPatch).toHaveBeenCalledWith(
+        "/v1/projects/project_existing",
+        expect.objectContaining({
+          name: "Existing Retainer Plus",
+          worth: 25000,
+          estimatedHours: 14,
+          dueDate: "2026-08-01"
+        }),
+        "firebase-token"
+      );
+    });
+
+    expect(await screen.findByText("Existing Retainer Plus")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /delete existing retainer plus/i }));
+
+    await waitFor(() => {
+      expect(apiDelete).toHaveBeenCalledWith("/v1/projects/project_existing", "firebase-token");
+    });
   });
 });

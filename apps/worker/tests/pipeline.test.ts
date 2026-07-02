@@ -96,6 +96,8 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listProjects: vi.fn().mockResolvedValue([]),
     listLeads: vi.fn().mockResolvedValue([]),
     createProject: vi.fn(),
+    updateProject: vi.fn(),
+    deleteProject: vi.fn(),
     createLead: vi.fn(),
     updateLead: vi.fn(),
     deleteLead: vi.fn(),
@@ -1224,6 +1226,98 @@ describe("growth routes", () => {
         clientId: "client_1"
       })
     );
+  });
+
+  it("updates an existing project", async () => {
+    const store = createStore({
+      updateProject: vi.fn().mockResolvedValue({
+        id: "project_1",
+        name: "Website growth retainer",
+        kind: "client_linked",
+        clientId: "client_1",
+        clientName: "Client X",
+        worth: 65000,
+        currency: "INR",
+        dueDate: "2026-07-31",
+        estimatedHours: 45,
+        status: "active",
+        description: "Ongoing CRO and landing page work.",
+        tasks: [],
+        linkedContractCount: 1,
+        linkedInvoiceCount: 2
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/projects/project_1", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: "Website growth retainer",
+          worth: 65000,
+          estimatedHours: 45,
+          status: "active",
+          dueDate: "2026-07-31",
+          description: "Ongoing CRO and landing page work."
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({
+      id: "project_1",
+      name: "Website growth retainer",
+      worth: 65000,
+      status: "active",
+      linkedContractCount: 1,
+      linkedInvoiceCount: 2
+    });
+    expect(store.updateProject).toHaveBeenCalledWith(
+      "apoorvdesigns",
+      "project_1",
+      "uid_123",
+      expect.objectContaining({
+        name: "Website growth retainer",
+        worth: 65000,
+        estimatedHours: 45,
+        status: "active"
+      })
+    );
+  });
+
+  it("archives a project through the delete route", async () => {
+    const store = createStore({
+      deleteProject: vi.fn().mockResolvedValue({
+        id: "project_1",
+        name: "Website build",
+        kind: "client_linked",
+        clientId: "client_1",
+        clientName: "Client X",
+        worth: 40000,
+        currency: "INR",
+        estimatedHours: 30,
+        status: "archived",
+        description: "Archived project",
+        tasks: [],
+        linkedContractCount: 1,
+        linkedInvoiceCount: 1
+      })
+    });
+
+    const response = await routeGrowthRequest(request("/v1/projects/project_1", { method: "DELETE" }), env, {
+      ...authDependencies,
+      store
+    });
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({
+      id: "project_1",
+      status: "archived"
+    });
+    expect(store.deleteProject).toHaveBeenCalledWith("apoorvdesigns", "project_1", "uid_123");
   });
 
   it("loads invoice settings with workspace defaults", async () => {
