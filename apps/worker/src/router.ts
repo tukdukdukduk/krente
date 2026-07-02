@@ -23,23 +23,6 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
       return jsonResponse({ ok: true, service: "centralee-freelancer-api" });
     }
 
-    if (url.pathname === "/v1/test-mockup") {
-      const { sendMeetingEmail } = await import("./meetings/zeptomail");
-      await sendMeetingEmail(env, {
-        kind: "meeting_reminder_20m",
-        to: "leperanzi@gmail.com",
-        freelancerName: "John Doe",
-        clientName: "Jane Smith",
-        projectName: "Website Redesign",
-        requestedStartAt: new Date(Date.now() + 20 * 60000).toISOString(),
-        requestedEndAt: new Date(Date.now() + 80 * 60000).toISOString(),
-        requestedTimezone: "UTC",
-        meetUrl: "https://meet.google.com/abc-defg-hij"
-      });
-      return jsonResponse({ ok: true, message: "Mockup sent!" });
-    }
-
-
     if (url.pathname.startsWith("/v1/auth/")) {
       return await routeAuthRequest(request, env);
     }
