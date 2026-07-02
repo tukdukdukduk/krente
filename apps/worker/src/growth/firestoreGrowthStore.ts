@@ -891,6 +891,7 @@ function invoiceFromDocument(document: FirestoreDocument): Invoice {
     recipientSnapshot: readJson<InvoiceParty>(fields, "recipientSnapshotJson", { name: "Unknown recipient" }),
     senderSnapshot: readJson<InvoiceParty>(fields, "senderSnapshotJson", { name: "Workspace" }),
     paymentMethodsSnapshot: readJson<PaymentMethod[]>(fields, "paymentMethodsSnapshotJson", []),
+    paymentParts: readJson<Invoice["paymentParts"]>(fields, "paymentPartsJson", []),
     defaultsSnapshot: readJson<InvoiceDefaultsSnapshot>(fields, "defaultsSnapshotJson", {
       invoicePrefix: "INV",
       defaultDueDays: 7,
@@ -932,6 +933,7 @@ function invoiceFields(
     recipientSnapshotJson: jsonStringValue(invoice.recipientSnapshot),
     senderSnapshotJson: jsonStringValue(invoice.senderSnapshot),
     paymentMethodsSnapshotJson: jsonStringValue(invoice.paymentMethodsSnapshot),
+    paymentPartsJson: jsonStringValue(invoice.paymentParts),
     defaultsSnapshotJson: jsonStringValue(invoice.defaultsSnapshot),
     createdAt: { stringValue: invoice.createdAt ?? now },
     updatedAt: { stringValue: now },
@@ -1745,6 +1747,7 @@ async function buildInvoiceRecord(env: Env, workspaceId: string, input: CreateIn
     senderSnapshot,
     paymentMethodsSnapshot,
     defaultsSnapshot,
+    paymentParts: (input as any).paymentParts ?? [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     sentAt: undefined,

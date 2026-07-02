@@ -589,10 +589,19 @@ export const createMeetingRequestSchema = z
     }
   });
 
+export const paymentPartSchema = z.object({
+  id: z.string(),
+  amount: z.number().nonnegative(),
+  dueDate: z.string(),
+  status: z.enum(["pending", "paid"]).default("pending"),
+  title: z.string().optional()
+});
+
 export const invoiceSchema = z.object({
   id: z.string().min(1),
   invoiceNumber: z.string().min(1),
   status: invoiceStatusSchema.default("draft"),
+  paymentParts: z.array(paymentPartSchema).default([]),
   linkedMode: invoiceLinkedModeSchema.default("standalone"),
   clientId: z.string().min(1).optional(),
   projectId: z.string().min(1).optional(),

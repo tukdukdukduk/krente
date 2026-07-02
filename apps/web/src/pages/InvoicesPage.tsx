@@ -41,7 +41,8 @@ import {
   Copy,
   FolderKanban,
   FileCode,
-  ArrowUpRight
+  ArrowUpRight,
+  XCircle
 } from "lucide-react";
 
 const emptySettings: InvoiceSettings = {
@@ -115,6 +116,10 @@ export function InvoicesPage() {
   const [selectedPaymentMethodIds, setSelectedPaymentMethodIds] = useState<string[]>([]);
   const [selectedTaxRateId, setSelectedTaxRateId] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Split Payments state
+  const [isSplitPaymentsEnabled, setIsSplitPaymentsEnabled] = useState(false);
+  const [paymentPartsDraft, setPaymentPartsDraft] = useState<Array<{ id: string; title: string; amount: string; dueDate: string }>>([]);
 
   // Line Items inside Modal
   const [lineItems, setLineItems] = useState<LineItemDraft[]>([
@@ -288,7 +293,24 @@ export function InvoicesPage() {
       total: (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0)
     }));
 
-    const payload: CreateInvoice = {
+    let formattedParts: any[] = [];
+    if (isSplitPaymentsEnabled) {
+      const partsSum = paymentPartsDraft.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      if (Math.abs(partsSum - finalTotal) > 0.01) {
+        setError(`The sum of payment parts (${partsSum.toLocaleString()}) must equal the total invoice amount (${finalTotal.toLocaleString()}).`);
+        setIsSubmitting(false);
+        return;
+      }
+      formattedParts = paymentPartsDraft.map((p) => ({
+        id: p.id || crypto.randomUUID(),
+        title: p.title || "Installment",
+        amount: Number(p.amount),
+        dueDate: p.dueDate || dueDate,
+        status: "pending"
+      }));
+    }
+
+    const payload: any = {
       status: "draft",
       linkedMode,
       ...(linkedMode === "project" || linkedMode === "project_and_contract" ? { projectId } : {}),
@@ -303,6 +325,7 @@ export function InvoicesPage() {
       total: finalTotal,
       notes: notes || settings.defaultNotes,
       selectedPaymentMethodIds,
+      paymentParts: formattedParts,
       recipientSnapshot: {
         name: recipientName,
         companyName: recipientCompany || undefined,
@@ -343,6 +366,8 @@ export function InvoicesPage() {
       setProjectId("");
       setContractId("");
       setSelectedPaymentMethodIds([]);
+      setIsSplitPaymentsEnabled(false);
+      setPaymentPartsDraft([]);
       setLinkedMode("standalone");
       setNotes(settings.defaultNotes ?? "");
       setIsCreateModalOpen(false);
@@ -949,6 +974,143 @@ export function InvoicesPage() {
               </div>
             </div>
 
+            {/* SPLIT PAYMENTS / INSTALLMENTS CONFIGURATOR */}
+            <div className="rounded-xl border border-border/60 bg-muted/10 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="enableSplitPayments"
+                    checked={isSplitPaymentsEnabled}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      setIsSplitPaymentsEnabled(enabled);
+                      if (enabled && paymentPartsDraft.length === 0) {
+                        const half = Math.round(finalTotal / 2);
+                        setPaymentPartsDraft([
+                          { id: crypto.randomUUID(), title: "Installment 1", amount: String(half), dueDate: dueDate },
+                          { id: crypto.randomUUID(), title: "Installment 2", amount: String(finalTotal - half), dueDate: dueDate }
+                        ]);
+                      }
+                    }}
+                    className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                  />
+                  <label htmlFor="enableSplitPayments" className="font-bold text-xs text-foreground cursor-pointer">
+                    Enable Split Payments / Installments (Payment in Parts)
+                  </label>
+                </div>
+
+                {isSplitPaymentsEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (paymentPartsDraft.length > 0) {
+                        const count = paymentPartsDraft.length;
+                        const share = Math.floor(finalTotal / count);
+                        const updated = paymentPartsDraft.map((p, idx) => ({
+                          ...p,
+                          amount: String(idx === count - 1 ? finalTotal - (share * (count - 1)) : share)
+                        }));
+                        setPaymentPartsDraft(updated);
+                      }
+                    }}
+                    className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-1 rounded hover:bg-primary/20 transition-all"
+                  >
+                    Equally Split
+                  </button>
+                )}
+              </div>
+
+              {isSplitPaymentsEnabled && (
+                <div className="space-y-2 pt-2 border-t border-border/60">
+                  {paymentPartsDraft.map((part, index) => (
+                    <div key={part.id} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-background p-2.5 rounded-xl border border-border/60">
+                      <div className="flex-1">
+                        <label className="text-[10px] text-muted-foreground block mb-0.5">Part Label</label>
+                        <input
+                          type="text"
+                          value={part.title}
+                          onChange={(e) => {
+                            const updated = paymentPartsDraft.map((p) => p.id === part.id ? { ...p, title: e.target.value } : p);
+                            setPaymentPartsDraft(updated);
+                          }}
+                          placeholder={`Installment ${index + 1}`}
+                          className="w-full rounded-lg border border-input bg-background px-2.5 py-1 text-xs text-foreground font-medium"
+                        />
+                      </div>
+
+                      <div className="w-28">
+                        <label className="text-[10px] text-muted-foreground block mb-0.5">Amount ({settings.currency})</label>
+                        <input
+                          type="number"
+                          value={part.amount}
+                          onChange={(e) => {
+                            const updated = paymentPartsDraft.map((p) => p.id === part.id ? { ...p, amount: e.target.value } : p);
+                            setPaymentPartsDraft(updated);
+                          }}
+                          className="w-full rounded-lg border border-input bg-background px-2.5 py-1 text-xs text-foreground font-mono font-bold text-emerald-600"
+                        />
+                      </div>
+
+                      <div className="w-36">
+                        <label className="text-[10px] text-muted-foreground block mb-0.5">Due Date</label>
+                        <input
+                          type="date"
+                          value={part.dueDate}
+                          onChange={(e) => {
+                            const updated = paymentPartsDraft.map((p) => p.id === part.id ? { ...p, dueDate: e.target.value } : p);
+                            setPaymentPartsDraft(updated);
+                          }}
+                          className="w-full rounded-lg border border-input bg-background px-2.5 py-1 text-xs text-foreground"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPaymentPartsDraft((prev) => prev.filter((p) => p.id !== part.id));
+                        }}
+                        disabled={paymentPartsDraft.length <= 1}
+                        className="self-end sm:self-center p-1.5 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors disabled:opacity-30"
+                      >
+                        <XCircle className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-between pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const remaining = finalTotal - paymentPartsDraft.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+                        setPaymentPartsDraft((prev) => [
+                          ...prev,
+                          { id: crypto.randomUUID(), title: `Installment ${prev.length + 1}`, amount: String(remaining > 0 ? remaining : 0), dueDate: dueDate }
+                        ]);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-background hover:bg-muted px-3 py-1.5 text-[11px] font-semibold text-foreground"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Payment Part
+                    </button>
+
+                    <div className="text-right">
+                      <span className="text-[10px] font-medium text-muted-foreground">
+                        Total Allocated:{" "}
+                      </span>
+                      <span className={`font-mono font-bold text-xs ${
+                        Math.abs(paymentPartsDraft.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) - finalTotal) < 0.01
+                          ? "text-emerald-600"
+                          : "text-rose-600"
+                      }`}>
+                        {formatCurrency(paymentPartsDraft.reduce((sum, p) => sum + (Number(p.amount) || 0), 0), settings.currency)}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground"> / {formatCurrency(finalTotal, settings.currency)}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* INVOICE NOTES */}
             <div>
               <label className="font-semibold text-foreground mb-1 block">Invoice Terms & Notes</label>
@@ -1069,6 +1231,63 @@ export function InvoicesPage() {
                   <span>{formatCurrency(inspectedInvoice.total, inspectedInvoice.currency)}</span>
                 </div>
               </div>
+
+              {/* Payment Schedule (Split Parts) */}
+              {inspectedInvoice.paymentParts && inspectedInvoice.paymentParts.length > 0 && (
+                <div className="rounded-xl border border-border p-3 space-y-2">
+                  <span className="font-semibold text-muted-foreground block text-[10px] uppercase">
+                    Payment Schedule (Split Parts)
+                  </span>
+                  <div className="space-y-2">
+                    {inspectedInvoice.paymentParts.map((part) => (
+                      <div key={part.id} className="flex justify-between items-center p-2.5 rounded-lg border border-border/60 bg-muted/20 text-xs">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={part.status === "paid"}
+                            onChange={async () => {
+                              const updatedParts = inspectedInvoice.paymentParts?.map((p) =>
+                                p.id === part.id ? { ...p, status: p.status === "paid" ? "pending" as const : "paid" as const } : p
+                              ) || [];
+                              
+                              try {
+                                const updated = await apiPatch<Invoice>(`/v1/invoices/${inspectedInvoice.id}`, { paymentParts: updatedParts }, token!);
+                                const updatedList = invoices.map((inv) => (inv.id === inspectedInvoice.id ? updated : inv));
+                                setInvoices(updatedList);
+                                setInspectedInvoice(updated);
+                                saveWorkspaceSnapshot(snapshotScope, INVOICES_PAGE_SNAPSHOT_NAME, {
+                                  settings,
+                                  invoices: updatedList,
+                                  projects,
+                                  contracts
+                                });
+                              } catch (err) {
+                                console.error("Failed to update payment part status:", err);
+                              }
+                            }}
+                            className="h-3.5 w-3.5 rounded border-input text-primary focus:ring-primary cursor-pointer"
+                          />
+                          <div>
+                            <span className="font-semibold text-foreground block">{part.title || "Installment"}</span>
+                            <span className="text-[10px] text-muted-foreground block">Due: {part.dueDate}</span>
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="font-mono font-bold text-foreground block">
+                            {formatCurrency(part.amount, inspectedInvoice.currency)}
+                          </span>
+                          <span className={`inline-block text-[9px] font-bold uppercase rounded px-1.5 py-0.5 mt-0.5 ${
+                            part.status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                          }`}>
+                            {part.status}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Attached Payment Methods */}
               <div className="rounded-xl border border-border p-3 space-y-2">
