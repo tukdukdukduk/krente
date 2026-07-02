@@ -36,10 +36,51 @@ import {
   HelpCircle,
   UserCheck,
   DollarSign,
-  Activity
+  Activity,
+  CheckSquare,
+  Square,
+  ListTodo,
+  Filter,
+  Eye
 } from "lucide-react";
 
-const DASHBOARD_PAGE_SNAPSHOT_NAME = "dashboard-page-v2";
+const DASHBOARD_PAGE_SNAPSHOT_NAME = "dashboard-page-v3";
+
+export interface DashboardTask {
+  id: string;
+  title: string;
+  dueDate: string;
+  priority: "high" | "medium" | "low";
+  completed: boolean;
+  category?: string;
+}
+
+const defaultTasks: DashboardTask[] = [
+  {
+    id: "task_1",
+    title: "Review MSA contract terms with Client",
+    dueDate: new Date().toISOString().slice(0, 10),
+    priority: "high",
+    completed: false,
+    category: "Contract"
+  },
+  {
+    id: "task_2",
+    title: "Send milestone invoice for Project Alpha",
+    dueDate: new Date().toISOString().slice(0, 10),
+    priority: "medium",
+    completed: false,
+    category: "Billing"
+  },
+  {
+    id: "task_3",
+    title: "Schedule weekly sync meeting with Lead Lead",
+    dueDate: new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10),
+    priority: "low",
+    completed: true,
+    category: "Client"
+  }
+];
 
 const emptyDashboard: DashboardSummary = {
   metrics: {
@@ -182,9 +223,15 @@ export function DashboardPage() {
 
   const [dashboard, setDashboard] = useState<DashboardSummary>(emptyDashboard);
   const [meetingRequests, setMeetingRequests] = useState<MeetingNotification[]>([]);
+  const [tasks, setTasks] = useState<DashboardTask[]>(defaultTasks);
+  const [taskFilter, setTaskFilter] = useState<"all" | "pending" | "completed">("all");
   const [error, setError] = useState("");
   const [hoveredDate, setHoveredDate] = useState("");
+  
+  // Modals
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
+  const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [isCalendarModalOpen, setIsCalendarModalOpen] = useState(false);
 
   // New Reminder Form State
   const [reminderTitle, setReminderTitle] = useState("");
@@ -193,11 +240,17 @@ export function DashboardPage() {
   const [reminderPriority, setReminderPriority] = useState<DashboardPriority>("medium");
   const [isCreatingReminder, setIsCreatingReminder] = useState(false);
 
+  // New Task Form State
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskDueDate, setTaskDueDate] = useState("");
+  const [taskPriority, setTaskPriority] = useState<"high" | "medium" | "low">("medium");
+  const [taskCategory, setTaskCategory] = useState("Project");
+
   useEffect(() => {
     if (!token) return;
 
     // 1. Instant local render (0ms)
-    const cached = loadWorkspaceSnapshot<{ dashboard: DashboardSummary; notifications: MeetingNotification[] }>(
+    const cached = loadWorkspaceSnapshot<{ dashboard: DashboardSummary; notifications: MeetingNotification[]; tasks?: DashboardTask[] }>(
       snapshotScope,
       DASHBOARD_PAGE_SNAPSHOT_NAME,
       { safeParse: (input: unknown) => (input && typeof input === "object" && "dashboard" in input ? { success: true, data: input as any } : { success: false }) }
@@ -206,6 +259,7 @@ export function DashboardPage() {
     if (cached) {
       setDashboard(cached.dashboard);
       setMeetingRequests(cached.notifications ?? []);
+      if (cached.tasks) setTasks(cached.tasks);
     }
 
     // 2. Silent background revalidation
@@ -219,7 +273,8 @@ export function DashboardPage() {
         setMeetingRequests(notifications);
         saveWorkspaceSnapshot(snapshotScope, DASHBOARD_PAGE_SNAPSHOT_NAME, {
           dashboard: nextDashboard,
-          notifications
+          notifications,
+          tasks
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load dashboard."));
@@ -234,6 +289,13 @@ export function DashboardPage() {
 
   const calendarDays = useMemo(() => buildMonthDays(monthAnchor(dashboard.calendarEvents)), [dashboard.calendarEvents]);
   const hoveredEvents = hoveredDate ? eventsByDate[hoveredDate] ?? [] : [];
+
+  // Filtered Tasks
+  const filteredTasks = useMemo(() => {
+    if (taskFilter === "pending") return tasks.filter((t) => !t.completed);
+    if (taskFilter === "completed") return tasks.filter((t) => t.completed);
+    return tasks;
+  }, [tasks, taskFilter]);
 
   async function createReminder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -272,6 +334,43 @@ export function DashboardPage() {
     } finally {
       setIsCreatingReminder(false);
     }
+  }
+
+  function handleCreateTask(e: FormEvent) {
+    e.preventDefault();
+    if (!taskTitle) return;
+
+    const newTask: DashboardTask = {
+      id: `task_${Date.now()}`,
+      title: taskTitle,
+      dueDate: taskDueDate || new Date().toISOString().slice(0, 10),
+      priority: taskPriority,
+      completed: false,
+      category: taskCategory
+    };
+
+    const nextTasks = [newTask, ...tasks];
+    setTasks(nextTasks);
+    saveWorkspaceSnapshot(snapshotScope, DASHBOARD_PAGE_SNAPSHOT_NAME, {
+      dashboard,
+      notifications: meetingRequests,
+      tasks: nextTasks
+    });
+
+    setTaskTitle("");
+    setTaskDueDate("");
+    setTaskPriority("medium");
+    setIsTaskModalOpen(false);
+  }
+
+  function toggleTaskComplete(taskId: string) {
+    const nextTasks = tasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t));
+    setTasks(nextTasks);
+    saveWorkspaceSnapshot(snapshotScope, DASHBOARD_PAGE_SNAPSHOT_NAME, {
+      dashboard,
+      notifications: meetingRequests,
+      tasks: nextTasks
+    });
   }
 
   async function markReminderDone(reminderId: string) {
@@ -348,11 +447,36 @@ export function DashboardPage() {
             Welcome back, {session?.user.name || session?.user.email?.split("@")[0] || "Partner"}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Real-time control center for revenue risk, upcoming deliverables, calendar commitments, and client meeting approvals.
+            Real-time control center for revenue risk, upcoming deliverables, tasks, and client meeting approvals.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Action Controls & Calendar Trigger */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {/* Calendar Trigger Button */}
+          <button
+            onClick={() => setIsCalendarModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-bold text-foreground shadow-xs hover:bg-muted transition-all duration-200"
+            type="button"
+          >
+            <CalendarDays className="h-4 w-4 text-primary" />
+            <span>Calendar</span>
+            <span className="ml-1 rounded-full bg-primary/10 text-primary px-2 py-0.5 text-xs">
+              {dashboard.calendarEvents.length}
+            </span>
+          </button>
+
+          {/* Add Task Button */}
+          <button
+            onClick={() => setIsTaskModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-bold text-foreground shadow-xs hover:bg-muted transition-all duration-200"
+            type="button"
+          >
+            <CheckSquare className="h-4 w-4 text-purple-600" />
+            Add Task
+          </button>
+
+          {/* Add Reminder Button */}
           <button
             onClick={() => setIsReminderModalOpen(true)}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
@@ -590,167 +714,343 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Monthly Interactive Calendar & Date Details Inspector */}
-      <div className="grid gap-8 lg:grid-cols-3">
-        {/* Calendar Grid (Span 2) */}
-        <div className="lg:col-span-2 rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+      {/* DUAL MODULE: TASKS & REMINDERS (SIDE BY SIDE) */}
+      <div className="grid gap-8 lg:grid-cols-2">
+        {/* TASKS MODULE */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
             <div>
               <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-primary" /> Operational Calendar
+                <CheckSquare className="h-4 w-4 text-purple-600" /> Workspace Task Checklist
               </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">Hover or click a day to inspect scheduled events</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Manage action items & project tasks</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-lg bg-muted/60 p-0.5 text-xs font-semibold">
+                {(["all", "pending", "completed"] as const).map((filter) => (
+                  <button
+                    key={filter}
+                    onClick={() => setTaskFilter(filter)}
+                    className={`px-2 py-1 rounded-md capitalize transition-all ${
+                      taskFilter === filter ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {filter}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => setIsTaskModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-xl bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 px-2.5 py-1 text-xs font-bold transition-all"
+              >
+                <Plus className="h-3.5 w-3.5" /> Task
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-2">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-              <div key={d} className="text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground py-1">
-                {d}
-              </div>
-            ))}
-
-            {calendarDays.map((day) => {
-              const items = eventsByDate[day.key] ?? [];
-              const isHovered = hoveredDate === day.key;
-
-              return (
-                <button
-                  key={day.key}
-                  type="button"
-                  onMouseEnter={() => setHoveredDate(day.key)}
-                  onClick={() => setHoveredDate(day.key)}
-                  className={`min-h-20 rounded-xl border p-2 text-left transition-all relative ${
-                    isHovered
-                      ? "border-primary bg-primary/5 shadow-xs ring-1 ring-primary/20"
-                      : "border-border/60 bg-background hover:bg-muted/40"
-                  }`}
-                >
-                  <div className="text-xs font-bold text-foreground">{day.day}</div>
-                  <div className="mt-1.5 space-y-1">
-                    {items.slice(0, 2).map((item) => (
-                      <div
-                        key={item.id}
-                        className={`truncate rounded px-1.5 py-0.5 text-[10px] font-bold border ${getEventBadgeColor(item.type)}`}
-                      >
-                        {item.title}
-                      </div>
-                    ))}
-                    {items.length > 2 && (
-                      <div className="text-[10px] text-muted-foreground font-semibold">+ {items.length - 2} more</div>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Date Inspector Panel (Span 1) */}
-        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
-          <div className="border-b border-border/60 pb-3">
-            <h3 className="font-bold text-sm text-foreground">
-              {hoveredDate ? `Events for ${formatLongDate(hoveredDate)}` : "Date Event Details"}
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">Detailed view of selected day's commitments</p>
-          </div>
-
-          <div className="space-y-3">
-            {hoveredEvents.map((event) => (
-              <div key={event.id} className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-1 text-xs">
-                <div className="font-bold text-foreground">{event.title}</div>
-                <div className="text-muted-foreground">{event.description ?? event.sourceLabel}</div>
-                <div className="pt-1 flex items-center justify-between text-[10px]">
-                  <span className="font-semibold uppercase tracking-wider text-primary">{event.priority} priority</span>
-                  <span className="font-mono text-muted-foreground">{event.status.replace(/_/g, " ")}</span>
-                </div>
-              </div>
-            ))}
-
-            {hoveredDate && hoveredEvents.length === 0 && (
-              <div className="py-8 text-center text-xs text-muted-foreground">
-                No events or deadlines scheduled for this date.
-              </div>
-            )}
-
-            {!hoveredDate && (
-              <div className="py-8 text-center text-xs text-muted-foreground">
-                Hover over any calendar date to inspect its events and deadlines.
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Manual Reminders Section */}
-      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-border/60 pb-3">
-          <div>
-            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-              <Bell className="h-4 w-4 text-primary" /> Lightweight Workspace Reminders
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">Quick manual reminders integrated into the operational timeline</p>
-          </div>
-          <button
-            onClick={() => setIsReminderModalOpen(true)}
-            className="inline-flex items-center gap-1 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 px-3 py-1.5 text-xs font-bold transition-all"
-          >
-            <Plus className="h-3.5 w-3.5" /> Add Reminder
-          </button>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {dashboard.manualReminders.map((reminder) => {
-            const isDone = reminder.status === "done";
-            return (
+          <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+            {filteredTasks.map((task) => (
               <div
-                key={reminder.id}
-                className={`rounded-xl border p-4 flex flex-col justify-between transition-all ${
-                  isDone ? "border-border/40 bg-muted/20 opacity-60" : "border-border/80 bg-background shadow-xs"
+                key={task.id}
+                onClick={() => toggleTaskComplete(task.id)}
+                className={`group flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  task.completed
+                    ? "border-border/40 bg-muted/20 opacity-60"
+                    : "border-border/80 bg-background hover:bg-muted/40 shadow-xs"
                 }`}
               >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-xs text-foreground">{reminder.title}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                        reminder.priority === "high"
-                          ? "bg-rose-100 text-rose-700"
-                          : reminder.priority === "medium"
-                          ? "bg-amber-100 text-amber-700"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {reminder.priority}
-                    </span>
+                <div className="flex items-center gap-3">
+                  {task.completed ? (
+                    <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="h-4 w-4 text-muted-foreground group-hover:text-purple-600 shrink-0" />
+                  )}
+                  <div>
+                    <div className={`font-bold text-xs ${task.completed ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                      {task.title}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-2">
+                      <span>Due: {formatLongDate(task.dueDate)}</span>
+                      {task.category && (
+                        <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-semibold text-muted-foreground">
+                          {task.category}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  {reminder.notes && <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">{reminder.notes}</p>}
                 </div>
 
-                <div className="mt-4 flex items-center justify-between pt-2 border-t border-border/40 text-xs">
-                  <span className="text-muted-foreground font-mono text-[11px]">Due: {reminder.date}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                    task.priority === "high"
+                      ? "bg-rose-100 text-rose-700"
+                      : task.priority === "medium"
+                      ? "bg-amber-100 text-amber-700"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {task.priority}
+                </span>
+              </div>
+            ))}
+
+            {filteredTasks.length === 0 && (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No tasks in this view. Click 'Task' to create a new action item.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* REMINDERS MODULE */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div>
+              <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                <Bell className="h-4 w-4 text-primary" /> Workspace Reminders
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Lightweight reminders on calendar & agenda</p>
+            </div>
+            <button
+              onClick={() => setIsReminderModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 px-2.5 py-1 text-xs font-bold transition-all"
+            >
+              <Plus className="h-3.5 w-3.5" /> Reminder
+            </button>
+          </div>
+
+          <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+            {dashboard.manualReminders.map((reminder) => {
+              const isDone = reminder.status === "done";
+              return (
+                <div
+                  key={reminder.id}
+                  className={`rounded-xl border p-3.5 flex items-center justify-between transition-all ${
+                    isDone ? "border-border/40 bg-muted/20 opacity-60" : "border-border/80 bg-background shadow-xs"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className={`font-bold text-xs ${isDone ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                        {reminder.title}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.2 text-[9px] font-bold uppercase tracking-wider ${
+                          reminder.priority === "high"
+                            ? "bg-rose-100 text-rose-700"
+                            : reminder.priority === "medium"
+                            ? "bg-amber-100 text-amber-700"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {reminder.priority}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Due: {formatLongDate(reminder.date)}</p>
+                  </div>
+
                   {!isDone ? (
                     <button
                       onClick={() => markReminderDone(reminder.id)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700 shrink-0"
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Mark Done
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Done
                     </button>
                   ) : (
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground">Completed</span>
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground">Done</span>
                   )}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
 
-          {dashboard.manualReminders.length === 0 && (
-            <div className="col-span-full py-8 text-center text-xs text-muted-foreground">
-              No manual reminders added yet. Click 'Add Reminder' to create a lightweight reminder.
-            </div>
-          )}
+            {dashboard.manualReminders.length === 0 && (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No manual reminders added yet.
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* OPERATIONAL CALENDAR DIALOG MODAL */}
+      <Dialog open={isCalendarModalOpen} onOpenChange={setIsCalendarModalOpen}>
+        <DialogContent className="sm:max-w-4xl rounded-2xl border-border bg-card p-6 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <CalendarDays className="h-5 w-5 text-primary" /> Operational Calendar & Date Inspector
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Hover or select any date in the month to inspect commitments across invoices, contracts, meetings, and project milestones.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-6 lg:grid-cols-3 mt-4">
+            {/* Calendar Month Grid (Span 2) */}
+            <div className="lg:col-span-2 space-y-3 border-r border-border/60 pr-4">
+              <div className="grid grid-cols-7 gap-1.5">
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                  <div key={d} className="text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground py-1">
+                    {d}
+                  </div>
+                ))}
+
+                {calendarDays.map((day) => {
+                  const items = eventsByDate[day.key] ?? [];
+                  const isHovered = hoveredDate === day.key;
+
+                  return (
+                    <button
+                      key={day.key}
+                      type="button"
+                      onMouseEnter={() => setHoveredDate(day.key)}
+                      onClick={() => setHoveredDate(day.key)}
+                      className={`min-h-16 rounded-xl border p-1.5 text-left transition-all relative ${
+                        isHovered
+                          ? "border-primary bg-primary/10 shadow-xs ring-1 ring-primary/30"
+                          : "border-border/60 bg-background hover:bg-muted/40"
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold text-foreground">{day.day}</div>
+                      <div className="mt-1 space-y-0.5">
+                        {items.slice(0, 2).map((item) => (
+                          <div
+                            key={item.id}
+                            className={`truncate rounded px-1 py-0.2 text-[9px] font-bold border ${getEventBadgeColor(item.type)}`}
+                          >
+                            {item.title}
+                          </div>
+                        ))}
+                        {items.length > 2 && (
+                          <div className="text-[9px] text-muted-foreground font-semibold">+ {items.length - 2} more</div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Selected Date Inspector (Span 1) */}
+            <div className="space-y-4">
+              <div className="border-b border-border/60 pb-2">
+                <h4 className="font-bold text-xs text-foreground">
+                  {hoveredDate ? `Events for ${formatLongDate(hoveredDate)}` : "Select a date"}
+                </h4>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Hover or click any calendar day</p>
+              </div>
+
+              <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                {hoveredEvents.map((event) => (
+                  <div key={event.id} className="rounded-xl border border-border/80 bg-muted/20 p-3 space-y-1 text-xs">
+                    <div className="font-bold text-foreground">{event.title}</div>
+                    <div className="text-muted-foreground text-[11px]">{event.description ?? event.sourceLabel}</div>
+                    <div className="pt-1 flex items-center justify-between text-[10px]">
+                      <span className="font-semibold uppercase tracking-wider text-primary">{event.priority}</span>
+                      <span className="font-mono text-muted-foreground">{event.status.replace(/_/g, " ")}</span>
+                    </div>
+                  </div>
+                ))}
+
+                {hoveredDate && hoveredEvents.length === 0 && (
+                  <div className="py-8 text-center text-xs text-muted-foreground">
+                    No events scheduled for this date.
+                  </div>
+                )}
+
+                {!hoveredDate && (
+                  <div className="py-8 text-center text-xs text-muted-foreground">
+                    Hover over any date to inspect scheduled items.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* CREATE TASK MODAL DIALOG */}
+      <Dialog open={isTaskModalOpen} onOpenChange={setIsTaskModalOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <CheckSquare className="h-5 w-5 text-purple-600" /> Create Workspace Task
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Add an action item or project deliverable to your daily task checklist.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form className="space-y-4 mt-3" onSubmit={handleCreateTask}>
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Task Description *</label>
+              <input
+                required
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                placeholder="e.g. Review final design tokens for mobile app"
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Due Date</label>
+                <input
+                  type="date"
+                  value={taskDueDate}
+                  onChange={(e) => setTaskDueDate(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Priority</label>
+                <select
+                  value={taskPriority}
+                  onChange={(e) => setTaskPriority(e.target.value as any)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Category</label>
+              <select
+                value={taskCategory}
+                onChange={(e) => setTaskCategory(e.target.value)}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="Project">Project</option>
+                <option value="Billing">Billing</option>
+                <option value="Client">Client</option>
+                <option value="Contract">Contract</option>
+                <option value="General">General</option>
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setIsTaskModalOpen(false)}
+                className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-purple-700"
+              >
+                <Plus className="h-4 w-4" />
+                Add Task
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* CREATE REMINDER MODAL DIALOG */}
       <Dialog open={isReminderModalOpen} onOpenChange={setIsReminderModalOpen}>
