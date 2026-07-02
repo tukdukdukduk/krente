@@ -23,6 +23,65 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
       return jsonResponse({ ok: true, service: "centralee-freelancer-api" });
     }
 
+    if (url.pathname === "/v1/test-mockup") {
+      const { sendMeetingEmail } = await import("./meetings/zeptomail");
+      
+      // 1. Request
+      await sendMeetingEmail(env, {
+        kind: "meeting_request",
+        to: "leperanzi@gmail.com",
+        freelancerName: "John Doe",
+        clientName: "Jane Smith",
+        projectName: "Website Redesign",
+        requestedStartAt: new Date(Date.now() + 2 * 86400000).toISOString(),
+        requestedEndAt: new Date(Date.now() + 2 * 86400000 + 3600000).toISOString(),
+        requestedTimezone: "UTC",
+        projectLink: "https://app.centralee.com/projects/john/website-redesign"
+      });
+
+      // 2. Confirmed (to client)
+      await sendMeetingEmail(env, {
+        kind: "meeting_confirmed",
+        to: "leperanzi@gmail.com",
+        freelancerName: "John Doe",
+        clientName: "Jane Smith",
+        projectName: "Website Redesign",
+        requestedStartAt: new Date(Date.now() + 2 * 86400000).toISOString(),
+        requestedEndAt: new Date(Date.now() + 2 * 86400000 + 3600000).toISOString(),
+        requestedTimezone: "UTC",
+        meetUrl: "https://meet.google.com/abc-defg-hij",
+        projectLink: "https://app.centralee.com/projects/john/website-redesign"
+      });
+
+      // 3. 20-min Reminder (Client)
+      await sendMeetingEmail(env, {
+        kind: "meeting_reminder_20m",
+        to: "leperanzi@gmail.com",
+        freelancerName: "John Doe",
+        clientName: "Jane Smith",
+        projectName: "Website Redesign",
+        requestedStartAt: new Date(Date.now() + 20 * 60000).toISOString(),
+        requestedEndAt: new Date(Date.now() + 80 * 60000).toISOString(),
+        requestedTimezone: "UTC",
+        meetUrl: "https://meet.google.com/abc-defg-hij"
+      });
+
+      // 4. 20-min Reminder (Freelancer)
+      await sendMeetingEmail(env, {
+        kind: "meeting_reminder_20m",
+        to: "leperanzi@gmail.com",
+        freelancerName: "John Doe",
+        clientName: "Jane Smith",
+        projectName: "Website Redesign",
+        requestedStartAt: new Date(Date.now() + 20 * 60000).toISOString(),
+        requestedEndAt: new Date(Date.now() + 80 * 60000).toISOString(),
+        requestedTimezone: "UTC",
+        meetUrl: "https://meet.google.com/abc-defg-hij"
+      });
+
+      return jsonResponse({ ok: true, message: "Mockups sent!" });
+    }
+
     if (url.pathname.startsWith("/v1/auth/")) {
       return await routeAuthRequest(request, env);
     }
