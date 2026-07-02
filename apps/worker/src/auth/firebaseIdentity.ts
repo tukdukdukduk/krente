@@ -13,6 +13,8 @@ export type VerifiedFirebaseUser = {
   email?: string;
   emailVerified: boolean;
   name?: string;
+  username?: string;
+  onboardingStatus?: string;
 };
 
 type CachedVerifiedUser = {
@@ -94,6 +96,7 @@ export async function verifyFirebaseToken(env: Env, token: string): Promise<Veri
       email?: string;
       emailVerified?: boolean;
       displayName?: string;
+      customAttributes?: string;
     }>;
   };
   const user = body.users?.[0];
@@ -102,11 +105,22 @@ export async function verifyFirebaseToken(env: Env, token: string): Promise<Veri
     throw new Error("Firebase token lookup returned no user");
   }
 
-  const verifiedUser = {
+  let customClaims: { username?: string; onboardingStatus?: string } = {};
+  if (user.customAttributes) {
+    try {
+      customClaims = JSON.parse(user.customAttributes);
+    } catch {
+      // ignore parse failure
+    }
+  }
+
+  const verifiedUser: VerifiedFirebaseUser = {
     uid: user.localId,
     email: user.email,
     emailVerified: user.emailVerified ?? false,
-    name: user.displayName
+    name: user.displayName,
+    username: customClaims.username,
+    onboardingStatus: customClaims.onboardingStatus
   };
 
   verifiedFirebaseTokenCache.set(token, {
@@ -161,4 +175,34 @@ export async function verifyFirebaseEmail(env: Env, email: string): Promise<Veri
 
 export function resetVerifiedFirebaseTokenCache() {
   verifiedFirebaseTokenCache.clear();
+}
+
+export async function setFirebaseCustomClaims(
+  env: Env,
+  uid: string,
+  claims: { username?: string; onboardingStatus?: string }
+) {
+  try {
+    const accessToken = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/identitytoolkit");
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/accounts:update`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${accessToken}`,
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          localId: uid,
+          customAttributes: JSON.stringify(claims)
+        })
+      }
+    );
+
+    if (!response.ok) {
+      console.error(`Failed to set custom claims for ${uid}: ${response.status}`);
+    }
+  } catch (error) {
+    console.error("setFirebaseCustomClaims error:", error);
+  }
 }

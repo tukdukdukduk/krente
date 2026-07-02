@@ -1,6 +1,7 @@
 import type { FreelancerType } from "@centralee/shared";
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "./googleAccessToken";
+import { setFirebaseCustomClaims } from "./firebaseIdentity";
 
 export type AuthProfile = {
   onboardingStatus: "needs_profile" | "needs_freelancer_type" | "needs_username" | "needs_avatar" | "complete";
@@ -208,6 +209,9 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
 
       const profile = profileFromDocument(await getDocument(env, `users/${uid}`));
       writeCachedProfile(env, uid, profile);
+      if (profile?.onboardingStatus === "complete" && profile.username) {
+        setFirebaseCustomClaims(env, uid, { username: profile.username, onboardingStatus: "complete" });
+      }
       return profile;
     },
 
@@ -372,6 +376,7 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       };
 
       writeCachedProfile(env, uid, profile);
+      setFirebaseCustomClaims(env, uid, { username: existing.username, onboardingStatus: "complete" });
       return profile;
     }
   };

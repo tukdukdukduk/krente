@@ -237,6 +237,10 @@ async function workspaceContext(
     return errorResponse("invalid_authorization", "Invalid Authorization bearer token.", 401);
   }
 
+  if (user.username && user.onboardingStatus === "complete") {
+    return { user, workspaceId: user.username };
+  }
+
   const profile = await authStore.getProfile(user.uid);
 
   if (profile?.onboardingStatus !== "complete" || !profile.username) {
