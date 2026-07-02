@@ -123,6 +123,10 @@ export function PipelinePage() {
   const [createName, setCreateName] = useState("");
   const [createCategory, setCreateCategory] = useState<(typeof sourceCategories)[number]>("social");
   const [createCostType, setCreateCostType] = useState<(typeof costTypes)[number]>("free");
+  const [createSpendFrequency, setCreateSpendFrequency] = useState<(typeof spendFrequencies)[number]>("weekly");
+  const [createSpendAmount, setCreateSpendAmount] = useState("1500");
+  const [createSpendStartDate, setCreateSpendStartDate] = useState(new Date().toISOString().slice(0, 10));
+  const [createSpendEndDate, setCreateSpendEndDate] = useState("");
   const [editSourceName, setEditSourceName] = useState("");
   const [editSourceCategory, setEditSourceCategory] = useState<(typeof sourceCategories)[number]>("social");
   const [editSourceCostType, setEditSourceCostType] = useState<(typeof costTypes)[number]>("free");
@@ -148,6 +152,7 @@ export function PipelinePage() {
     () => performance?.rows?.find((row) => row.sourceId === detailSourceId) ?? null,
     [detailSourceId, performance]
   );
+  const createNeedsSpendSetup = createCostType === "paid" || createCostType === "mixed";
 
   async function loadData(authToken: string) {
     const [nextSources, nextPerformance] = await Promise.all([
@@ -193,6 +198,10 @@ export function PipelinePage() {
     setCreateName("");
     setCreateCategory("social");
     setCreateCostType("free");
+    setCreateSpendFrequency("weekly");
+    setCreateSpendAmount("1500");
+    setCreateSpendStartDate(new Date().toISOString().slice(0, 10));
+    setCreateSpendEndDate("");
     setSourceError("");
     setSpendError("");
     setEditorOpen(true);
@@ -221,21 +230,42 @@ export function PipelinePage() {
     }
 
     setSourceError("");
+    setSpendError("");
     try {
       const created = await apiPost<LeadSource>(
         "/v1/lead-sources",
         {
           name: createName,
           category: createCategory,
-          costType: createCostType
+          costType: createCostType,
+          defaultCurrency: "INR",
+          defaultCost: createNeedsSpendSetup ? Number(createSpendAmount) : 0
         },
         token
       );
+      if (createNeedsSpendSetup) {
+        await apiPost(
+          `/v1/lead-sources/${created.id}/spend-plans`,
+          {
+            frequency: createSpendFrequency,
+            amount: Number(createSpendAmount),
+            currency: "INR",
+            startDate: createSpendStartDate,
+            ...(createSpendEndDate ? { endDate: createSpendEndDate } : {})
+          },
+          token
+        );
+      }
       await loadData(token);
       setEditorOpen(false);
       setSelectedSourceId(created.id);
     } catch (err) {
-      setSourceError(err instanceof Error ? err.message : "Could not create source.");
+      const message = err instanceof Error ? err.message : "Could not create source.";
+      if (createNeedsSpendSetup) {
+        setSpendError(message);
+      } else {
+        setSourceError(message);
+      }
     }
   }
 
@@ -587,7 +617,70 @@ export function PipelinePage() {
                   </option>
                 ))}
               </select>
+              {createNeedsSpendSetup ? (
+                <div className="grid gap-3 rounded border border-line p-4">
+                  <div>
+                    <h4 className="font-semibold">Initial spend setup</h4>
+                    <p className="mt-1 text-sm text-neutral-500">
+                      Capture the first spend rule now for paid and mixed sources.
+                    </p>
+                  </div>
+                  <label className="grid gap-1 text-sm font-medium">
+                    <span>Spend frequency</span>
+                    <select
+                      aria-label="Spend frequency"
+                      className="rounded border border-line px-3 py-2 font-normal"
+                      onChange={(event) =>
+                        setCreateSpendFrequency(event.target.value as (typeof spendFrequencies)[number])
+                      }
+                      value={createSpendFrequency}
+                    >
+                      {spendFrequencies.map((frequency) => (
+                        <option key={frequency} value={frequency}>
+                          {titleCase(frequency)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-sm font-medium">
+                    <span>Spend amount</span>
+                    <input
+                      aria-label="Spend amount"
+                      className="rounded border border-line px-3 py-2 font-normal"
+                      min="0"
+                      onChange={(event) => setCreateSpendAmount(event.target.value)}
+                      required
+                      type="number"
+                      value={createSpendAmount}
+                    />
+                  </label>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <label className="grid gap-1 text-sm font-medium">
+                      <span>Start date</span>
+                      <input
+                        aria-label="Start date"
+                        className="rounded border border-line px-3 py-2 font-normal"
+                        onChange={(event) => setCreateSpendStartDate(event.target.value)}
+                        required
+                        type="date"
+                        value={createSpendStartDate}
+                      />
+                    </label>
+                    <label className="grid gap-1 text-sm font-medium">
+                      <span>End date</span>
+                      <input
+                        aria-label="End date"
+                        className="rounded border border-line px-3 py-2 font-normal"
+                        onChange={(event) => setCreateSpendEndDate(event.target.value)}
+                        type="date"
+                        value={createSpendEndDate}
+                      />
+                    </label>
+                  </div>
+                </div>
+              ) : null}
               {sourceError ? <p className="text-sm text-red-600">{sourceError}</p> : null}
+              {spendError ? <p className="text-sm text-red-600">{spendError}</p> : null}
               <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">
                 Add source
               </button>

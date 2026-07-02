@@ -157,6 +157,76 @@ describe("PipelinePage", () => {
     });
   });
 
+  it("collects initial spend details when creating a paid source", async () => {
+    apiPost
+      .mockResolvedValueOnce({
+        id: "source_3",
+        name: "LinkedIn Ads",
+        category: "ads",
+        costType: "paid",
+        defaultCurrency: "INR",
+        defaultCost: 1500,
+        status: "active",
+        createdAt: "2026-07-02T00:00:00.000Z",
+        updatedAt: "2026-07-02T00:00:00.000Z"
+      })
+      .mockResolvedValueOnce({
+        id: "plan_3",
+        sourceId: "source_3",
+        frequency: "weekly",
+        amount: 1500,
+        currency: "INR",
+        startDate: "2026-07-02",
+        endDate: "2026-08-02",
+        status: "active"
+      });
+
+    render(<PipelinePage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add pipeline source" }));
+
+    fireEvent.change(screen.getByPlaceholderText("Source name"), { target: { value: "LinkedIn Ads" } });
+    fireEvent.change(screen.getByDisplayValue("Free"), { target: { value: "paid" } });
+
+    expect(screen.getByLabelText("Spend frequency")).toBeInTheDocument();
+    expect(screen.getByLabelText("Spend amount")).toBeInTheDocument();
+    expect(screen.getByLabelText("Start date")).toBeInTheDocument();
+    expect(screen.getByLabelText("End date")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Spend frequency"), { target: { value: "weekly" } });
+    fireEvent.change(screen.getByLabelText("Spend amount"), { target: { value: "1500" } });
+    fireEvent.change(screen.getByLabelText("Start date"), { target: { value: "2026-07-02" } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-08-02" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add source" }));
+
+    await waitFor(() => {
+      expect(apiPost).toHaveBeenNthCalledWith(
+        1,
+        "/v1/lead-sources",
+        {
+          name: "LinkedIn Ads",
+          category: "social",
+          costType: "paid",
+          defaultCurrency: "INR",
+          defaultCost: 1500
+        },
+        "firebase-token"
+      );
+      expect(apiPost).toHaveBeenNthCalledWith(
+        2,
+        "/v1/lead-sources/source_3/spend-plans",
+        {
+          frequency: "weekly",
+          amount: 1500,
+          currency: "INR",
+          startDate: "2026-07-02",
+          endDate: "2026-08-02"
+        },
+        "firebase-token"
+      );
+    });
+  });
+
   it("shows the gathering-data copy when no trend data exists", async () => {
     apiGet.mockImplementation((path: string) => {
       if (path === "/v1/lead-sources") {
