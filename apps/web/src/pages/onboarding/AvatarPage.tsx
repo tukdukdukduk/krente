@@ -203,7 +203,7 @@ export function AvatarPage() {
 
         {/* Cropper Modal */}
         {imageSrc && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
             <div className="relative flex h-full max-h-[600px] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-paper">
               <div className="flex items-center justify-between border-b border-line px-5 py-4">
                 <h3 className="font-semibold">Crop your picture</h3>
