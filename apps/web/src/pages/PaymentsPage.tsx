@@ -179,6 +179,14 @@ export function PaymentsPage() {
     return pipeline.reduce((acc, p) => acc + (p.value || 0), 0);
   }, [pipeline]);
 
+  const totalPipelineAcquisitionCost = useMemo(() => {
+    return pipeline.reduce((acc, p) => acc + (p.acquisitionCost || 0), 0);
+  }, [pipeline]);
+
+  const netPipelineYield = useMemo(() => {
+    return (summary.forecastPipelineValue || totalPipelineWorth) - totalPipelineAcquisitionCost;
+  }, [summary.forecastPipelineValue, totalPipelineWorth, totalPipelineAcquisitionCost]);
+
   // Filtered Entries List
   const filteredEntries = useMemo(() => {
     return entries.filter((entry) => {
@@ -362,13 +370,19 @@ export function PaymentsPage() {
           >
             <div className="flex items-center justify-between">
               <span className="font-bold text-xs text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                <Target className="h-3.5 w-3.5 text-blue-600" /> Pipeline Revenue Forecast
+                <Target className="h-3.5 w-3.5 text-blue-600" /> Pipeline Forecast & CAC
               </span>
               <ChevronRight className="h-3.5 w-3.5 text-blue-500 group-hover:translate-x-0.5 transition-transform" />
             </div>
-            <div className="text-lg font-extrabold text-blue-700">{formatINR(summary.forecastPipelineValue || totalPipelineWorth)}</div>
-            <p className="text-[11px] text-muted-foreground">
-              {pipeline.length} active deals · Lead forecast: {formatINR(summary.forecastLeadValue)}
+            <div className="flex items-baseline justify-between">
+              <div className="text-lg font-extrabold text-blue-700">{formatINR(summary.forecastPipelineValue || totalPipelineWorth)}</div>
+              <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                Net: {formatINR(netPipelineYield)}
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground flex items-center justify-between">
+              <span>{pipeline.length} active deals</span>
+              <span className="text-rose-600 font-medium">CAC Exp: - {formatINR(totalPipelineAcquisitionCost)}</span>
             </p>
           </Link>
 
