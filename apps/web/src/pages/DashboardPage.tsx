@@ -1,7 +1,45 @@
 import type { DashboardEvent, DashboardReminder, DashboardSummary, MeetingNotification } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  Users,
+  Receipt,
+  AlertTriangle,
+  TrendingUp,
+  Calendar,
+  Clock,
+  Plus,
+  CheckCircle2,
+  XCircle,
+  ExternalLink,
+  Sparkles,
+  FolderKanban,
+  ShieldCheck,
+  FileText,
+  ChevronRight,
+  Bell,
+  ArrowUpRight,
+  Zap,
+  CalendarDays,
+  Check,
+  X,
+  HelpCircle,
+  UserCheck,
+  DollarSign,
+  Activity
+} from "lucide-react";
+
+const DASHBOARD_PAGE_SNAPSHOT_NAME = "dashboard-page-v2";
 
 const emptyDashboard: DashboardSummary = {
   metrics: {
@@ -20,30 +58,43 @@ const emptyDashboard: DashboardSummary = {
 
 const quickActions = [
   {
-    title: "Open projects",
-    description: "Jump into delivery work, deadlines, and task progress.",
-    href: "/projects"
+    title: "Project Delivery Hub",
+    description: "Jump into delivery work, deadlines, and task schedules.",
+    href: "/projects",
+    icon: FolderKanban,
+    color: "bg-purple-50 text-purple-600 border-purple-200 dark:bg-purple-950/40"
   },
   {
-    title: "Draft invoice",
-    description: "Move from delivered work to a billable invoice faster.",
-    href: "/invoices"
+    title: "Draft & Issue Invoice",
+    description: "Convert completed milestones into billable client invoices.",
+    href: "/invoices",
+    icon: Receipt,
+    color: "bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-950/40"
   },
   {
-    title: "Review pipeline",
-    description: "Check follow-ups, value at risk, and stalled leads.",
-    href: "/pipeline"
+    title: "Review Deal Pipeline",
+    description: "Track sales stages, revenue at risk, and lead follow-ups.",
+    href: "/pipeline",
+    icon: TrendingUp,
+    color: "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/40"
   },
   {
-    title: "Update settings",
-    description: "Control invoice defaults, payment methods, and business info.",
-    href: "/settings"
+    title: "Contracts & E-Sign",
+    description: "Send legal agreements & track digital audit certificates.",
+    href: "/contracts",
+    icon: ShieldCheck,
+    color: "bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-950/40"
   }
 ] as const;
 
+function formatINR(value: number) {
+  return `₹${value.toLocaleString("en-IN")}`;
+}
+
 function formatLongDate(value: string) {
+  if (!value) return "";
   return new Intl.DateTimeFormat("en-US", {
-    month: "long",
+    month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC"
@@ -76,17 +127,10 @@ function buildMonthDays(anchorDate: string) {
 }
 
 function reminderEventStatus(date: string, done = false): DashboardEvent["status"] {
-  if (done) {
-    return "done";
-  }
-
+  if (done) return "done";
   const today = new Date().toISOString().slice(0, 10);
-  if (date < today) {
-    return "overdue";
-  }
-  if (date === today) {
-    return "due_today";
-  }
+  if (date < today) return "overdue";
+  if (date === today) return "due_today";
   return "upcoming";
 }
 
@@ -109,9 +153,7 @@ function sortEvents(events: DashboardEvent[]) {
   const priorityRank = { high: 0, medium: 1, low: 2 };
   return [...events].sort((left, right) => {
     const byDate = left.date.localeCompare(right.date);
-    if (byDate !== 0) {
-      return byDate;
-    }
+    if (byDate !== 0) return byDate;
     return priorityRank[left.priority] - priorityRank[right.priority];
   });
 }
@@ -133,34 +175,34 @@ function withDerivedSlices(summary: DashboardSummary): DashboardSummary {
   };
 }
 
-import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
-
-const DASHBOARD_PAGE_SNAPSHOT_NAME = "dashboard-page-v1";
-
 export function DashboardPage() {
   const { token, session } = useAuth();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   type DashboardPriority = DashboardEvent["priority"];
+
   const [dashboard, setDashboard] = useState<DashboardSummary>(emptyDashboard);
   const [meetingRequests, setMeetingRequests] = useState<MeetingNotification[]>([]);
   const [error, setError] = useState("");
   const [hoveredDate, setHoveredDate] = useState("");
+  const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
+
+  // New Reminder Form State
   const [reminderTitle, setReminderTitle] = useState("");
   const [reminderDate, setReminderDate] = useState("");
   const [reminderNotes, setReminderNotes] = useState("");
   const [reminderPriority, setReminderPriority] = useState<DashboardPriority>("medium");
+  const [isCreatingReminder, setIsCreatingReminder] = useState(false);
 
   useEffect(() => {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     // 1. Instant local render (0ms)
     const cached = loadWorkspaceSnapshot<{ dashboard: DashboardSummary; notifications: MeetingNotification[] }>(
       snapshotScope,
       DASHBOARD_PAGE_SNAPSHOT_NAME,
-      { safeParse: (input: unknown) => (input && typeof input === "object" && "dashboard" in input ? { success: true, data: input as { dashboard: DashboardSummary; notifications: MeetingNotification[] } } : { success: false }) }
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "dashboard" in input ? { success: true, data: input as any } : { success: false }) }
     );
+
     if (cached) {
       setDashboard(cached.dashboard);
       setMeetingRequests(cached.notifications ?? []);
@@ -195,11 +237,10 @@ export function DashboardPage() {
 
   async function createReminder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !reminderTitle || !reminderDate) {
-      return;
-    }
+    if (!token || !reminderTitle || !reminderDate) return;
 
     setError("");
+    setIsCreatingReminder(true);
 
     try {
       const created = await apiPost<DashboardReminder>(
@@ -225,15 +266,16 @@ export function DashboardPage() {
       setReminderDate("");
       setReminderNotes("");
       setReminderPriority("medium");
+      setIsReminderModalOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create reminder.");
+    } finally {
+      setIsCreatingReminder(false);
     }
   }
 
   async function markReminderDone(reminderId: string) {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     try {
       const updated = await apiPatch<DashboardReminder>(`/v1/dashboard/reminders/${reminderId}`, { status: "done" }, token);
@@ -254,9 +296,7 @@ export function DashboardPage() {
   }
 
   async function confirmMeetingRequest(meetingId: string) {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     try {
       await apiPost<MeetingNotification>(`/v1/meetings/${meetingId}/confirm`, {}, token);
@@ -267,9 +307,7 @@ export function DashboardPage() {
   }
 
   async function declineMeetingRequest(meetingId: string) {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     try {
       await apiPost<MeetingNotification>(`/v1/meetings/${meetingId}/decline`, {}, token);
@@ -279,154 +317,328 @@ export function DashboardPage() {
     }
   }
 
+  function getEventBadgeColor(type: string) {
+    switch (type) {
+      case "invoice":
+      case "invoice_due":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40";
+      case "meeting":
+        return "bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/40";
+      case "contract":
+        return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40";
+      case "project":
+      case "milestone":
+        return "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40";
+      default:
+        return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800";
+    }
+  }
+
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Dashboard</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          One place to scan revenue risk, upcoming work, calendar activity, and lightweight reminders without leaving the operational flow.
-        </p>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {quickActions.map((action) => (
-          <a className="rounded-md border border-line bg-white p-4 transition-colors hover:border-ink" href={action.href} key={action.title}>
-            <p className="text-sm font-semibold">{action.title}</p>
-            <p className="mt-2 text-sm text-neutral-500">{action.description}</p>
-          </a>
-        ))}
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Active clients</p>
-          <p className="mt-3 text-2xl font-semibold">{dashboard.metrics.activeClients}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Open invoices</p>
-          <p className="mt-3 text-2xl font-semibold">{dashboard.metrics.openInvoices}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Overdue invoices</p>
-          <p className="mt-3 text-2xl font-semibold">{dashboard.metrics.overdueInvoices}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Pipeline value</p>
-          <p className="mt-3 text-2xl font-semibold">{dashboard.metrics.pipelineValue}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Upcoming meetings</p>
-          <p className="mt-3 text-2xl font-semibold">{dashboard.metrics.upcomingMeetings}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Due this week</p>
-          <p className="mt-3 text-2xl font-semibold">{dashboard.metrics.dueThisWeek}</p>
-        </div>
-      </div>
-
-      <div className="rounded-md border border-line bg-white p-4">
+    <section className="space-y-8 pb-12">
+      {/* Header & Quick Action Launcher */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
         <div>
-          <h3 className="text-lg font-semibold">Meeting requests</h3>
-          <p className="mt-1 text-sm text-neutral-500">Clients can request a slot, but you stay in control until you confirm it.</p>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <Zap className="h-3 w-3" /> Operational Dashboard
+            </span>
+          </div>
+          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
+            Welcome back, {session?.user.name || session?.user.email?.split("@")[0] || "Partner"}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Real-time control center for revenue risk, upcoming deliverables, calendar commitments, and client meeting approvals.
+          </p>
         </div>
-        <div className="mt-4 space-y-3">
-          {meetingRequests.map((meeting) => (
-            <div className="rounded border border-line p-3" key={meeting.id}>
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <div className="font-medium">{meeting.clientName}</div>
-                  <div className="mt-1 text-sm text-neutral-500">{meeting.projectName} · {meeting.clientEmail}</div>
-                  <div className="mt-2 text-xs uppercase tracking-[0.14em] text-neutral-500">
-                    {meeting.requestedStartAt} to {meeting.requestedEndAt}
-                  </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setIsReminderModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
+            type="button"
+          >
+            <Plus className="h-4 w-4" />
+            Add Reminder
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* 4 Navigation Shortcut Launchers */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {quickActions.map((action) => {
+          const Icon = action.icon;
+          return (
+            <Link
+              to={action.href}
+              key={action.title}
+              className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md hover:border-primary/40 transition-all duration-200"
+            >
+              <div className="flex items-center justify-between">
+                <div className={`p-2.5 rounded-xl border ${action.color} group-hover:scale-110 transition-transform`}>
+                  <Icon className="h-4 w-4" />
                 </div>
-                <div className="flex gap-2">
+                <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+              </div>
+              <h3 className="mt-4 font-bold text-sm text-foreground group-hover:text-primary transition-colors">{action.title}</h3>
+              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{action.description}</p>
+            </Link>
+          );
+        })}
+      </div>
+
+      {/* 6 Executive Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Active Clients</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.activeClients}</span>
+            <UserCheck className="h-4 w-4 text-emerald-500" />
+          </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Revenue accounts</span>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Open Invoices</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.openInvoices}</span>
+            <Receipt className="h-4 w-4 text-blue-500" />
+          </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Pending payment</span>
+        </div>
+
+        <div className="group rounded-2xl border border-rose-200/80 bg-rose-50/40 dark:bg-rose-950/20 p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 block">Overdue Revenue</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-rose-700">{dashboard.metrics.overdueInvoices}</span>
+            <AlertTriangle className="h-4 w-4 text-rose-600" />
+          </div>
+          <span className="text-[11px] text-rose-600/80 font-semibold mt-1 block">Immediate action required</span>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Pipeline Value</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-extrabold text-foreground">{formatINR(dashboard.metrics.pipelineValue)}</span>
+            <TrendingUp className="h-4 w-4 text-purple-500" />
+          </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Active sales volume</span>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Upcoming Meetings</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.upcomingMeetings}</span>
+            <Calendar className="h-4 w-4 text-pink-500" />
+          </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Client bookings</span>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Due This Week</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.dueThisWeek}</span>
+            <Clock className="h-4 w-4 text-amber-500" />
+          </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Project deliverables</span>
+        </div>
+      </div>
+
+      {/* Pending Meeting Requests Banner */}
+      {meetingRequests.length > 0 && (
+        <div className="rounded-2xl border border-pink-200 bg-pink-50/50 dark:bg-pink-950/20 p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-pink-200/60 pb-3">
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-pink-600" />
+              <h3 className="font-bold text-sm text-pink-950 dark:text-pink-200">
+                Pending Client Meeting Requests ({meetingRequests.length})
+              </h3>
+            </div>
+            <span className="text-xs text-pink-700 dark:text-pink-300 font-medium">Action required</span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {meetingRequests.map((meeting) => (
+              <div key={meeting.id} className="rounded-xl border border-pink-200/80 bg-card p-4 space-y-2 text-xs">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="font-bold text-sm text-foreground">{meeting.clientName}</div>
+                    <div className="text-muted-foreground">{meeting.projectName} · {meeting.clientEmail}</div>
+                  </div>
+                  <span className="bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">
+                    Requested Slot
+                  </span>
+                </div>
+
+                <div className="text-muted-foreground font-medium pt-1">
+                  📅 {new Date(meeting.requestedStartAt).toLocaleString()} - {new Date(meeting.requestedEndAt).toLocaleTimeString()}
+                </div>
+
+                <div className="flex items-center gap-2 pt-2 border-t border-border/40">
                   <button
-                    aria-label={`Confirm ${meeting.clientName}`}
-                    className="rounded bg-accent px-3 py-2 text-sm font-medium text-white"
                     onClick={() => confirmMeetingRequest(meeting.id)}
-                    type="button"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 transition-colors shadow-xs"
                   >
-                    Yes
+                    <Check className="h-3.5 w-3.5" /> Confirm Slot
                   </button>
                   <button
-                    aria-label={`Decline ${meeting.clientName}`}
-                    className="rounded border border-line px-3 py-2 text-sm"
                     onClick={() => declineMeetingRequest(meeting.id)}
-                    type="button"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1.5 font-bold text-foreground hover:bg-muted transition-colors"
                   >
-                    No
+                    <X className="h-3.5 w-3.5" /> Decline
                   </button>
                 </div>
               </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Operational Radar Grid (Urgent Items vs Upcoming Agenda) */}
+      <div className="grid gap-8 lg:grid-cols-2">
+        {/* Urgent Items Radar */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-rose-600" />
+              <h3 className="font-bold text-sm text-foreground">Urgent Attention Radar</h3>
             </div>
-          ))}
-          {meetingRequests.length === 0 ? <p className="text-sm text-neutral-500">No pending meeting requests right now.</p> : null}
-        </div>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-md border border-line bg-white p-4">
-          <div>
-            <h3 className="text-lg font-semibold">Urgent items</h3>
-            <p className="mt-1 text-sm text-neutral-500">Overdue and high-priority work that should be handled first.</p>
+            <span className="text-xs text-muted-foreground font-semibold">{dashboard.urgentItems.length} items</span>
           </div>
-          <div className="mt-4 space-y-3">
+
+          <div className="space-y-2.5">
             {dashboard.urgentItems.map((item) => (
-              <a className="block rounded border border-line p-3" href={item.sourcePath} key={item.id}>
-                <div className="font-medium">{item.title}</div>
-                <div className="mt-1 text-sm text-neutral-500">{item.sourceLabel}</div>
-                <div className="mt-2 text-xs uppercase tracking-[0.14em] text-neutral-500">{item.status.replace(/_/g, " ")} · {item.date}</div>
+              <a
+                href={item.sourcePath}
+                key={item.id}
+                className="group flex items-center justify-between p-3.5 rounded-xl border border-border/60 bg-muted/20 hover:bg-muted/60 transition-all"
+              >
+                <div>
+                  <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors">{item.title}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">{item.sourceLabel}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                      item.status === "overdue"
+                        ? "bg-rose-50 text-rose-700 border border-rose-200"
+                        : "bg-amber-50 text-amber-700 border border-amber-200"
+                    }`}
+                  >
+                    {item.status.replace(/_/g, " ")}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
+                </div>
               </a>
             ))}
-            {dashboard.urgentItems.length === 0 ? <p className="text-sm text-neutral-500">No urgent items right now.</p> : null}
+
+            {dashboard.urgentItems.length === 0 && (
+              <div className="py-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center space-y-1.5">
+                <CheckCircle2 className="h-6 w-6 text-emerald-500" />
+                <p className="font-semibold text-foreground">All operational radar items clear!</p>
+                <p>No overdue invoices or high-priority risks pending.</p>
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="rounded-md border border-line bg-white p-4">
-          <div>
-            <h3 className="text-lg font-semibold">Upcoming agenda</h3>
-            <p className="mt-1 text-sm text-neutral-500">Chronological view across deadlines, invoices, reminders, and meetings.</p>
+        {/* Upcoming Agenda */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-primary" />
+              <h3 className="font-bold text-sm text-foreground">Upcoming Chronological Agenda</h3>
+            </div>
+            <span className="text-xs text-muted-foreground font-semibold">{dashboard.upcomingEvents.length} upcoming</span>
           </div>
-          <div className="mt-4 space-y-3">
+
+          <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
             {dashboard.upcomingEvents.map((event) => (
-              <a className="block rounded border border-line p-3" href={event.sourcePath} key={event.id}>
-                <div className="font-medium">{event.title}</div>
-                <div className="mt-1 text-sm text-neutral-500">{event.sourceLabel} · {event.date}</div>
+              <a
+                href={event.sourcePath}
+                key={event.id}
+                className="group flex items-center justify-between p-3.5 rounded-xl border border-border/60 bg-muted/20 hover:bg-muted/60 transition-all"
+              >
+                <div>
+                  <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors">{event.title}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">{event.sourceLabel}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground font-mono bg-muted px-2 py-0.5 rounded-md">
+                    {formatLongDate(event.date)}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
+                </div>
               </a>
             ))}
-            {dashboard.upcomingEvents.length === 0 ? <p className="text-sm text-neutral-500">No upcoming items yet.</p> : null}
+
+            {dashboard.upcomingEvents.length === 0 && (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No upcoming events scheduled. Work milestones & invoice due dates will appear here automatically.
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-md border border-line bg-white p-4">
-          <div>
-            <h3 className="text-lg font-semibold">Calendar</h3>
-            <p className="mt-1 text-sm text-neutral-500">Hover a date to inspect everything happening that day.</p>
+      {/* Monthly Interactive Calendar & Date Details Inspector */}
+      <div className="grid gap-8 lg:grid-cols-3">
+        {/* Calendar Grid (Span 2) */}
+        <div className="lg:col-span-2 rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-border/60 pb-3">
+            <div>
+              <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-primary" /> Operational Calendar
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Hover or click a day to inspect scheduled events</p>
+            </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-2">
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+              <div key={d} className="text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground py-1">
+                {d}
+              </div>
+            ))}
+
             {calendarDays.map((day) => {
               const items = eventsByDate[day.key] ?? [];
+              const isHovered = hoveredDate === day.key;
+
               return (
                 <button
-                  aria-label={day.label}
-                  className="min-h-24 rounded border border-line p-2 text-left"
                   key={day.key}
-                  onMouseEnter={() => setHoveredDate(day.key)}
                   type="button"
+                  onMouseEnter={() => setHoveredDate(day.key)}
+                  onClick={() => setHoveredDate(day.key)}
+                  className={`min-h-20 rounded-xl border p-2 text-left transition-all relative ${
+                    isHovered
+                      ? "border-primary bg-primary/5 shadow-xs ring-1 ring-primary/20"
+                      : "border-border/60 bg-background hover:bg-muted/40"
+                  }`}
                 >
-                  <div className="text-sm font-medium">{day.day}</div>
-                  <div className="mt-2 space-y-1">
+                  <div className="text-xs font-bold text-foreground">{day.day}</div>
+                  <div className="mt-1.5 space-y-1">
                     {items.slice(0, 2).map((item) => (
-                      <div className="rounded bg-neutral-100 px-2 py-1 text-xs" key={item.id}>
-                        {item.sourceLabel}
+                      <div
+                        key={item.id}
+                        className={`truncate rounded px-1.5 py-0.5 text-[10px] font-bold border ${getEventBadgeColor(item.type)}`}
+                      >
+                        {item.title}
                       </div>
                     ))}
-                    {items.length > 2 ? <div className="text-xs text-neutral-500">+{items.length - 2} more</div> : null}
+                    {items.length > 2 && (
+                      <div className="text-[10px] text-muted-foreground font-semibold">+ {items.length - 2} more</div>
+                    )}
                   </div>
                 </button>
               );
@@ -434,90 +646,193 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-md border border-line bg-white p-4">
-          <div>
-            <h3 className="text-lg font-semibold">{hoveredDate ? `Events on ${formatLongDate(hoveredDate)}` : "Date details"}</h3>
-            <p className="mt-1 text-sm text-neutral-500">This panel stays stable while you scan the month grid.</p>
+        {/* Date Inspector Panel (Span 1) */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+          <div className="border-b border-border/60 pb-3">
+            <h3 className="font-bold text-sm text-foreground">
+              {hoveredDate ? `Events for ${formatLongDate(hoveredDate)}` : "Date Event Details"}
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">Detailed view of selected day's commitments</p>
           </div>
-          <div className="mt-4 space-y-3">
+
+          <div className="space-y-3">
             {hoveredEvents.map((event) => (
-              <div className="rounded border border-line p-3" key={event.id}>
-                <div className="font-medium">{event.title}</div>
-                <div className="mt-1 text-sm text-neutral-500">{event.description ?? event.sourceLabel}</div>
-                <div className="mt-2 text-xs uppercase tracking-[0.14em] text-neutral-500">{event.priority} · {event.status.replace(/_/g, " ")}</div>
-              </div>
-            ))}
-            {hoveredDate && hoveredEvents.length === 0 ? <p className="text-sm text-neutral-500">Nothing scheduled for this date.</p> : null}
-            {!hoveredDate ? <p className="text-sm text-neutral-500">Hover a calendar date to inspect its events.</p> : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
-        <form className="grid gap-3 rounded-md border border-line bg-white p-4" onSubmit={createReminder}>
-          <div>
-            <h3 className="text-lg font-semibold">Add reminder</h3>
-            <p className="mt-1 text-sm text-neutral-500">Create a lightweight manual event that joins the same dashboard timeline.</p>
-          </div>
-          <label className="grid gap-2 text-sm">
-            <span>Reminder title</span>
-            <input aria-label="Reminder title" className="rounded border border-line px-3 py-2" onChange={(event) => setReminderTitle(event.target.value)} required value={reminderTitle} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Reminder date</span>
-            <input aria-label="Reminder date" className="rounded border border-line px-3 py-2" onChange={(event) => setReminderDate(event.target.value)} required type="date" value={reminderDate} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Reminder notes</span>
-            <textarea aria-label="Reminder notes" className="rounded border border-line px-3 py-2" onChange={(event) => setReminderNotes(event.target.value)} value={reminderNotes} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Reminder priority</span>
-            <select aria-label="Reminder priority" className="rounded border border-line px-3 py-2" onChange={(event) => setReminderPriority(event.target.value as DashboardPriority)} value={reminderPriority}>
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
-          </label>
-          <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-white" type="submit">
-            Add reminder
-          </button>
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        </form>
-
-        <div className="rounded-md border border-line bg-white p-4">
-          <div>
-            <h3 className="text-lg font-semibold">Manual reminders</h3>
-            <p className="mt-1 text-sm text-neutral-500">Quick actions stay here; the calendar and agenda inherit the same reminder data.</p>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {dashboard.manualReminders.map((reminder) => (
-              <div className="rounded border border-line p-3" key={reminder.id}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="font-medium">{reminder.title}</div>
-                    <div className="mt-1 text-sm text-neutral-500">{reminder.notes ?? reminder.date}</div>
-                  </div>
-                  {reminder.status !== "done" ? (
-                    <button
-                      aria-label={`Mark ${reminder.title} done`}
-                      className="rounded border border-line px-3 py-2 text-sm"
-                      onClick={() => markReminderDone(reminder.id)}
-                      type="button"
-                    >
-                      Mark done
-                    </button>
-                  ) : (
-                    <span className="text-xs uppercase tracking-[0.14em] text-neutral-500">Done</span>
-                  )}
+              <div key={event.id} className="rounded-xl border border-border/80 bg-muted/20 p-3.5 space-y-1 text-xs">
+                <div className="font-bold text-foreground">{event.title}</div>
+                <div className="text-muted-foreground">{event.description ?? event.sourceLabel}</div>
+                <div className="pt-1 flex items-center justify-between text-[10px]">
+                  <span className="font-semibold uppercase tracking-wider text-primary">{event.priority} priority</span>
+                  <span className="font-mono text-muted-foreground">{event.status.replace(/_/g, " ")}</span>
                 </div>
               </div>
             ))}
-            {dashboard.manualReminders.length === 0 ? <p className="text-sm text-neutral-500">No manual reminders yet.</p> : null}
+
+            {hoveredDate && hoveredEvents.length === 0 && (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                No events or deadlines scheduled for this date.
+              </div>
+            )}
+
+            {!hoveredDate && (
+              <div className="py-8 text-center text-xs text-muted-foreground">
+                Hover over any calendar date to inspect its events and deadlines.
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Manual Reminders Section */}
+      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-border/60 pb-3">
+          <div>
+            <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
+              <Bell className="h-4 w-4 text-primary" /> Lightweight Workspace Reminders
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">Quick manual reminders integrated into the operational timeline</p>
+          </div>
+          <button
+            onClick={() => setIsReminderModalOpen(true)}
+            className="inline-flex items-center gap-1 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 px-3 py-1.5 text-xs font-bold transition-all"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Reminder
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {dashboard.manualReminders.map((reminder) => {
+            const isDone = reminder.status === "done";
+            return (
+              <div
+                key={reminder.id}
+                className={`rounded-xl border p-4 flex flex-col justify-between transition-all ${
+                  isDone ? "border-border/40 bg-muted/20 opacity-60" : "border-border/80 bg-background shadow-xs"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-foreground">{reminder.title}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                        reminder.priority === "high"
+                          ? "bg-rose-100 text-rose-700"
+                          : reminder.priority === "medium"
+                          ? "bg-amber-100 text-amber-700"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {reminder.priority}
+                    </span>
+                  </div>
+                  {reminder.notes && <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">{reminder.notes}</p>}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between pt-2 border-t border-border/40 text-xs">
+                  <span className="text-muted-foreground font-mono text-[11px]">Due: {reminder.date}</span>
+                  {!isDone ? (
+                    <button
+                      onClick={() => markReminderDone(reminder.id)}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Mark Done
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground">Completed</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {dashboard.manualReminders.length === 0 && (
+            <div className="col-span-full py-8 text-center text-xs text-muted-foreground">
+              No manual reminders added yet. Click 'Add Reminder' to create a lightweight reminder.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* CREATE REMINDER MODAL DIALOG */}
+      <Dialog open={isReminderModalOpen} onOpenChange={setIsReminderModalOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Bell className="h-5 w-5 text-primary" /> Create Workspace Reminder
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Add a lightweight manual reminder that integrates directly into your agenda & calendar.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form className="space-y-4 mt-3" onSubmit={createReminder}>
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Reminder Title *</label>
+              <input
+                required
+                value={reminderTitle}
+                onChange={(e) => setReminderTitle(e.target.value)}
+                placeholder="e.g. Follow up with client regarding project scope"
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Target Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={reminderDate}
+                  onChange={(e) => setReminderDate(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Priority Level</label>
+                <select
+                  value={reminderPriority}
+                  onChange={(e) => setReminderPriority(e.target.value as DashboardPriority)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="low">Low Priority</option>
+                  <option value="medium">Medium Priority</option>
+                  <option value="high">High Priority</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Notes & Context</label>
+              <textarea
+                rows={3}
+                value={reminderNotes}
+                onChange={(e) => setReminderNotes(e.target.value)}
+                placeholder="Optional notes or context..."
+                className="w-full rounded-xl border border-input bg-background p-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setIsReminderModalOpen(false)}
+                className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isCreatingReminder}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                {isCreatingReminder ? "Saving..." : "Save Reminder"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
