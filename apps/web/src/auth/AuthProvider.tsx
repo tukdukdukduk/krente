@@ -117,6 +117,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return startActivityTracking();
   }, []);
 
+  // Handle unauthorized event (401 token expiry)
+  useEffect(() => {
+    function handleUnauthorized() {
+      logout();
+    }
+    window.addEventListener("centralee:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("centralee:unauthorized", handleUnauthorized);
+  }, [logout]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       isLoading,
