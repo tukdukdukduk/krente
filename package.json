@@ -14,7 +14,8 @@
     "dev:web": "npm run dev -w @centralee/web",
     "dev:worker": "npm run dev -w @centralee/worker",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "ship": "./deploy.sh"
   },
   "engines": {
     "node": ">=22.12"
