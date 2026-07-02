@@ -1,4 +1,4 @@
-import type { ClientSummary, CreateClient, Lead, LeadClientConversion, LeadSource } from "@centralee/shared";
+import type { ClientSummary, CreateClient, Lead, LeadSource } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -12,7 +12,6 @@ import {
 import { apiGet, apiPost } from "../lib/apiClient";
 
 const chartColors = ["#165c4a", "#d89122", "#3d6fb6", "#8b5a2b", "#7d6a55", "#222222"];
-const costTypes = ["free", "paid", "mixed"] as const;
 const MANUAL_SOURCE_ID = "manual";
 
 type ChartDatum = {
@@ -68,32 +67,11 @@ function PieChart({ data, emptyLabel }: { data: ChartDatum[]; emptyLabel: string
   );
 }
 
-function addClientToSummary(current: ClientSummary | null, created: ClientSummary["items"][number]): ClientSummary {
-  const items = [created, ...(current?.items ?? [])].sort((a, b) => b.totalExpectedRevenue - a.totalExpectedRevenue);
-
-  return {
-    items,
-    totals: {
-      totalClients: items.length,
-      totalExpectedRevenue: items.reduce((sum, item) => sum + item.totalExpectedRevenue, 0),
-      totalPaid: items.reduce((sum, item) => sum + item.totalPaid, 0),
-      totalOutstanding: items.reduce((sum, item) => sum + item.totalOutstanding, 0)
-    },
-    revenueMix: items
-      .map((item) => ({
-        clientId: item.id,
-        clientName: item.name,
-        value: item.totalExpectedRevenue
-      }))
-      .sort((a, b) => b.value - a.value)
-  };
-}
-
 export function ClientsPage() {
   const { token } = useAuth();
   const [summary, setSummary] = useState<ClientSummary | null>(null);
   const [sources, setSources] = useState<LeadSource[]>([]);
-  const [pipelineLeads, setPipelineLeads] = useState<Lead[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
   const [error, setError] = useState("");
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -105,26 +83,27 @@ export function ClientsPage() {
   const [selectedSourceId, setSelectedSourceId] = useState(MANUAL_SOURCE_ID);
   const [sourceName, setSourceName] = useState("Manual");
   const [sourceCostType, setSourceCostType] = useState<CreateClient["sourceCostType"]>("free");
-  const [acquisitionCost, setAcquisitionCost] = useState("");
   const [expectedRevenue, setExpectedRevenue] = useState("");
   const [selectedLeadId, setSelectedLeadId] = useState("");
+
+  async function loadData(authToken: string) {
+    const [clientSummary, leadSources, nextLeads] = await Promise.all([
+      apiGet<ClientSummary>("/v1/clients", authToken),
+      apiGet<LeadSource[]>("/v1/lead-sources", authToken),
+      apiGet<Lead[]>("/v1/leads", authToken)
+    ]);
+
+    setSummary(clientSummary);
+    setSources(leadSources);
+    setLeads(nextLeads);
+  }
 
   useEffect(() => {
     if (!token) {
       return;
     }
 
-    Promise.all([
-      apiGet<ClientSummary>("/v1/clients", token),
-      apiGet<LeadSource[]>("/v1/lead-sources", token),
-      apiGet<Lead[]>("/v1/pipeline", token)
-    ])
-      .then(([clientSummary, leadSources, leads]) => {
-        setSummary(clientSummary);
-        setSources(leadSources);
-        setPipelineLeads(leads);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load clients."));
+    loadData(token).catch((err) => setError(err instanceof Error ? err.message : "Could not load clients."));
   }, [token]);
 
   const revenueMix = useMemo<ChartDatum[]>(
@@ -132,15 +111,12 @@ export function ClientsPage() {
     [summary]
   );
   const convertibleLeads = useMemo(
-    () =>
-      pipelineLeads.filter(
-        (lead) => lead.pipelineStage === "won" && lead.pipelineStatus === "won" && !lead.clientId
-      ),
-    [pipelineLeads]
+    () => leads.filter((lead) => lead.leadStatus !== "archived" && !lead.clientId),
+    [leads]
   );
-  const selectedSource = useMemo(
-    () => sources.find((source) => source.id === selectedSourceId) ?? null,
-    [selectedSourceId, sources]
+  const selectedLead = useMemo(
+    () => convertibleLeads.find((lead) => lead.id === selectedLeadId) ?? null,
+    [convertibleLeads, selectedLeadId]
   );
 
   function resetComposer() {
@@ -152,7 +128,6 @@ export function ClientsPage() {
     setSelectedSourceId(MANUAL_SOURCE_ID);
     setSourceName("Manual");
     setSourceCostType("free");
-    setAcquisitionCost("");
     setExpectedRevenue("");
     setSelectedLeadId("");
     setIsSaving(false);
@@ -164,7 +139,7 @@ export function ClientsPage() {
     setIsComposerOpen(true);
   }
 
-  function closeComposer(nextOpen: boolean) {
+  function handleComposerOpenChange(nextOpen: boolean) {
     setIsComposerOpen(nextOpen);
     if (!nextOpen) {
       resetComposer();
@@ -201,36 +176,18 @@ export function ClientsPage() {
     try {
       if (clientMode === "lead") {
         if (!selectedLeadId) {
-          setError("Choose a won lead to convert.");
+          setError("Choose a lead to convert.");
           setIsSaving(false);
           return;
         }
 
-        const conversion = await apiPost<LeadClientConversion>(
-          `/v1/pipeline/${selectedLeadId}/convert-to-client`,
-          {},
-          token
-        );
-        setSummary((current) => addClientToSummary(current, {
-          ...conversion.client,
-          sourceName: conversion.lead.sourceName,
-          sourceCostType: conversion.lead.sourceCostType,
-          acquisitionCost: conversion.lead.acquisitionCost,
-          totalExpectedRevenue: conversion.lead.value,
-          totalPaid: 0,
-          totalOutstanding: conversion.lead.value,
-          quality: "new"
-        }));
-        setPipelineLeads((current) =>
-          current.map((lead) =>
-            lead.id === conversion.lead.id ? { ...lead, clientId: conversion.client.id, leadStatus: conversion.lead.leadStatus } : lead
-          )
-        );
-        closeComposer(false);
+        await apiPost(`/v1/pipeline/${selectedLeadId}/convert-to-client`, {}, token);
+        await loadData(token);
+        handleComposerOpenChange(false);
         return;
       }
 
-      const created = await apiPost<ClientSummary["items"][number]>(
+      await apiPost(
         "/v1/clients",
         {
           name,
@@ -239,14 +196,13 @@ export function ClientsPage() {
           phone: phone || undefined,
           sourceName,
           sourceCostType,
-          acquisitionCost: acquisitionCost ? Number(acquisitionCost) : 0,
           totalExpectedRevenue: expectedRevenue ? Number(expectedRevenue) : 0
         },
         token
       );
 
-      setSummary((current) => addClientToSummary(current, created));
-      closeComposer(false);
+      await loadData(token);
+      handleComposerOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create client.");
       setIsSaving(false);
@@ -261,7 +217,7 @@ export function ClientsPage() {
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
             <h2 className="mt-2 text-3xl font-semibold">Clients</h2>
             <p className="mt-3 text-neutral-600">
-              Keep active clients, expected revenue, payment progress, and acquisition context in one place. Add a fresh client directly or convert a won lead when the relationship already started in pipeline.
+              Keep active clients, expected revenue, payment progress, and acquisition context in one place. Add a fresh client directly or convert any lead into a won client from the same modal.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -340,7 +296,7 @@ export function ClientsPage() {
                     <div className="flex flex-col gap-3 px-4 py-8 text-sm text-neutral-600">
                       <div>
                         <p className="font-medium text-ink">No clients yet.</p>
-                        <p className="mt-1">Create a new client with a tracked acquisition source, or convert a won lead directly from the same modal.</p>
+                        <p className="mt-1">Create a new client with a tracked source, or pick any lead and convert it here. Acquisition cost will be split automatically from the source across all clients tied to it.</p>
                       </div>
                       <div className="flex flex-wrap gap-3">
                         <button className="rounded border border-line px-3 py-2 font-medium text-ink transition-colors hover:bg-neutral-50" onClick={openComposer} type="button">
@@ -372,12 +328,12 @@ export function ClientsPage() {
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
 
-      <Dialog onOpenChange={closeComposer} open={isComposerOpen}>
+      <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Add client</DialogTitle>
             <DialogDescription>
-              Choose whether this is a fresh client or somebody who already came through leads and pipeline.
+              Choose whether this is a fresh client or an existing lead you want to convert. Source cost allocation is automatic.
             </DialogDescription>
           </DialogHeader>
 
@@ -389,7 +345,7 @@ export function ClientsPage() {
                 type="button"
               >
                 New client
-                <div className="mt-1 text-xs font-normal text-neutral-500">Create the client directly and choose the source they came from.</div>
+                <div className="mt-1 text-xs font-normal text-neutral-500">Create a direct client and choose the source they came from.</div>
               </button>
               <button
                 className={`rounded border px-4 py-3 text-left text-sm font-semibold transition-colors ${clientMode === "lead" ? "border-accent bg-accent/5 text-accent" : "border-line text-ink hover:bg-neutral-50"}`}
@@ -397,7 +353,7 @@ export function ClientsPage() {
                 type="button"
               >
                 From leads
-                <div className="mt-1 text-xs font-normal text-neutral-500">Pick a won lead and convert it into a client record.</div>
+                <div className="mt-1 text-xs font-normal text-neutral-500">Pick any existing lead and convert it into a won client.</div>
               </button>
             </div>
 
@@ -437,33 +393,25 @@ export function ClientsPage() {
                 </label>
                 <label className="grid gap-2 text-sm">
                   <span>Source cost type</span>
-                  <select
+                  <input
                     aria-label="Client source cost type"
-                    className="rounded border border-line px-3 py-2"
-                    disabled={Boolean(selectedSource)}
-                    onChange={(event) => setSourceCostType(event.target.value as CreateClient["sourceCostType"])}
-                    value={sourceCostType}
-                  >
-                    {costTypes.map((costType) => (
-                      <option key={costType} value={costType}>
-                        {titleCase(costType)}
-                      </option>
-                    ))}
-                  </select>
+                    className="rounded border border-line bg-neutral-50 px-3 py-2 text-neutral-600"
+                    readOnly
+                    value={titleCase(sourceCostType)}
+                  />
                 </label>
-                <label className="grid gap-2 text-sm">
-                  <span>Acquisition cost</span>
-                  <input aria-label="Client acquisition cost" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setAcquisitionCost(event.target.value)} type="number" value={acquisitionCost} />
-                </label>
-                <label className="grid gap-2 text-sm">
+                <label className="grid gap-2 text-sm md:col-span-2">
                   <span>Expected revenue</span>
                   <input aria-label="Client expected revenue" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setExpectedRevenue(event.target.value)} type="number" value={expectedRevenue} />
                 </label>
+                <p className="text-sm text-neutral-500 md:col-span-2">
+                  Acquisition cost is calculated automatically by dividing the source spend across all clients from that source.
+                </p>
               </div>
             ) : (
               <div className="grid gap-3">
                 <label className="grid gap-2 text-sm">
-                  <span>Won lead</span>
+                  <span>Lead to convert</span>
                   <select
                     aria-label="Lead to convert"
                     className="rounded border border-line px-3 py-2"
@@ -471,7 +419,7 @@ export function ClientsPage() {
                     required
                     value={selectedLeadId}
                   >
-                    <option value="">Choose won lead</option>
+                    <option value="">Choose lead</option>
                     {convertibleLeads.map((lead) => (
                       <option key={lead.id} value={lead.id}>
                         {(lead.contactName ?? lead.title)} · {lead.sourceName} · INR {lead.value}
@@ -479,28 +427,24 @@ export function ClientsPage() {
                     ))}
                   </select>
                 </label>
-                {selectedLeadId ? (
+                {selectedLead ? (
                   <div className="rounded border border-line bg-neutral-50 p-4 text-sm text-neutral-600">
-                    {(() => {
-                      const selectedLead = convertibleLeads.find((lead) => lead.id === selectedLeadId);
-                      if (!selectedLead) {
-                        return null;
-                      }
-
-                      return (
-                        <div className="space-y-1">
-                          <p className="font-medium text-ink">{selectedLead.contactName ?? selectedLead.title}</p>
-                          <p>Pipeline title: {selectedLead.title}</p>
-                          <p>Source: {selectedLead.sourceName} ({titleCase(selectedLead.sourceCostType)})</p>
-                          <p>Expected revenue: INR {selectedLead.value}</p>
-                        </div>
-                      );
-                    })()}
+                    <div className="space-y-1">
+                      <p className="font-medium text-ink">{selectedLead.contactName ?? selectedLead.title}</p>
+                      <p>Lead title: {selectedLead.title}</p>
+                      <p>Current lead status: {titleCase(selectedLead.leadStatus)}</p>
+                      <p>Pipeline stage: {selectedLead.pipelineStage ? titleCase(selectedLead.pipelineStage) : "Not in pipeline yet"}</p>
+                      <p>Source: {selectedLead.sourceName} ({titleCase(selectedLead.sourceCostType)})</p>
+                      <p>Expected revenue: INR {selectedLead.value}</p>
+                    </div>
                   </div>
                 ) : null}
                 {!convertibleLeads.length ? (
-                  <p className="text-sm text-neutral-500">No won leads are ready for conversion yet. Move a lead to won in pipeline first.</p>
+                  <p className="text-sm text-neutral-500">No leads available for conversion yet.</p>
                 ) : null}
+                <p className="text-sm text-neutral-500">
+                  Converting here will mark the lead as won, close it in leads, and create the client record automatically.
+                </p>
               </div>
             )}
 
@@ -508,11 +452,6 @@ export function ClientsPage() {
               <button className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60" disabled={isSaving || (clientMode === "lead" && !convertibleLeads.length)} type="submit">
                 {isSaving ? "Saving..." : clientMode === "lead" ? "Convert to client" : "Save client"}
               </button>
-              <p className="text-sm text-neutral-500">
-                {clientMode === "lead"
-                  ? "Lead details will carry into the client record automatically."
-                  : "Pick a tracked source so acquisition reporting stays clean."}
-              </p>
             </div>
           </form>
         </DialogContent>

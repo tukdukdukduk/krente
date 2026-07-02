@@ -3145,18 +3145,19 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         };
       }
 
-      if (lead.pipelineStatus !== "won" && lead.pipelineStage !== "won") {
-        throw new Error(`Lead ${leadId} must be won before converting to client`);
-      }
-
       const clientId = crypto.randomUUID();
       const now = new Date().toISOString();
+      const enteredPipelineAt = lead.enteredPipelineAt ?? now;
 
       await commit(env, [
         createWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, clientFields(workspaceId, clientId, userId, lead, now)),
         patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, {
           clientId: { stringValue: clientId },
           leadStatus: { stringValue: "closed" },
+          pipelineStatus: { stringValue: "won" },
+          pipelineStage: { stringValue: "won" },
+          enteredPipelineAt: { stringValue: enteredPipelineAt },
+          wonAt: { stringValue: lead.wonAt ?? now },
           updatedAt: { stringValue: now },
           updatedBy: { stringValue: userId }
         })

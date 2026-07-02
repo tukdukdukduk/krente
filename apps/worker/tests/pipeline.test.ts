@@ -991,7 +991,7 @@ describe("growth routes", () => {
     });
   });
 
-  it("converts a won lead into a client record", async () => {
+  it("converts a lead into a client record", async () => {
     const store = createStore({
       convertLeadToClient: vi.fn().mockResolvedValue({
         lead: {

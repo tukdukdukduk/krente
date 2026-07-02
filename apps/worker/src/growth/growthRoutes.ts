@@ -990,7 +990,7 @@ export async function routeGrowthRequest(
 
     if (parts[0] === "v1" && parts[1] === "pipeline" && parts[2] && parts[3] === "convert-to-client" && parts.length === 4) {
       if (request.method !== "POST") {
-        return errorResponse("method_not_allowed", "Use POST to convert a won lead into a client.", 405);
+        return errorResponse("method_not_allowed", "Use POST to convert a lead into a client.", 405);
       }
 
       const conversion = await store.convertLeadToClient(workspaceId, parts[2], user.uid);
