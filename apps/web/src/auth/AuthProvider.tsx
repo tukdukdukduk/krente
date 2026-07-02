@@ -4,6 +4,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { apiGet } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 import { clearWorkspaceSnapshots } from "../lib/workspaceSnapshots";
+import { triggerBackgroundSync } from "../lib/syncWorkspaceData";
 import {
   clearStoredSessionSnapshot,
   loadStoredSessionSnapshot,
@@ -73,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session: nextSession,
       cachedAt: Date.now()
     });
+    triggerBackgroundSync(idToken, nextSession.profile?.username ?? "default");
 
     return nextSession;
   }, []);

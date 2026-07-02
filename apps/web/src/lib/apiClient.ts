@@ -1,3 +1,5 @@
+import { triggerBackgroundSync } from "./syncWorkspaceData";
+
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8787";
 
 type ApiSuccess<T> = {
@@ -33,7 +35,11 @@ export async function apiPost<T>(path: string, body: unknown, token?: string): P
     body: JSON.stringify(body)
   });
 
-  return parseResponse<T>(response);
+  const result = await parseResponse<T>(response);
+  if (token) {
+    triggerBackgroundSync(token);
+  }
+  return result;
 }
 
 export async function apiPatch<T>(path: string, body: unknown, token?: string): Promise<T> {
@@ -46,7 +52,11 @@ export async function apiPatch<T>(path: string, body: unknown, token?: string): 
     body: JSON.stringify(body)
   });
 
-  return parseResponse<T>(response);
+  const result = await parseResponse<T>(response);
+  if (token) {
+    triggerBackgroundSync(token);
+  }
+  return result;
 }
 
 export async function apiDelete<T>(path: string, token?: string): Promise<T> {
@@ -55,5 +65,9 @@ export async function apiDelete<T>(path: string, token?: string): Promise<T> {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined
   });
 
-  return parseResponse<T>(response);
+  const result = await parseResponse<T>(response);
+  if (token) {
+    triggerBackgroundSync(token);
+  }
+  return result;
 }
