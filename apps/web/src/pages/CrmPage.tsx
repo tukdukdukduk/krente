@@ -1,7 +1,43 @@
 import type { CrmSummary } from "@centralee/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet } from "../lib/apiClient";
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  Users,
+  DollarSign,
+  TrendingUp,
+  Clock,
+  Search,
+  XCircle,
+  Plus,
+  ArrowRight,
+  ExternalLink,
+  FileText,
+  Receipt,
+  ShieldCheck,
+  Calendar,
+  Briefcase,
+  Layers,
+  Activity,
+  Sparkles,
+  ChevronRight,
+  FolderKanban,
+  UserCheck,
+  Zap,
+  CheckCircle2,
+  AlertCircle
+} from "lucide-react";
+
+const CRM_PAGE_SNAPSHOT_NAME = "crm-page-v2";
 
 const emptySummary: CrmSummary = {
   metrics: {
@@ -14,17 +50,13 @@ const emptySummary: CrmSummary = {
   timeline: []
 };
 
-function money(value: number) {
-  return `INR ${value}`;
+function formatINR(value: number) {
+  return `₹${value.toLocaleString("en-IN")}`;
 }
 
 function titleCase(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
-
-import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
-
-const CRM_PAGE_SNAPSHOT_NAME = "crm-page-v1";
 
 export function CrmPage() {
   const { token, session } = useAuth();
@@ -32,17 +64,21 @@ export function CrmPage() {
   const [summary, setSummary] = useState<CrmSummary>(emptySummary);
   const [error, setError] = useState("");
 
+  // Filter & Search state
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState<string>("all");
+  const [isQuickLauncherOpen, setIsQuickLauncherOpen] = useState(false);
+
   useEffect(() => {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     // 1. Instant local render (0ms)
-    const cached = loadWorkspaceSnapshot<CrmSummary>(
-      snapshotScope,
-      CRM_PAGE_SNAPSHOT_NAME,
-      { safeParse: (input: unknown) => (input && typeof input === "object" && "metrics" in input ? { success: true, data: input as CrmSummary } : { success: false }) }
-    );
+    const cached = loadWorkspaceSnapshot<CrmSummary>(snapshotScope, CRM_PAGE_SNAPSHOT_NAME, {
+      safeParse: (input: unknown) =>
+        input && typeof input === "object" && "metrics" in input
+          ? { success: true, data: input as CrmSummary }
+          : { success: false }
+    });
     if (cached) {
       setSummary(cached);
     }
@@ -56,88 +92,435 @@ export function CrmPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load CRM."));
   }, [snapshotScope, token]);
 
+  // Breakdown metrics
+  const totals = useMemo(() => {
+    const leads = summary.relationships.filter((r) => r.kind === "lead").length;
+    const pipeline = summary.relationships.filter((r) => r.kind === "pipeline").length;
+    const clients = summary.relationships.filter((r) => r.kind === "client").length;
+    const totalExpected = summary.relationships.reduce((acc, r) => acc + (r.expectedValue || 0), 0);
+    const totalPaid = summary.relationships.reduce((acc, r) => acc + (r.paidValue || 0), 0);
+
+    return {
+      leads,
+      pipeline,
+      clients,
+      totalExpected,
+      totalPaid
+    };
+  }, [summary.relationships]);
+
+  // Filtered relationship list
+  const filteredRelationships = useMemo(() => {
+    return summary.relationships.filter((r) => {
+      const term = searchTerm.toLowerCase().trim();
+      const matchesSearch =
+        !term ||
+        r.name.toLowerCase().includes(term) ||
+        (r.sourceName && r.sourceName.toLowerCase().includes(term)) ||
+        (r.projectNames && r.projectNames.some((p) => p.toLowerCase().includes(term)));
+
+      if (!matchesSearch) return false;
+
+      if (activeTab === "lead") return r.kind === "lead";
+      if (activeTab === "pipeline") return r.kind === "pipeline";
+      if (activeTab === "client") return r.kind === "client";
+      return true;
+    });
+  }, [summary.relationships, searchTerm, activeTab]);
+
+  function getEventIcon(type: string) {
+    switch (type) {
+      case "lead_created":
+        return <Users className="h-3.5 w-3.5 text-blue-500" />;
+      case "pipeline_updated":
+        return <TrendingUp className="h-3.5 w-3.5 text-indigo-500" />;
+      case "client_created":
+        return <UserCheck className="h-3.5 w-3.5 text-emerald-500" />;
+      case "project_created":
+        return <Briefcase className="h-3.5 w-3.5 text-purple-500" />;
+      case "invoice_created":
+      case "invoice_paid":
+        return <Receipt className="h-3.5 w-3.5 text-emerald-600" />;
+      case "contract_sent":
+      case "contract_signed":
+        return <ShieldCheck className="h-3.5 w-3.5 text-amber-500" />;
+      case "meeting_requested":
+        return <Calendar className="h-3.5 w-3.5 text-pink-500" />;
+      default:
+        return <Activity className="h-3.5 w-3.5 text-primary" />;
+    }
+  }
+
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">CRM</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          One relationship view across leads, pipeline, clients, projects, invoices, contracts, payments, and meetings.
-        </p>
-      </div>
+    <section className="space-y-8 pb-12">
+      {/* Header & Quick Action Launcher */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <Sparkles className="h-3 w-3" /> Workspace Command Center
+            </span>
+          </div>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">CRM Command Center</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Unified relationship matrix connecting leads, pipeline deals, active clients, projects, invoices, contracts, and activity streams.
+          </p>
+        </div>
 
-      <div className="grid gap-3 md:grid-cols-4">
-        <Metric label="Relationships" value={summary.metrics.totalRelationships} />
-        <Metric label="Active clients" value={summary.metrics.activeClients} />
-        <Metric label="Pipeline value" value={money(summary.metrics.pipelineValue)} />
-        <Metric label="Outstanding" value={money(summary.metrics.outstandingValue)} />
-      </div>
-
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-      <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-neutral-500">
-            <tr>
-              <th className="p-3">Relationship</th>
-              <th className="p-3">Source</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Projects</th>
-              <th className="p-3">Money</th>
-            </tr>
-          </thead>
-          <tbody>
-            {summary.relationships.map((relationship) => (
-              <tr className="border-b border-line last:border-0" key={relationship.id}>
-                <td className="p-3">
-                  <div className="font-medium">{relationship.name}</div>
-                  <div className="text-neutral-500">{titleCase(relationship.kind)}</div>
-                </td>
-                <td className="p-3">{relationship.sourceName ?? "Unknown"}</td>
-                <td className="p-3">{titleCase(relationship.status)}</td>
-                <td className="p-3">{relationship.projectNames.join(", ") || "No projects yet"}</td>
-                <td className="p-3">
-                  <div>Expected: {money(relationship.expectedValue)}</div>
-                  <div className="text-neutral-500">Paid: {money(relationship.paidValue)}</div>
-                  <div className="text-neutral-500">Outstanding: {money(relationship.outstandingValue)}</div>
-                </td>
-              </tr>
-            ))}
-            {summary.relationships.length === 0 ? (
-              <tr>
-                <td className="p-4 text-neutral-500" colSpan={5}>
-                  No relationships yet. Add leads, move opportunities through pipeline, or convert won work into clients.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="rounded-md border border-line bg-white p-4">
-        <h3 className="text-lg font-semibold">Relationship timeline</h3>
-        <div className="mt-4 space-y-3">
-          {summary.timeline.map((event) => (
-            <div className="border-b border-line pb-3 last:border-0 last:pb-0" key={event.id}>
-              <div className="font-medium">{event.title}</div>
-              <div className="text-sm text-neutral-500">
-                {event.relationshipName ?? "Workspace"} - {event.occurredAt.slice(0, 10)}
-                {typeof event.amount === "number" ? ` - ${money(event.amount)}` : ""}
-              </div>
-            </div>
-          ))}
-          {summary.timeline.length === 0 ? <p className="text-sm text-neutral-500">Activity will appear as the workspace moves.</p> : null}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setIsQuickLauncherOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
+            type="button"
+          >
+            <Zap className="h-4 w-4" />
+            Quick Actions
+          </button>
         </div>
       </div>
-    </section>
-  );
-}
 
-function Metric({ label, value }: { label: string; value: number | string }) {
-  return (
-    <div className="rounded-md border border-line bg-white p-4">
-      <p className="text-sm text-neutral-500">{label}</p>
-      <p className="mt-3 text-2xl font-semibold">{value}</p>
-    </div>
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* 4 Executive KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Relationships</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+              <Users className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{summary.metrics.totalRelationships}</span>
+            <span className="text-xs text-muted-foreground">accounts</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {totals.leads} Leads · {totals.pipeline} Pipeline · {totals.clients} Clients
+          </p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active Clients</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
+              <UserCheck className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{summary.metrics.activeClients}</span>
+            <span className="text-xs font-semibold text-emerald-600">active</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Revenue generating client accounts</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pipeline Value</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 group-hover:scale-110 transition-transform">
+              <TrendingUp className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.metrics.pipelineValue)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Active deals in pipeline motion</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Outstanding Balance</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
+              <DollarSign className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-amber-600">{formatINR(summary.metrics.outstandingValue)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Uncollected client balances</p>
+        </div>
+      </div>
+
+      {/* Main Relationship Matrix & Activity Stream Layout */}
+      <div className="grid gap-8 lg:grid-cols-3">
+        {/* Relationship Matrix (Span 2) */}
+        <div className="lg:col-span-2 space-y-4">
+          <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+            {/* Toolbar */}
+            <div className="p-5 border-b border-border/60 space-y-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Search by relationship name, source, or project..."
+                    className="w-full rounded-xl border border-input bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                  />
+                  {searchTerm && (
+                    <button onClick={() => setSearchTerm("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                      <XCircle className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="text-xs text-muted-foreground font-medium">
+                  Showing <span className="font-semibold text-foreground">{filteredRelationships.length}</span> of {summary.relationships.length} relationships
+                </div>
+              </div>
+
+              {/* Stage Filter Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {[
+                  { id: "all", label: `All (${summary.relationships.length})` },
+                  { id: "lead", label: `Leads (${totals.leads})` },
+                  { id: "pipeline", label: `Pipeline (${totals.pipeline})` },
+                  { id: "client", label: `Clients (${totals.clients})` }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0 transition-all ${
+                      activeTab === tab.id
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm border-collapse">
+                <thead className="bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+                  <tr>
+                    <th className="px-5 py-3.5">Relationship</th>
+                    <th className="px-5 py-3.5">Source & Stage</th>
+                    <th className="px-5 py-3.5">Linked Deliverables</th>
+                    <th className="px-5 py-3.5">Financial Health (Expected / Paid / Due)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {filteredRelationships.map((rel) => {
+                    const totalVal = rel.expectedValue || 1;
+                    const paidPercent = Math.min(100, Math.round(((rel.paidValue || 0) / totalVal) * 100));
+
+                    return (
+                      <tr key={rel.id} className="group hover:bg-muted/30 transition-colors">
+                        {/* Name & Kind */}
+                        <td className="px-5 py-4">
+                          <div className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                            {rel.kind === "client" ? (
+                              <UserCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+                            ) : rel.kind === "pipeline" ? (
+                              <TrendingUp className="h-4 w-4 text-blue-500 shrink-0" />
+                            ) : (
+                              <Users className="h-4 w-4 text-slate-500 shrink-0" />
+                            )}
+                            {rel.name}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5">
+                            Status: <span className="font-medium text-foreground">{titleCase(rel.status)}</span>
+                          </div>
+                        </td>
+
+                        {/* Source & Stage */}
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                              rel.kind === "client"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40"
+                                : rel.kind === "pipeline"
+                                ? "bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40"
+                                : "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800"
+                            }`}
+                          >
+                            {titleCase(rel.kind)}
+                          </span>
+                          <div className="text-xs text-muted-foreground mt-1">
+                            Source: <span className="font-medium text-foreground">{rel.sourceName ?? "Direct / Organic"}</span>
+                          </div>
+                        </td>
+
+                        {/* Linked Projects */}
+                        <td className="px-5 py-4">
+                          {rel.projectNames && rel.projectNames.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {rel.projectNames.map((proj, idx) => (
+                                <span key={idx} className="inline-flex items-center gap-1 rounded-md bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 text-[11px] font-semibold">
+                                  <FolderKanban className="h-3 w-3" /> {proj}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-muted-foreground italic">No projects yet</span>
+                          )}
+                        </td>
+
+                        {/* Financial Bar */}
+                        <td className="px-5 py-4 min-w-[200px]">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-foreground">{formatINR(rel.expectedValue)}</span>
+                              <span className="text-muted-foreground text-[11px]">
+                                Paid: <strong className="text-emerald-600">{formatINR(rel.paidValue)}</strong>
+                              </span>
+                            </div>
+
+                            {/* Progress Bar */}
+                            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-500 rounded-full transition-all duration-300"
+                                style={{ width: `${paidPercent}%` }}
+                              />
+                            </div>
+
+                            {rel.outstandingValue > 0 ? (
+                              <div className="text-[11px] text-amber-600 font-semibold flex items-center gap-1">
+                                <AlertCircle className="h-3 w-3" /> Due: {formatINR(rel.outstandingValue)}
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                                <CheckCircle2 className="h-3 w-3 text-emerald-500" /> Fully Paid / Settled
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+
+                  {filteredRelationships.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-12 text-center text-muted-foreground">
+                        <div className="flex flex-col items-center justify-center space-y-2">
+                          <Users className="h-8 w-8 text-muted-foreground/50" />
+                          <p className="text-sm font-semibold">No relationships found</p>
+                          <p className="text-xs max-w-xs text-muted-foreground">
+                            {searchTerm || activeTab !== "all"
+                              ? "Try adjusting your search filters."
+                              : "Start by adding leads or creating client accounts."}
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Real-Time Activity Stream (Span 1) */}
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <h3 className="font-bold text-foreground text-sm flex items-center gap-2">
+                <Activity className="h-4 w-4 text-primary" /> Real-Time Workspace Feed
+              </h3>
+              <span className="text-[11px] text-muted-foreground font-semibold">
+                {summary.timeline.length} events
+              </span>
+            </div>
+
+            <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
+              {summary.timeline.map((event) => (
+                <Link
+                  key={event.id}
+                  to={event.sourcePath}
+                  className="group block rounded-xl border border-border/60 bg-muted/20 p-3 hover:bg-muted/60 transition-all"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-background border border-border shrink-0 group-hover:scale-105 transition-transform">
+                      {getEventIcon(event.type)}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors flex items-center justify-between">
+                        <span className="truncate">{event.title}</span>
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
+                      </div>
+
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span className="truncate">{event.relationshipName ?? "Workspace"}</span>
+                        <span>{new Date(event.occurredAt).toLocaleDateString()}</span>
+                      </div>
+
+                      {typeof event.amount === "number" && event.amount > 0 && (
+                        <div className="mt-1 text-[11px] font-bold text-emerald-600">
+                          + {formatINR(event.amount)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+
+              {summary.timeline.length === 0 && (
+                <div className="py-8 text-center text-xs text-muted-foreground">
+                  No activity recorded yet. Events will appear as you manage leads, projects, and contracts.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* QUICK ACTIONS LAUNCHER DIALOG */}
+      <Dialog open={isQuickLauncherOpen} onOpenChange={setIsQuickLauncherOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Zap className="h-5 w-5 text-primary" /> Workspace Quick Launcher
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Jump directly into creating leads, managing pipeline deals, drafting contracts, or creating projects.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-2.5 mt-4">
+            {[
+              { title: "Add New Lead", desc: "Capture lead contact & source", href: "/leads", icon: Users, color: "text-blue-500" },
+              { title: "Manage Pipeline", desc: "Move deal stages & values", href: "/pipeline", icon: TrendingUp, color: "text-indigo-500" },
+              { title: "Client Accounts", desc: "View & onboard won clients", href: "/clients", icon: UserCheck, color: "text-emerald-500" },
+              { title: "Delivery & Projects", desc: "Manage scopes & tasks", href: "/projects", icon: FolderKanban, color: "text-purple-500" },
+              { title: "Contract Studio", desc: "Draft legal contracts & e-signatures", href: "/contracts", icon: ShieldCheck, color: "text-amber-500" },
+              { title: "Invoices & Billing", desc: "Issue invoices & payment links", href: "/invoices", icon: Receipt, color: "text-emerald-600" }
+            ].map((action, idx) => {
+              const Icon = action.icon;
+              return (
+                <Link
+                  key={idx}
+                  to={action.href}
+                  onClick={() => setIsQuickLauncherOpen(false)}
+                  className="flex items-center justify-between p-3 rounded-xl border border-border/80 bg-background hover:bg-muted/60 transition-all group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-lg bg-muted/50 ${action.color}`}>
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors">{action.title}</div>
+                      <div className="text-[11px] text-muted-foreground">{action.desc}</div>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:translate-x-1 transition-transform" />
+                </Link>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }
