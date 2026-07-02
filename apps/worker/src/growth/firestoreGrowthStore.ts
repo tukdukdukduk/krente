@@ -34,6 +34,7 @@ import type {
   MeetingNotification,
   MoneyEntry,
   MoneySummary,
+  PipelineSourcePerformance,
   PaymentMethod,
   Project,
   ProjectSubtask,
@@ -160,6 +161,23 @@ function readJson<T>(fields: Record<string, FirestoreValue> | undefined, key: st
   } catch {
     return fallback;
   }
+}
+
+function lastThreeMonths(reference = new Date()) {
+  return Array.from({ length: 3 }, (_, index) => {
+    const date = new Date(Date.UTC(reference.getUTCFullYear(), reference.getUTCMonth() - (2 - index), 1));
+    return date.toISOString().slice(0, 7);
+  });
+}
+
+function totalConversion(rows: Array<{ clientsWon: number; totalPipelineLeads: number }>) {
+  const leads = rows.reduce((sum, row) => sum + row.totalPipelineLeads, 0);
+  const clients = rows.reduce((sum, row) => sum + row.clientsWon, 0);
+  return leads > 0 ? (clients / leads) * 100 : 0;
+}
+
+function leadPerformanceMonth(lead: Lead) {
+  return (lead.wonAt ?? lead.updatedAt ?? lead.enteredPipelineAt ?? lead.createdAt ?? "").slice(0, 7);
 }
 
 async function firestoreFetch(env: Env, path: string, init: RequestInit = {}) {
@@ -327,6 +345,7 @@ function leadFromDocument(document: FirestoreDocument): Lead {
     pipelineStatus: (readString(fields, "pipelineStatus") as Lead["pipelineStatus"] | undefined) ?? "not_started",
     pipelineStage: pipelineStage ?? null,
     enteredPipelineAt: readString(fields, "enteredPipelineAt") ?? null,
+    wonAt: readString(fields, "wonAt") ?? null,
     nextFollowUpAt: readString(fields, "nextFollowUpAt"),
     lostReason: readString(fields, "lostReason"),
     clientId: readString(fields, "clientId"),
@@ -1210,6 +1229,7 @@ function leadFields(workspaceId: string, leadId: string, userId: string, input: 
     pipelineStatus: { stringValue: "not_started" },
     pipelineStage: { nullValue: null },
     enteredPipelineAt: { nullValue: null },
+    wonAt: { nullValue: null },
     nextFollowUpAt: stringValue(input.nextFollowUpAt),
     createdAt: { stringValue: now },
     updatedAt: { stringValue: now },
@@ -2752,6 +2772,117 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       };
     },
 
+    async getPipelineSourcePerformance(workspaceId): Promise<PipelineSourcePerformance> {
+      const [sources, leads] = await Promise.all([
+        this.listLeadSources(workspaceId),
+        this.listPipeline(workspaceId)
+      ]);
+
+      const months = lastThreeMonths();
+      const spendBySourceAndMonth = new Map<string, number>();
+      const leadsBySource = new Map<string, Lead[]>();
+
+      await Promise.all(
+        sources.map(async (source) => {
+          const plans = await this.listSourceSpendPlans(workspaceId, source.id);
+
+          for (const month of months) {
+            const totalPlanned = plans.reduce((sum, plan) => sum + occurrenceCountForMonth(plan, month) * plan.amount, 0);
+            spendBySourceAndMonth.set(`${source.id}:${month}`, totalPlanned);
+          }
+        })
+      );
+
+      for (const lead of leads) {
+        if (!lead.sourceId) {
+          continue;
+        }
+
+        const current = leadsBySource.get(lead.sourceId) ?? [];
+        current.push(lead);
+        leadsBySource.set(lead.sourceId, current);
+      }
+
+      const rows = sources.map((source) => {
+        const sourceLeads = leadsBySource.get(source.id) ?? [];
+        const wonLeads = sourceLeads.filter((lead) => lead.pipelineStatus === "won" || lead.pipelineStage === "won");
+        const spendByMonth = months.map((month) => ({
+          month,
+          spend: spendBySourceAndMonth.get(`${source.id}:${month}`) ?? 0
+        }));
+        const spend = spendByMonth.reduce((sum, item) => sum + item.spend, 0);
+        const revenueByMonth = months.map((month) => {
+          const revenueWon = wonLeads
+            .filter((lead) => leadPerformanceMonth(lead) === month)
+            .reduce((sum, lead) => sum + lead.value, 0);
+
+          return { month, revenueWon };
+        });
+        const revenueWon = wonLeads.reduce((sum, lead) => sum + lead.value, 0);
+        const clientsWon = wonLeads.length;
+        const totalPipelineLeads = sourceLeads.length;
+        const conversionRate = totalPipelineLeads > 0 ? (clientsWon / totalPipelineLeads) * 100 : 0;
+        const roas = spend > 0 ? revenueWon / spend : null;
+        const averageDealValue = clientsWon > 0 ? revenueWon / clientsWon : null;
+
+        return {
+          sourceId: source.id,
+          sourceName: source.name,
+          category: source.category,
+          costType: source.costType,
+          spend,
+          revenueWon,
+          clientsWon,
+          totalPipelineLeads,
+          conversionRate,
+          roas,
+          averageDealValue,
+          createdAt: source.createdAt,
+          updatedAt: source.updatedAt,
+          monthlyRoas: months.map((month, index) => {
+            const monthSpend = spendByMonth[index]?.spend ?? 0;
+            const monthRevenueWon = revenueByMonth[index]?.revenueWon ?? 0;
+
+            return {
+              month,
+              spend: monthSpend,
+              revenueWon: monthRevenueWon,
+              roas: monthSpend > 0 ? monthRevenueWon / monthSpend : null
+            };
+          })
+        };
+      });
+
+      const best = rows
+        .filter((row) => row.roas !== null)
+        .sort((left, right) => (right.roas ?? 0) - (left.roas ?? 0))[0];
+
+      return {
+        window: {
+          label: "last_3_months",
+          startMonth: months[0],
+          endMonth: months[2]
+        },
+        totals: {
+          totalPipelineLeads: rows.reduce((sum, row) => sum + row.totalPipelineLeads, 0),
+          conversionRate: totalConversion(rows),
+          revenueWon: rows.reduce((sum, row) => sum + row.revenueWon, 0),
+          bestSourceByRoi: best?.sourceName ?? null
+        },
+        spendDistribution: rows.filter((row) => row.spend > 0).map((row) => ({
+          sourceId: row.sourceId,
+          sourceName: row.sourceName,
+          amount: row.spend
+        })),
+        revenueDistribution: rows.filter((row) => row.revenueWon > 0).map((row) => ({
+          sourceId: row.sourceId,
+          sourceName: row.sourceName,
+          amount: row.revenueWon
+        })),
+        rows
+      };
+    },
+
     async listLeads(workspaceId) {
       const documents = await listDocuments(env, `workspaces/${workspaceId}/leads`);
       return documents
@@ -2882,6 +3013,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         pipelineStatus: "not_started",
         pipelineStage: null,
         enteredPipelineAt: null,
+        wonAt: null,
         createdAt: now,
         updatedAt: now
       };
@@ -2938,13 +3070,16 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
     async updatePipelineLead(workspaceId, leadId, userId, input) {
       const now = new Date().toISOString();
+      const existing = await requireLead(env, workspaceId, leadId);
       const nextStatus =
         input.pipelineStatus ?? (input.pipelineStage === "won" ? "won" : input.pipelineStage === "lost" ? "lost" : "active");
+      const nextWonAt = nextStatus === "won" ? existing.wonAt ?? now : existing.wonAt ?? null;
 
       await commit(env, [
         patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, {
           ...patchFields(input, userId, now),
-          pipelineStatus: { stringValue: nextStatus }
+          pipelineStatus: { stringValue: nextStatus },
+          wonAt: stringValue(nextWonAt)
         })
       ]);
 

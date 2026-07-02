@@ -131,6 +131,55 @@ export const sourceSpendSummarySchema = z.object({
   items: z.array(sourceSpendSummaryItemSchema)
 });
 
+export const pipelineSourcePerformanceMoneyItemSchema = z.object({
+  sourceId: z.string().min(1),
+  sourceName: z.string().min(1),
+  amount: z.number().nonnegative()
+});
+
+export const pipelineSourcePerformanceMonthSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  spend: z.number().nonnegative(),
+  revenueWon: z.number().nonnegative(),
+  roas: z.number().nonnegative().nullable()
+});
+
+export const pipelineSourcePerformanceRowSchema = z.object({
+  sourceId: z.string().min(1),
+  sourceName: z.string().min(1),
+  category: leadSourceCategorySchema,
+  costType: leadSourceCostTypeSchema,
+  spend: z.number().nonnegative(),
+  revenueWon: z.number().nonnegative(),
+  clientsWon: z.number().int().nonnegative(),
+  totalPipelineLeads: z.number().int().nonnegative(),
+  conversionRate: z.number().nonnegative(),
+  roas: z.number().nonnegative().nullable(),
+  averageDealValue: z.number().nonnegative().nullable(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+  monthlyRoas: z.array(pipelineSourcePerformanceMonthSchema)
+});
+
+export const pipelineSourcePerformanceSchema = z.object({
+  window: z.object({
+    label: z.literal("last_3_months"),
+    startMonth: z.string().regex(/^\d{4}-\d{2}$/),
+    endMonth: z.string().regex(/^\d{4}-\d{2}$/)
+  }),
+  totals: z.object({
+    totalPipelineLeads: z.number().int().nonnegative(),
+    conversionRate: z.number().nonnegative(),
+    revenueWon: z.number().nonnegative(),
+    bestSourceByRoi: z.string().nullable()
+  }),
+  spendDistribution: z.array(pipelineSourcePerformanceMoneyItemSchema),
+  revenueDistribution: z.array(pipelineSourcePerformanceMoneyItemSchema),
+  rows: z.array(pipelineSourcePerformanceRowSchema)
+});
+
+export type PipelineSourcePerformance = z.infer<typeof pipelineSourcePerformanceSchema>;
+
 export const leadStatusSchema = z.enum(["new", "contacted", "qualified", "proposal_sent", "closed", "lost", "archived"]);
 export const pipelineStageSchema = z.enum(["new", "contacted", "qualified", "proposal", "won", "lost"]);
 export const pipelineStatusSchema = z.enum(["not_started", "active", "won", "lost"]);
@@ -152,6 +201,7 @@ export const leadSchema = z.object({
   pipelineStatus: pipelineStatusSchema.default("not_started"),
   pipelineStage: pipelineStageSchema.nullable().default(null),
   enteredPipelineAt: z.string().nullable().default(null),
+  wonAt: z.string().nullable().default(null),
   nextFollowUpAt: z.string().optional(),
   lostReason: z.string().optional(),
   clientId: z.string().optional(),

@@ -90,6 +90,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     updateSourceSpendPlan: vi.fn(),
     deleteSourceSpendPlan: vi.fn(),
     listSourceSpendSummary: vi.fn(),
+    getPipelineSourcePerformance: vi.fn(),
     listClients: vi.fn().mockResolvedValue({ items: [], totals: { totalClients: 0, totalExpectedRevenue: 0, totalPaid: 0, totalOutstanding: 0 }, revenueMix: [] }),
     listProjects: vi.fn().mockResolvedValue([]),
     listLeads: vi.fn().mockResolvedValue([]),
@@ -1644,6 +1645,108 @@ describe("growth routes", () => {
     expect(response.status).toBe(200);
     expect(body.data).toMatchObject({ month: "2026-07", totalPlanned: 12400 });
     expect(store.listSourceSpendSummary).toHaveBeenCalledWith("apoorvdesigns", "2026-07");
+  });
+
+  it("returns pipeline source performance summaries", async () => {
+    const store = createStore({
+      getPipelineSourcePerformance: vi.fn().mockResolvedValue({
+        window: {
+          label: "last_3_months",
+          startMonth: "2026-05",
+          endMonth: "2026-07"
+        },
+        totals: {
+          totalPipelineLeads: 8,
+          conversionRate: 25,
+          revenueWon: 120000,
+          bestSourceByRoi: "Facebook Ads"
+        },
+        spendDistribution: [{ sourceId: "source_1", sourceName: "Facebook Ads", amount: 24000 }],
+        revenueDistribution: [{ sourceId: "source_1", sourceName: "Facebook Ads", amount: 120000 }],
+        rows: [
+          {
+            sourceId: "source_1",
+            sourceName: "Facebook Ads",
+            category: "ads",
+            costType: "paid",
+            spend: 24000,
+            revenueWon: 120000,
+            clientsWon: 2,
+            totalPipelineLeads: 4,
+            conversionRate: 50,
+            roas: 5,
+            averageDealValue: 60000,
+            createdAt: "2026-05-01T00:00:00.000Z",
+            updatedAt: "2026-07-01T00:00:00.000Z",
+            monthlyRoas: [
+              { month: "2026-05", spend: 8000, revenueWon: 20000, roas: 2.5 },
+              { month: "2026-06", spend: 8000, revenueWon: 50000, roas: 6.25 },
+              { month: "2026-07", spend: 8000, revenueWon: 50000, roas: 6.25 }
+            ]
+          }
+        ]
+      })
+    });
+
+    const response = await routeGrowthRequest(request("/v1/pipeline/performance"), env, {
+      ...authDependencies,
+      store
+    });
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual(
+      expect.objectContaining({
+        totals: expect.objectContaining({
+          totalPipelineLeads: 8,
+          conversionRate: 25,
+          revenueWon: 120000,
+          bestSourceByRoi: "Facebook Ads"
+        }),
+        rows: [
+          expect.objectContaining({
+            sourceName: "Facebook Ads",
+            roas: 5,
+            monthlyRoas: [
+              expect.objectContaining({ month: "2026-05", spend: 8000, revenueWon: 20000, roas: 2.5 }),
+              expect.objectContaining({ month: "2026-06", spend: 8000, revenueWon: 50000, roas: 6.25 }),
+              expect.objectContaining({ month: "2026-07", spend: 8000, revenueWon: 50000, roas: 6.25 })
+            ]
+          })
+        ]
+      })
+    );
+    expect(store.getPipelineSourcePerformance).toHaveBeenCalledWith("apoorvdesigns");
+  });
+
+  it("returns an empty pipeline performance summary when no sources exist", async () => {
+    const store = createStore({
+      getPipelineSourcePerformance: vi.fn().mockResolvedValue({
+        window: {
+          label: "last_3_months",
+          startMonth: "2026-05",
+          endMonth: "2026-07"
+        },
+        totals: {
+          totalPipelineLeads: 0,
+          conversionRate: 0,
+          revenueWon: 0,
+          bestSourceByRoi: null
+        },
+        spendDistribution: [],
+        revenueDistribution: [],
+        rows: []
+      })
+    });
+
+    const response = await routeGrowthRequest(request("/v1/pipeline/performance"), env, {
+      ...authDependencies,
+      store
+    });
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual(expect.objectContaining({ totals: expect.objectContaining({ totalPipelineLeads: 0, bestSourceByRoi: null }), rows: [] }));
   });
 
   it("updates an existing source spend plan", async () => {

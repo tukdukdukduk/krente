@@ -1,46 +1,76 @@
-import type { Lead, LeadClientConversion, LeadSource, SourceSpendPlan, SourceSpendSummary } from "@centralee/shared";
-import { FormEvent } from "react";
-import { useEffect, useMemo, useState } from "react";
+import type { LeadSource, PipelineSourcePerformance, SourceSpendPlan } from "@centralee/shared";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
-import { useAutoAnimate } from "@formkit/auto-animate/react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "../components/ui/sheet";
 
-const stages = ["new", "contacted", "qualified", "proposal", "won", "lost"] as const;
 const chartColors = ["#165c4a", "#d89122", "#3d6fb6", "#8b5a2b", "#7d6a55", "#222222"];
+const sourceCategories = ["social", "marketplace", "referral", "ads", "organic", "outbound", "other"] as const;
+const costTypes = ["free", "paid", "mixed"] as const;
+const spendFrequencies = ["one_time", "daily", "weekly", "monthly"] as const;
 
-type ChartDatum = {
-  label: string;
-  value: number;
-};
+type DistributionDatum = PipelineSourcePerformance["spendDistribution"][number];
+type PerformanceRow = PipelineSourcePerformance["rows"][number];
+type EditorMode = "create" | "edit";
 
 function titleCase(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function countBy(items: Lead[], getKey: (item: Lead) => string | null | undefined): ChartDatum[] {
-  const counts = new Map<string, number>();
-
-  for (const item of items) {
-    const key = getKey(item);
-    if (!key) {
-      continue;
-    }
-
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+function formatMoney(value: number | null | undefined, currency = "INR") {
+  if (value === null || value === undefined) {
+    return "--";
   }
 
-  return Array.from(counts.entries()).map(([label, value]) => ({ label, value }));
+  return `${currency} ${Math.round(value).toLocaleString("en-IN")}`;
 }
 
-function PieChart({ data, emptyLabel }: { data: ChartDatum[]; emptyLabel: string }) {
-  const total = data.reduce((sum, item) => sum + item.value, 0);
+function formatPercent(value: number) {
+  return `${Math.round(value)}%`;
+}
+
+function formatRoas(value: number | null | undefined) {
+  if (value === null || value === undefined) {
+    return "--";
+  }
+
+  return `${value.toFixed(1).replace(/\.0$/, "")}x`;
+}
+
+function performanceMessage(row: PerformanceRow) {
+  if (row.roas !== null && row.roas >= 4) {
+    return "Strong performer";
+  }
+
+  if (row.roas !== null && row.roas >= 1.5) {
+    return "Stable performer";
+  }
+
+  return "Needs attention";
+}
+
+function PieChart({ data, emptyLabel }: { data: DistributionDatum[]; emptyLabel: string }) {
+  const total = data.reduce((sum, item) => sum + item.amount, 0);
   let cursor = 0;
   const gradient =
     total > 0
       ? data
           .map((item, index) => {
             const start = cursor;
-            const end = cursor + (item.value / total) * 360;
+            const end = cursor + (item.amount / total) * 360;
             cursor = end;
             return `${chartColors[index % chartColors.length]} ${start}deg ${end}deg`;
           })
@@ -58,15 +88,15 @@ function PieChart({ data, emptyLabel }: { data: ChartDatum[]; emptyLabel: string
       <div className="min-w-0 flex-1 space-y-2">
         {total > 0 ? (
           data.map((item, index) => (
-            <div className="flex items-center justify-between gap-3 text-sm" key={item.label}>
+            <div className="flex items-center justify-between gap-3 text-sm" key={item.sourceId}>
               <span className="flex min-w-0 items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: chartColors[index % chartColors.length] }}
                 />
-                <span className="truncate">{titleCase(item.label)}</span>
+                <span className="truncate">{item.sourceName}</span>
               </span>
-              <span className="font-semibold">{item.value}</span>
+              <span className="font-semibold">{formatMoney(item.amount)}</span>
             </div>
           ))
         ) : (
@@ -80,76 +110,109 @@ function PieChart({ data, emptyLabel }: { data: ChartDatum[]; emptyLabel: string
 export function PipelinePage() {
   const { token } = useAuth();
   const [sources, setSources] = useState<LeadSource[]>([]);
-  const [pipeline, setPipeline] = useState<Lead[]>([]);
+  const [performance, setPerformance] = useState<PipelineSourcePerformance | null>(null);
   const [spendPlans, setSpendPlans] = useState<SourceSpendPlan[]>([]);
-  const [spendSummary, setSpendSummary] = useState<SourceSpendSummary | null>(null);
-  const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
   const [sourceError, setSourceError] = useState("");
   const [spendError, setSpendError] = useState("");
-  const [sourceName, setSourceName] = useState("");
-  const [sourceCategory, setSourceCategory] = useState("social");
-  const [sourceCostType, setSourceCostType] = useState("free");
-  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorMode, setEditorMode] = useState<EditorMode>("create");
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [selectedSourceId, setSelectedSourceId] = useState("");
+  const [detailSourceId, setDetailSourceId] = useState("");
+  const [createName, setCreateName] = useState("");
+  const [createCategory, setCreateCategory] = useState<(typeof sourceCategories)[number]>("social");
+  const [createCostType, setCreateCostType] = useState<(typeof costTypes)[number]>("free");
   const [editSourceName, setEditSourceName] = useState("");
-  const [editSourceCategory, setEditSourceCategory] = useState("social");
-  const [editSourceCostType, setEditSourceCostType] = useState("free");
-  const [spendSourceId, setSpendSourceId] = useState("");
-  const [spendFrequency, setSpendFrequency] = useState<SourceSpendPlan["frequency"]>("daily");
+  const [editSourceCategory, setEditSourceCategory] = useState<(typeof sourceCategories)[number]>("social");
+  const [editSourceCostType, setEditSourceCostType] = useState<(typeof costTypes)[number]>("free");
+  const [spendFrequency, setSpendFrequency] = useState<(typeof spendFrequencies)[number]>("daily");
   const [spendAmount, setSpendAmount] = useState("400");
   const [spendStartDate, setSpendStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [spendEndDate, setSpendEndDate] = useState("");
   const [editingSpendPlanId, setEditingSpendPlanId] = useState<string | null>(null);
-  const [editSpendFrequency, setEditSpendFrequency] = useState<SourceSpendPlan["frequency"]>("daily");
+  const [editSpendFrequency, setEditSpendFrequency] = useState<(typeof spendFrequencies)[number]>("daily");
   const [editSpendAmount, setEditSpendAmount] = useState("0");
   const [editSpendStartDate, setEditSpendStartDate] = useState("");
   const [editSpendEndDate, setEditSpendEndDate] = useState("");
-  const currentMonth = new Date().toISOString().slice(0, 7);
 
-  const [sourcesListRef] = useAutoAnimate();
-  const [spendPlansListRef] = useAutoAnimate();
-  const [pipelineTableRef] = useAutoAnimate();
+  const selectedSource = useMemo(
+    () => sources.find((source) => source.id === selectedSourceId) ?? null,
+    [selectedSourceId, sources]
+  );
+  const detailSource = useMemo(
+    () => sources.find((source) => source.id === detailSourceId) ?? null,
+    [detailSourceId, sources]
+  );
+  const detailRow = useMemo(
+    () => performance?.rows?.find((row) => row.sourceId === detailSourceId) ?? null,
+    [detailSourceId, performance]
+  );
 
-  const totals = useMemo(() => {
-    const active = pipeline.filter((lead) => lead.pipelineStatus === "active").length;
-    const won = pipeline.filter((lead) => lead.pipelineStatus === "won").length;
-    const value = pipeline.reduce((sum, lead) => sum + lead.value, 0);
-    return { active, won, value };
-  }, [pipeline]);
+  async function loadData(authToken: string) {
+    const [nextSources, nextPerformance] = await Promise.all([
+      apiGet<LeadSource[]>("/v1/lead-sources", authToken),
+      apiGet<PipelineSourcePerformance>("/v1/pipeline/performance", authToken)
+    ]);
 
-  const sourceMix = useMemo(() => countBy(pipeline, (lead) => lead.sourceName), [pipeline]);
-  const stageMix = useMemo(() => countBy(pipeline, (lead) => lead.pipelineStage), [pipeline]);
+    setSources(nextSources);
+    setPerformance(nextPerformance);
+
+    if (!selectedSourceId && nextSources[0]) {
+      setSelectedSourceId(nextSources[0].id);
+    }
+  }
+
+  async function loadSpendPlans(sourceId: string, authToken: string) {
+    setSpendPlans(await apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${sourceId}/spend-plans`, authToken));
+  }
 
   useEffect(() => {
     if (!token) {
       return;
     }
 
-    Promise.all([
-      apiGet<LeadSource[]>("/v1/lead-sources", token),
-      apiGet<Lead[]>("/v1/pipeline", token),
-      apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
-    ])
-      .then(([nextSources, nextPipeline, nextSpendSummary]) => {
-        setSources(nextSources);
-        setPipeline(nextPipeline);
-        setSpendSummary(nextSpendSummary);
-        if (!spendSourceId && nextSources[0]) {
-          setSpendSourceId(nextSources[0].id);
-        }
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load pipeline."));
-  }, [spendSourceId, token]);
+    loadData(token).catch((err) => {
+      setPageError(err instanceof Error ? err.message : "Could not load pipeline performance.");
+    });
+  }, [token]);
 
   useEffect(() => {
-    if (!token || !spendSourceId) {
-      setSpendPlans([]);
+    if (!token || !editorOpen || editorMode !== "edit" || !selectedSourceId) {
       return;
     }
 
-    apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token)
-      .then(setSpendPlans)
-      .catch((err) => setSpendError(err instanceof Error ? err.message : "Could not load spend plans."));
-  }, [spendSourceId, token]);
+    loadSpendPlans(selectedSourceId, token).catch((err) => {
+      setSpendError(err instanceof Error ? err.message : "Could not load spend plans.");
+    });
+  }, [editorMode, editorOpen, selectedSourceId, token]);
+
+  function openCreateEditor() {
+    setEditorMode("create");
+    setSelectedSourceId("");
+    setCreateName("");
+    setCreateCategory("social");
+    setCreateCostType("free");
+    setSourceError("");
+    setSpendError("");
+    setEditorOpen(true);
+  }
+
+  function openEditEditor(source: LeadSource) {
+    setEditorMode("edit");
+    setSelectedSourceId(source.id);
+    setEditSourceName(source.name);
+    setEditSourceCategory(source.category);
+    setEditSourceCostType(source.costType);
+    setSourceError("");
+    setSpendError("");
+    setEditorOpen(true);
+  }
+
+  function openDetails(sourceId: string) {
+    setDetailSourceId(sourceId);
+    setDetailOpen(true);
+  }
 
   async function createSource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -159,39 +222,32 @@ export function PipelinePage() {
 
     setSourceError("");
     try {
-      const source = await apiPost<LeadSource>(
+      const created = await apiPost<LeadSource>(
         "/v1/lead-sources",
         {
-          name: sourceName,
-          category: sourceCategory,
-          costType: sourceCostType
+          name: createName,
+          category: createCategory,
+          costType: createCostType
         },
         token
       );
-      setSources((current) => [source, ...current]);
-      setSourceName("");
+      await loadData(token);
+      setEditorOpen(false);
+      setSelectedSourceId(created.id);
     } catch (err) {
       setSourceError(err instanceof Error ? err.message : "Could not create source.");
     }
   }
 
-  function startEditingSource(source: LeadSource) {
-    setEditingSourceId(source.id);
-    setEditSourceName(source.name);
-    setEditSourceCategory(source.category);
-    setEditSourceCostType(source.costType);
-    setSourceError("");
-  }
-
-  async function saveSource(sourceId: string) {
-    if (!token) {
+  async function saveSource() {
+    if (!token || !selectedSource) {
       return;
     }
 
     setSourceError("");
     try {
-      const updated = await apiPatch<LeadSource>(
-        `/v1/lead-sources/${sourceId}`,
+      await apiPatch<LeadSource>(
+        `/v1/lead-sources/${selectedSource.id}`,
         {
           name: editSourceName,
           category: editSourceCategory,
@@ -199,9 +255,8 @@ export function PipelinePage() {
         },
         token
       );
-
-      setSources((current) => current.map((source) => (source.id === sourceId ? updated : source)));
-      setEditingSourceId(null);
+      await loadData(token);
+      setEditorOpen(false);
     } catch (err) {
       setSourceError(err instanceof Error ? err.message : "Could not update source.");
     }
@@ -214,10 +269,13 @@ export function PipelinePage() {
 
     setSourceError("");
     try {
-      await apiDelete<LeadSource>(`/v1/lead-sources/${source.id}`, token);
-      setSources((current) => current.filter((currentSource) => currentSource.id !== source.id));
-      if (editingSourceId === source.id) {
-        setEditingSourceId(null);
+      await apiDelete(`/v1/lead-sources/${source.id}`, token);
+      await loadData(token);
+      if (detailSourceId === source.id) {
+        setDetailOpen(false);
+      }
+      if (selectedSourceId === source.id) {
+        setEditorOpen(false);
       }
     } catch (err) {
       setSourceError(err instanceof Error ? err.message : "Could not delete source.");
@@ -226,29 +284,24 @@ export function PipelinePage() {
 
   async function createSpendPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !spendSourceId) {
+    if (!token || !selectedSource) {
       return;
     }
 
     setSpendError("");
     try {
-      await apiPost<SourceSpendPlan>(
-        `/v1/lead-sources/${spendSourceId}/spend-plans`,
+      await apiPost(
+        `/v1/lead-sources/${selectedSource.id}/spend-plans`,
         {
           frequency: spendFrequency,
           amount: Number(spendAmount),
-          currency: "INR",
+          currency: selectedSource.defaultCurrency,
           startDate: spendStartDate,
           ...(spendEndDate ? { endDate: spendEndDate } : {})
         },
         token
       );
-      const [nextPlans, nextSummary] = await Promise.all([
-        apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token),
-        apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
-      ]);
-      setSpendPlans(nextPlans);
-      setSpendSummary(nextSummary);
+      await Promise.all([loadSpendPlans(selectedSource.id, token), loadData(token)]);
       setSpendAmount("400");
       setSpendEndDate("");
     } catch (err) {
@@ -266,29 +319,24 @@ export function PipelinePage() {
   }
 
   async function saveSpendPlan(planId: string) {
-    if (!token || !spendSourceId) {
+    if (!token || !selectedSource) {
       return;
     }
 
     setSpendError("");
     try {
-      await apiPatch<SourceSpendPlan>(
-        `/v1/lead-sources/${spendSourceId}/spend-plans/${planId}`,
+      await apiPatch(
+        `/v1/lead-sources/${selectedSource.id}/spend-plans/${planId}`,
         {
           frequency: editSpendFrequency,
           amount: Number(editSpendAmount),
-          currency: "INR",
+          currency: selectedSource.defaultCurrency,
           startDate: editSpendStartDate,
           ...(editSpendEndDate ? { endDate: editSpendEndDate } : { endDate: null })
         },
         token
       );
-      const [nextPlans, nextSummary] = await Promise.all([
-        apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token),
-        apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
-      ]);
-      setSpendPlans(nextPlans);
-      setSpendSummary(nextSummary);
+      await Promise.all([loadSpendPlans(selectedSource.id, token), loadData(token)]);
       setEditingSpendPlanId(null);
     } catch (err) {
       setSpendError(err instanceof Error ? err.message : "Could not update spend plan.");
@@ -296,19 +344,14 @@ export function PipelinePage() {
   }
 
   async function deleteSpendPlan(planId: string) {
-    if (!token || !spendSourceId) {
+    if (!token || !selectedSource) {
       return;
     }
 
     setSpendError("");
     try {
-      await apiDelete<SourceSpendPlan>(`/v1/lead-sources/${spendSourceId}/spend-plans/${planId}`, token);
-      const [nextPlans, nextSummary] = await Promise.all([
-        apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${spendSourceId}/spend-plans`, token),
-        apiGet<SourceSpendSummary>("/v1/pipeline/spend-summary", token)
-      ]);
-      setSpendPlans(nextPlans);
-      setSpendSummary(nextSummary);
+      await apiDelete(`/v1/lead-sources/${selectedSource.id}/spend-plans/${planId}`, token);
+      await Promise.all([loadSpendPlans(selectedSource.id, token), loadData(token)]);
       if (editingSpendPlanId === planId) {
         setEditingSpendPlanId(null);
       }
@@ -317,362 +360,478 @@ export function PipelinePage() {
     }
   }
 
-  async function updateStage(leadId: string, pipelineStage: Lead["pipelineStage"]) {
-    if (!token || !pipelineStage) {
-      return;
-    }
-
-    const updated = await apiPatch<Lead>(`/v1/pipeline/${leadId}`, { pipelineStage }, token);
-    setPipeline((current) => current.map((lead) => (lead.id === leadId ? updated : lead)));
-
-    if (pipelineStage !== "won" || updated.clientId) {
-      return;
-    }
-
-    if (!globalThis.confirm("Convert this won lead into a client now?")) {
-      return;
-    }
-
-    const conversion = await apiPost<LeadClientConversion>(`/v1/pipeline/${leadId}/convert-to-client`, {}, token);
-    setPipeline((current) => current.map((lead) => (lead.id === leadId ? conversion.lead : lead)));
-  }
+  const totalSpend = performance?.rows?.reduce((sum, row) => sum + row.spend, 0) ?? 0;
+  const hasTrend = performance?.rows?.some((row) => row.monthlyRoas?.some((month) => month.roas !== null)) ?? false;
 
   return (
     <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Pipeline</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          Only leads manually pushed from the Leads page appear here.
-        </p>
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
+          <h2 className="mt-2 text-3xl font-semibold">Pipeline</h2>
+          <p className="mt-3 max-w-3xl text-neutral-600">
+            Track which acquisition sources are driving leads, clients, and revenue.
+          </p>
+        </div>
+        <button
+          className="rounded bg-neutral-900 px-4 py-2 text-white"
+          onClick={openCreateEditor}
+          type="button"
+        >
+          Add pipeline source
+        </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-        <form className="grid gap-3 rounded-md border border-line bg-white p-4 md:grid-cols-4" onSubmit={createSource}>
-          <div className="md:col-span-4">
-            <h3 className="text-lg font-semibold">Source setup</h3>
-            <p className="mt-1 text-sm text-neutral-500">
-              Add acquisition channels here, then use them when capturing leads.
-            </p>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="rounded-md border border-line bg-white p-4">
+          <div className="mb-4">
+            <h3 className="text-lg font-semibold">Spend by source</h3>
+            <p className="mt-1 text-sm text-neutral-500">Planned spend across the last 3 months.</p>
           </div>
-          <input
-            className="rounded border border-line px-3 py-2"
-            onChange={(event) => setSourceName(event.target.value)}
-            placeholder="Source name"
-            required
-            value={sourceName}
+          <PieChart
+            data={performance?.spendDistribution ?? []}
+            emptyLabel="Add spend plans to see source spend distribution."
           />
-          <select
-            className="rounded border border-line px-3 py-2"
-            onChange={(event) => setSourceCategory(event.target.value)}
-            value={sourceCategory}
-          >
-            <option value="social">Social</option>
-            <option value="marketplace">Marketplace</option>
-            <option value="referral">Referral</option>
-            <option value="ads">Ads</option>
-            <option value="organic">Organic</option>
-            <option value="outbound">Outbound</option>
-            <option value="other">Other</option>
-          </select>
-          <select
-            className="rounded border border-line px-3 py-2"
-            onChange={(event) => setSourceCostType(event.target.value)}
-            value={sourceCostType}
-          >
-            <option value="free">Free</option>
-            <option value="paid">Paid</option>
-            <option value="mixed">Mixed</option>
-          </select>
-          <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">
-            Add source
-          </button>
-          {sourceError ? <p className="text-sm text-red-600 md:col-span-4">{sourceError}</p> : null}
-        </form>
+        </div>
 
         <div className="rounded-md border border-line bg-white p-4">
-          <h3 className="text-lg font-semibold">Sources</h3>
-          <div className="mt-4 space-y-2" ref={sourcesListRef}>
-            {sources.map((source) => (
-              <div className="rounded border border-line px-3 py-2 text-sm" key={source.id}>
-                {editingSourceId === source.id ? (
-                  <div className="grid gap-2">
-                    <input
-                      className="rounded border border-line px-3 py-2"
-                      onChange={(event) => setEditSourceName(event.target.value)}
-                      value={editSourceName}
-                    />
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <select
-                        className="rounded border border-line px-3 py-2"
-                        onChange={(event) => setEditSourceCategory(event.target.value)}
-                        value={editSourceCategory}
-                      >
-                        <option value="social">Social</option>
-                        <option value="marketplace">Marketplace</option>
-                        <option value="referral">Referral</option>
-                        <option value="ads">Ads</option>
-                        <option value="organic">Organic</option>
-                        <option value="outbound">Outbound</option>
-                        <option value="other">Other</option>
-                      </select>
-                      <select
-                        className="rounded border border-line px-3 py-2"
-                        onChange={(event) => setEditSourceCostType(event.target.value)}
-                        value={editSourceCostType}
-                      >
-                        <option value="free">Free</option>
-                        <option value="paid">Paid</option>
-                        <option value="mixed">Mixed</option>
-                      </select>
-                    </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded border border-line bg-neutral-50 p-4">
+              <p className="text-sm text-neutral-500">Total pipeline leads</p>
+              <p className="mt-2 text-2xl font-semibold">{performance?.totals?.totalPipelineLeads ?? 0}</p>
+            </div>
+            <div className="rounded border border-line bg-neutral-50 p-4">
+              <p className="text-sm text-neutral-500">Lead to client conversion</p>
+              <p className="mt-2 text-2xl font-semibold">{formatPercent(performance?.totals?.conversionRate ?? 0)}</p>
+            </div>
+            <div className="rounded border border-line bg-neutral-50 p-4">
+              <p className="text-sm text-neutral-500">Revenue won</p>
+              <p className="mt-2 text-2xl font-semibold">{formatMoney(performance?.totals?.revenueWon ?? 0)}</p>
+            </div>
+            <div className="rounded border border-line bg-neutral-50 p-4">
+              <p className="text-sm text-neutral-500">Best source by ROI</p>
+              <p className="mt-2 text-2xl font-semibold">{performance?.totals?.bestSourceByRoi ?? "--"}</p>
+            </div>
+          </div>
+          <div className="mt-4 rounded border border-dashed border-line px-4 py-3 text-sm text-neutral-500">
+            Total spend across sources: <span className="font-semibold text-neutral-900">{formatMoney(totalSpend)}</span>
+          </div>
+        </div>
+
+        <div className="rounded-md border border-line bg-white p-4">
+          <div className="mb-4">
+            <h3 className="text-lg font-semibold">Revenue by source</h3>
+            <p className="mt-1 text-sm text-neutral-500">Won value attributed to the same 3-month window.</p>
+          </div>
+          <PieChart
+            data={performance?.revenueDistribution ?? []}
+            emptyLabel="Move opportunities to won to see revenue distribution."
+          />
+        </div>
+      </div>
+
+      {pageError ? <p className="text-sm text-red-600">{pageError}</p> : null}
+
+      <div className="overflow-x-auto rounded-md border border-line bg-white">
+        <div className="flex flex-col gap-2 border-b border-line px-4 py-4 md:flex-row md:items-start md:justify-between">
+          <div>
+            <h3 className="text-lg font-semibold">Source table</h3>
+            <p className="mt-1 text-sm text-neutral-500">Click into a source to inspect details and ROI.</p>
+          </div>
+          {performance ? (
+            <p className="text-sm text-neutral-500">
+              Last 3 months · {performance.window?.startMonth ?? "--"} to {performance.window?.endMonth ?? "--"}
+            </p>
+          ) : null}
+        </div>
+        <table className="w-full text-left text-sm">
+          <thead className="bg-neutral-50 text-neutral-500">
+            <tr>
+              <th className="px-3 py-3 font-medium">Source name</th>
+              <th className="px-3 py-3 font-medium">Source type</th>
+              <th className="px-3 py-3 font-medium">Money spent</th>
+              <th className="px-3 py-3 font-medium">Business won</th>
+              <th className="px-3 py-3 font-medium">Clients won</th>
+              <th className="px-3 py-3 font-medium">ROAS</th>
+              <th className="px-3 py-3 font-medium">Average deal value</th>
+              <th className="px-3 py-3 font-medium">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(performance?.rows ?? []).map((row) => {
+              const source = sources.find((item) => item.id === row.sourceId);
+
+              return (
+                <tr className="border-t border-line" key={row.sourceId}>
+                  <td className="px-3 py-3">
+                    <button
+                      aria-label={`View details for ${row.sourceName}`}
+                      className="text-left font-medium text-neutral-900 hover:underline"
+                      onClick={() => openDetails(row.sourceId)}
+                      type="button"
+                    >
+                      {row.sourceName}
+                    </button>
+                  </td>
+                  <td className="px-3 py-3">{titleCase(row.category)} / {titleCase(row.costType)}</td>
+                  <td className="px-3 py-3">{formatMoney(row.spend)}</td>
+                  <td className="px-3 py-3">{formatMoney(row.revenueWon)}</td>
+                  <td className="px-3 py-3">{row.clientsWon}</td>
+                  <td className="px-3 py-3">{formatRoas(row.roas)}</td>
+                  <td className="px-3 py-3">{formatMoney(row.averageDealValue)}</td>
+                  <td className="px-3 py-3">
                     <div className="flex gap-2">
-                      <button className="rounded bg-neutral-900 px-3 py-1 text-white" onClick={() => saveSource(source.id)} type="button">
-                        Save
-                      </button>
-                      <button className="rounded border border-line px-3 py-1" onClick={() => setEditingSourceId(null)} type="button">
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate font-medium">{source.name}</div>
-                      <div className="text-neutral-500">{titleCase(source.category)} / {titleCase(source.costType)}</div>
-                    </div>
-                    <div className="flex shrink-0 gap-2">
                       <button
-                        aria-label={`Edit ${source.name}`}
+                        aria-label={`Edit ${row.sourceName}`}
                         className="rounded border border-line px-2 py-1"
-                        onClick={() => startEditingSource(source)}
+                        disabled={!source}
+                        onClick={() => source && openEditEditor(source)}
                         type="button"
                       >
                         Edit
                       </button>
                       <button
-                        aria-label={`Delete ${source.name}`}
+                        aria-label={`Delete ${row.sourceName}`}
                         className="rounded border border-line px-2 py-1 text-red-700"
-                        onClick={() => deleteSource(source)}
+                        disabled={!source}
+                        onClick={() => source && deleteSource(source)}
                         type="button"
                       >
                         Delete
                       </button>
                     </div>
-                  </div>
-                )}
-              </div>
-            ))}
-            {sources.length === 0 ? <p className="text-sm text-neutral-500">No sources yet.</p> : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Active deals</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.active}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Won deals</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.won}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Pipeline value</p>
-          <p className="mt-3 text-2xl font-semibold">INR {totals.value}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4 md:col-span-3 lg:col-span-1">
-          <p className="text-sm text-neutral-500">This month planned spend</p>
-          <p className="mt-3 text-2xl font-semibold">INR {spendSummary?.totalPlanned ?? 0}</p>
-          <p className="mt-2 text-sm text-neutral-500">{spendSummary?.month ?? currentMonth}</p>
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-        <form className="grid gap-3 rounded-md border border-line bg-white p-4" onSubmit={createSpendPlan}>
-          <div>
-            <h3 className="text-lg font-semibold">Spend plans</h3>
-            <p className="mt-1 text-sm text-neutral-500">
-              Add recurring or one-time spend rules per source. For daily ads, set amount per day and the end date if known.
-            </p>
-          </div>
-          <select className="rounded border border-line px-3 py-2" onChange={(event) => setSpendSourceId(event.target.value)} value={spendSourceId}>
-            <option value="">Choose source</option>
-            {sources.map((source) => (
-              <option key={source.id} value={source.id}>
-                {source.name}
-              </option>
-            ))}
-          </select>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <select className="rounded border border-line px-3 py-2" onChange={(event) => setSpendFrequency(event.target.value as SourceSpendPlan["frequency"])} value={spendFrequency}>
-              <option value="one_time">One time</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-            <input className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setSpendAmount(event.target.value)} placeholder="Amount" required type="number" value={spendAmount} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input className="rounded border border-line px-3 py-2" onChange={(event) => setSpendStartDate(event.target.value)} required type="date" value={spendStartDate} />
-            <input className="rounded border border-line px-3 py-2" onChange={(event) => setSpendEndDate(event.target.value)} type="date" value={spendEndDate} />
-          </div>
-          <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">
-            Add spend plan
-          </button>
-          {spendError ? <p className="text-sm text-red-600">{spendError}</p> : null}
-        </form>
-
-        <div className="rounded-md border border-line bg-white p-4">
-          <h3 className="text-lg font-semibold">Monthly spend by source</h3>
-          <div className="mt-4 space-y-2">
-            {spendSummary?.items.map((item) => (
-              <div className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm" key={item.sourceId}>
-                <div>
-                  <div className="font-medium">{item.sourceName}</div>
-                  <div className="text-neutral-500">{item.activePlans} active plan{item.activePlans === 1 ? "" : "s"}</div>
-                </div>
-                <div className="font-semibold">INR {item.totalPlanned}</div>
-              </div>
-            ))}
-            {!spendSummary || spendSummary.items.length === 0 ? (
-              <p className="text-sm text-neutral-500">No planned spend recorded for this month yet.</p>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-md border border-line bg-white p-4">
-        <h3 className="text-lg font-semibold">Current source spend plans</h3>
-        <div className="mt-4 space-y-2" ref={spendPlansListRef}>
-          {spendPlans.map((plan, index) => (
-            <div className="rounded border border-line px-3 py-2 text-sm" key={plan.id}>
-              {editingSpendPlanId === plan.id ? (
-                <div className="grid gap-2">
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <select className="rounded border border-line px-3 py-2" onChange={(event) => setEditSpendFrequency(event.target.value as SourceSpendPlan["frequency"])} value={editSpendFrequency}>
-                      <option value="one_time">One time</option>
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="monthly">Monthly</option>
-                    </select>
-                    <input className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setEditSpendAmount(event.target.value)} type="number" value={editSpendAmount} />
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <input className="rounded border border-line px-3 py-2" onChange={(event) => setEditSpendStartDate(event.target.value)} type="date" value={editSpendStartDate} />
-                    <input className="rounded border border-line px-3 py-2" onChange={(event) => setEditSpendEndDate(event.target.value)} type="date" value={editSpendEndDate} />
-                  </div>
-                  <div className="flex gap-2">
-                    <button className="rounded bg-neutral-900 px-3 py-1 text-white" onClick={() => saveSpendPlan(plan.id)} type="button">
-                      Save
-                    </button>
-                    <button className="rounded border border-line px-3 py-1" onClick={() => setEditingSpendPlanId(null)} type="button">
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="font-medium">
-                      {titleCase(plan.frequency)} / INR {plan.amount}
-                    </div>
-                    <div className="text-neutral-500">
-                      {plan.startDate}
-                      {plan.endDate ? ` to ${plan.endDate}` : " onward"}
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      aria-label={`Edit spend plan ${index + 1}`}
-                      className="rounded border border-line px-2 py-1"
-                      onClick={() => startEditingSpendPlan(plan)}
-                      type="button"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      aria-label={`Delete spend plan ${index + 1}`}
-                      className="rounded border border-line px-2 py-1 text-red-700"
-                      onClick={() => deleteSpendPlan(plan.id)}
-                      type="button"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-          {spendPlans.length === 0 ? <p className="text-sm text-neutral-500">No spend plans for the selected source yet.</p> : null}
-        </div>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-md border border-line bg-white p-4">
-          <div className="mb-4">
-            <h3 className="text-lg font-semibold">Source mix</h3>
-            <p className="mt-1 text-sm text-neutral-500">Promoted opportunities by acquisition channel.</p>
-          </div>
-          <PieChart data={sourceMix} emptyLabel="Push leads into the pipeline to see source distribution." />
-        </div>
-
-        <div className="rounded-md border border-line bg-white p-4">
-          <div className="mb-4">
-            <h3 className="text-lg font-semibold">Stage mix</h3>
-            <p className="mt-1 text-sm text-neutral-500">Current split across pipeline stages.</p>
-          </div>
-          <PieChart data={stageMix} emptyLabel="Pipeline stages will appear after a lead is promoted." />
-        </div>
-      </div>
-
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-      <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-neutral-500">
-            <tr>
-              <th className="p-3">Opportunity</th>
-              <th className="p-3">Source</th>
-              <th className="p-3">Value</th>
-              <th className="p-3">Stage</th>
-            </tr>
-          </thead>
-          <tbody ref={pipelineTableRef}>
-            {pipeline.map((lead) => (
-              <tr className="border-b border-line last:border-0" key={lead.id}>
-                <td className="p-3">
-                  <div className="font-medium">{lead.title}</div>
-                  <div className="text-neutral-500">{lead.contactName ?? lead.email ?? lead.phone}</div>
-                  {lead.clientId ? <div className="text-xs text-neutral-500">Client linked</div> : null}
-                </td>
-                <td className="p-3">{lead.sourceName} ({lead.sourceCostType})</td>
-                <td className="p-3">{lead.currency} {lead.value}</td>
-                <td className="p-3">
-                  <select
-                    className="rounded border border-line px-3 py-2"
-                    onChange={(event) => updateStage(lead.id, event.target.value as Lead["pipelineStage"])}
-                    value={lead.pipelineStage ?? "new"}
-                  >
-                    {stages.map((stage) => (
-                      <option key={stage} value={stage}>
-                        {stage}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-              </tr>
-            ))}
-            {pipeline.length === 0 ? (
+                  </td>
+                </tr>
+              );
+            })}
+            {!(performance?.rows?.length ?? 0) ? (
               <tr>
-                <td className="p-4 text-neutral-500" colSpan={4}>
-                  No pipeline opportunities yet. Push a lead from the Leads page first.
+                <td className="px-3 py-8 text-center text-sm text-neutral-500" colSpan={8}>
+                  Create a source first. Performance rows will appear once spend and pipeline outcomes exist.
                 </td>
               </tr>
             ) : null}
           </tbody>
         </table>
       </div>
+
+      <div className="rounded-md border border-line bg-white p-4">
+        <div className="mb-4">
+          <h3 className="text-lg font-semibold">ROAS by source</h3>
+          <p className="mt-1 text-sm text-neutral-500">Last 3 months.</p>
+        </div>
+        {hasTrend ? (
+          <div className="space-y-4">
+            {performance?.rows.map((row) => (
+              <div className="rounded border border-line p-4" key={row.sourceId}>
+                <div className="mb-3 font-medium">{row.sourceName}</div>
+                <div className="grid gap-3 md:grid-cols-3">
+                  {(row.monthlyRoas ?? []).map((month) => (
+                    <div className="rounded bg-neutral-50 px-3 py-3 text-sm" key={month.month}>
+                      <div className="font-medium">{month.month}</div>
+                      <div className="mt-2 text-neutral-500">Spend: {formatMoney(month.spend)}</div>
+                      <div className="text-neutral-500">Revenue: {formatMoney(month.revenueWon)}</div>
+                      <div className="text-neutral-900">ROAS: {formatRoas(month.roas)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-neutral-500">
+            We&apos;re gathering data. Add spend and move opportunities to won to see source performance over time.
+          </p>
+        )}
+      </div>
+
+      <Dialog onOpenChange={setEditorOpen} open={editorOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{editorMode === "create" ? "Add pipeline source" : "Source editor"}</DialogTitle>
+            <DialogDescription>
+              {editorMode === "create"
+                ? "Create a source with its default settings."
+                : "Update source details and manage spend plans in one place."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {editorMode === "create" ? (
+            <form className="grid gap-3" onSubmit={createSource}>
+              <input
+                className="rounded border border-line px-3 py-2"
+                onChange={(event) => setCreateName(event.target.value)}
+                placeholder="Source name"
+                required
+                value={createName}
+              />
+              <select
+                className="rounded border border-line px-3 py-2"
+                onChange={(event) => setCreateCategory(event.target.value as (typeof sourceCategories)[number])}
+                value={createCategory}
+              >
+                {sourceCategories.map((category) => (
+                  <option key={category} value={category}>
+                    {titleCase(category)}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="rounded border border-line px-3 py-2"
+                onChange={(event) => setCreateCostType(event.target.value as (typeof costTypes)[number])}
+                value={createCostType}
+              >
+                {costTypes.map((costType) => (
+                  <option key={costType} value={costType}>
+                    {titleCase(costType)}
+                  </option>
+                ))}
+              </select>
+              {sourceError ? <p className="text-sm text-red-600">{sourceError}</p> : null}
+              <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">
+                Add source
+              </button>
+            </form>
+          ) : selectedSource ? (
+            <div className="grid gap-4">
+              <div className="grid gap-3 rounded border border-line p-4 md:grid-cols-3">
+                <input
+                  className="rounded border border-line px-3 py-2 md:col-span-3"
+                  onChange={(event) => setEditSourceName(event.target.value)}
+                  value={editSourceName}
+                />
+                <select
+                  className="rounded border border-line px-3 py-2"
+                  onChange={(event) => setEditSourceCategory(event.target.value as (typeof sourceCategories)[number])}
+                  value={editSourceCategory}
+                >
+                  {sourceCategories.map((category) => (
+                    <option key={category} value={category}>
+                      {titleCase(category)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="rounded border border-line px-3 py-2"
+                  onChange={(event) => setEditSourceCostType(event.target.value as (typeof costTypes)[number])}
+                  value={editSourceCostType}
+                >
+                  {costTypes.map((costType) => (
+                    <option key={costType} value={costType}>
+                      {titleCase(costType)}
+                    </option>
+                  ))}
+                </select>
+                <div className="md:col-span-3">
+                  <button className="rounded bg-neutral-900 px-3 py-2 text-white" onClick={saveSource} type="button">
+                    Save source
+                  </button>
+                </div>
+                {sourceError ? <p className="text-sm text-red-600 md:col-span-3">{sourceError}</p> : null}
+              </div>
+
+              <div className="grid gap-4 rounded border border-line p-4">
+                <div>
+                  <h4 className="font-semibold">Spend plans</h4>
+                  <p className="mt-1 text-sm text-neutral-500">Keep source-level spend configuration attached to the source.</p>
+                </div>
+                <form className="grid gap-3 md:grid-cols-4" onSubmit={createSpendPlan}>
+                  <select
+                    className="rounded border border-line px-3 py-2"
+                    onChange={(event) => setSpendFrequency(event.target.value as (typeof spendFrequencies)[number])}
+                    value={spendFrequency}
+                  >
+                    {spendFrequencies.map((frequency) => (
+                      <option key={frequency} value={frequency}>
+                        {titleCase(frequency)}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="rounded border border-line px-3 py-2"
+                    min="0"
+                    onChange={(event) => setSpendAmount(event.target.value)}
+                    required
+                    type="number"
+                    value={spendAmount}
+                  />
+                  <input
+                    className="rounded border border-line px-3 py-2"
+                    onChange={(event) => setSpendStartDate(event.target.value)}
+                    required
+                    type="date"
+                    value={spendStartDate}
+                  />
+                  <input
+                    className="rounded border border-line px-3 py-2"
+                    onChange={(event) => setSpendEndDate(event.target.value)}
+                    type="date"
+                    value={spendEndDate}
+                  />
+                  <button className="rounded bg-neutral-900 px-4 py-2 text-white md:col-span-4" type="submit">
+                    Add spend plan
+                  </button>
+                </form>
+
+                <div className="space-y-3">
+                  {spendPlans.map((plan) => (
+                    <div className="rounded border border-line p-3" key={plan.id}>
+                      {editingSpendPlanId === plan.id ? (
+                        <div className="grid gap-3">
+                          <select
+                            className="rounded border border-line px-3 py-2"
+                            onChange={(event) =>
+                              setEditSpendFrequency(event.target.value as (typeof spendFrequencies)[number])
+                            }
+                            value={editSpendFrequency}
+                          >
+                            {spendFrequencies.map((frequency) => (
+                              <option key={frequency} value={frequency}>
+                                {titleCase(frequency)}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            className="rounded border border-line px-3 py-2"
+                            min="0"
+                            onChange={(event) => setEditSpendAmount(event.target.value)}
+                            type="number"
+                            value={editSpendAmount}
+                          />
+                          <input
+                            className="rounded border border-line px-3 py-2"
+                            onChange={(event) => setEditSpendStartDate(event.target.value)}
+                            type="date"
+                            value={editSpendStartDate}
+                          />
+                          <input
+                            className="rounded border border-line px-3 py-2"
+                            onChange={(event) => setEditSpendEndDate(event.target.value)}
+                            type="date"
+                            value={editSpendEndDate}
+                          />
+                          <div className="flex gap-2">
+                            <button
+                              className="rounded bg-neutral-900 px-3 py-1 text-white"
+                              onClick={() => saveSpendPlan(plan.id)}
+                              type="button"
+                            >
+                              Save
+                            </button>
+                            <button
+                              className="rounded border border-line px-3 py-1"
+                              onClick={() => setEditingSpendPlanId(null)}
+                              type="button"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <div className="font-medium">
+                              {titleCase(plan.frequency)} / {formatMoney(plan.amount, plan.currency)}
+                            </div>
+                            <div className="text-xs text-neutral-500">
+                              {plan.startDate}
+                              {plan.endDate ? ` to ${plan.endDate}` : " onward"}
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              aria-label={`Edit spend plan ${plan.id}`}
+                              className="rounded border border-line px-2 py-1"
+                              onClick={() => startEditingSpendPlan(plan)}
+                              type="button"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              aria-label={`Delete spend plan ${plan.id}`}
+                              className="rounded border border-line px-2 py-1 text-red-700"
+                              onClick={() => deleteSpendPlan(plan.id)}
+                              type="button"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {!spendPlans.length ? (
+                    <p className="text-sm text-neutral-500">No spend plans for this source yet.</p>
+                  ) : null}
+                </div>
+                {spendError ? <p className="text-sm text-red-600">{spendError}</p> : null}
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Sheet onOpenChange={setDetailOpen} open={detailOpen}>
+        <SheetContent side="right">
+          <SheetHeader>
+            <SheetTitle>Source details</SheetTitle>
+            <SheetDescription>Performance, setup metadata, and 3-month source trend.</SheetDescription>
+          </SheetHeader>
+          {detailSource && detailRow ? (
+            <div className="space-y-5 px-4">
+              <div>
+                <h3 className="text-2xl font-semibold">{detailSource.name}</h3>
+                <p className="mt-1 text-sm text-neutral-500">{performanceMessage(detailRow)}</p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded border border-line p-3 text-sm">
+                  <p className="text-neutral-500">Revenue won</p>
+                  <p className="mt-1 font-semibold">{formatMoney(detailRow.revenueWon)}</p>
+                </div>
+                <div className="rounded border border-line p-3 text-sm">
+                  <p className="text-neutral-500">ROAS</p>
+                  <p className="mt-1 font-semibold">{formatRoas(detailRow.roas)}</p>
+                </div>
+                <div className="rounded border border-line p-3 text-sm">
+                  <p className="text-neutral-500">Clients won</p>
+                  <p className="mt-1 font-semibold">{detailRow.clientsWon}</p>
+                </div>
+                <div className="rounded border border-line p-3 text-sm">
+                  <p className="text-neutral-500">Average deal value</p>
+                  <p className="mt-1 font-semibold">{formatMoney(detailRow.averageDealValue)}</p>
+                </div>
+              </div>
+
+              <div className="rounded border border-line p-4 text-sm">
+                <h4 className="font-semibold">Current spend-plan summary</h4>
+                <div className="mt-3 space-y-1 text-neutral-600">
+                  <p>Category: {titleCase(detailSource.category)}</p>
+                  <p>Cost type: {titleCase(detailSource.costType)}</p>
+                  <p>Created: {detailSource.createdAt ? detailSource.createdAt.slice(0, 10) : "--"}</p>
+                  <p>Updated: {detailSource.updatedAt ? detailSource.updatedAt.slice(0, 10) : "--"}</p>
+                  <p>Pipeline leads: {detailRow.totalPipelineLeads}</p>
+                  <p>Conversion: {formatPercent(detailRow.conversionRate)}</p>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="font-semibold">3-month trend</h4>
+                <div className="mt-3 space-y-2">
+                  {(detailRow.monthlyRoas ?? []).map((month) => (
+                    <div className="rounded border border-line p-3 text-sm" key={month.month}>
+                      <div className="font-medium">{month.month}</div>
+                      <div className="mt-1 text-neutral-500">Spend: {formatMoney(month.spend)}</div>
+                      <div className="text-neutral-500">Revenue: {formatMoney(month.revenueWon)}</div>
+                      <div className="text-neutral-900">ROAS: {formatRoas(month.roas)}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

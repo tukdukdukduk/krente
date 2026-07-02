@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PipelinePage } from "../src/pages/PipelinePage";
 
@@ -24,25 +24,66 @@ describe("PipelinePage", () => {
     apiPost.mockReset();
     apiPatch.mockReset();
     apiDelete.mockReset();
+
     apiGet.mockImplementation((path: string) => {
       if (path === "/v1/lead-sources") {
         return Promise.resolve([
-          { id: "source_1", name: "Facebook", category: "social", costType: "paid", status: "active" },
-          { id: "source_2", name: "Referral", category: "referral", costType: "free", status: "active" }
+          {
+            id: "source_1",
+            name: "Facebook",
+            category: "ads",
+            costType: "paid",
+            defaultCurrency: "INR",
+            defaultCost: 0,
+            status: "active",
+            createdAt: "2026-05-01T00:00:00.000Z",
+            updatedAt: "2026-07-01T00:00:00.000Z"
+          },
+          {
+            id: "source_2",
+            name: "Referral",
+            category: "referral",
+            costType: "free",
+            defaultCurrency: "INR",
+            defaultCost: 0,
+            status: "active",
+            createdAt: "2026-05-10T00:00:00.000Z",
+            updatedAt: "2026-07-01T00:00:00.000Z"
+          }
         ]);
       }
 
-      if (path === "/v1/pipeline/spend-summary") {
+      if (path === "/v1/pipeline/performance") {
         return Promise.resolve({
-          month: "2026-07",
-          currency: "INR",
-          totalPlanned: 12400,
-          items: [
+          window: { label: "last_3_months", startMonth: "2026-05", endMonth: "2026-07" },
+          totals: {
+            totalPipelineLeads: 8,
+            conversionRate: 25,
+            revenueWon: 120000,
+            bestSourceByRoi: "Facebook"
+          },
+          spendDistribution: [{ sourceId: "source_1", sourceName: "Facebook", amount: 24000 }],
+          revenueDistribution: [{ sourceId: "source_1", sourceName: "Facebook", amount: 120000 }],
+          rows: [
             {
               sourceId: "source_1",
               sourceName: "Facebook",
-              totalPlanned: 12400,
-              activePlans: 1
+              category: "ads",
+              costType: "paid",
+              spend: 24000,
+              revenueWon: 120000,
+              clientsWon: 2,
+              totalPipelineLeads: 4,
+              conversionRate: 50,
+              roas: 5,
+              averageDealValue: 60000,
+              createdAt: "2026-05-01T00:00:00.000Z",
+              updatedAt: "2026-07-01T00:00:00.000Z",
+              monthlyRoas: [
+                { month: "2026-05", spend: 8000, revenueWon: 20000, roas: 2.5 },
+                { month: "2026-06", spend: 8000, revenueWon: 50000, roas: 6.25 },
+                { month: "2026-07", spend: 8000, revenueWon: 50000, roas: 6.25 }
+              ]
             }
           ]
         });
@@ -63,35 +104,85 @@ describe("PipelinePage", () => {
         ]);
       }
 
-      return Promise.resolve([
-        {
-          id: "lead_1",
-          title: "Website redesign",
-          sourceName: "Facebook",
-          sourceCostType: "paid",
-          value: 50000,
-          currency: "INR",
-          pipelineStatus: "active",
-          pipelineStage: "proposal"
-        }
-      ]);
+      return Promise.resolve([]);
     });
   });
 
-  it("renders source setup and pipeline analytics", async () => {
+  it("renders the source performance dashboard and details sheet", async () => {
     render(<PipelinePage />);
 
-    expect(await screen.findByText("Source setup")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /add source/i })).toBeInTheDocument();
-    expect(await screen.findByText("Source mix")).toBeInTheDocument();
-    expect(screen.getByText("Stage mix")).toBeInTheDocument();
-    expect(screen.getByText("Website redesign")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /edit facebook/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /delete facebook/i })).toBeInTheDocument();
-    expect(screen.getByText("This month planned spend")).toBeInTheDocument();
-    expect(screen.getAllByText("INR 12400")).toHaveLength(2);
+    expect(await screen.findByRole("button", { name: "Add pipeline source" })).toBeInTheDocument();
+    expect(screen.getByText("Total pipeline leads")).toBeInTheDocument();
+    expect(screen.getByText("Lead to client conversion")).toBeInTheDocument();
+    expect(screen.getByText("Revenue won")).toBeInTheDocument();
+    expect(screen.getByText("Best source by ROI")).toBeInTheDocument();
+    expect(screen.getByText("ROAS by source")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /view details for facebook/i }));
+
+    expect(await screen.findByText("Source details")).toBeInTheDocument();
+    expect(screen.getByText("Current spend-plan summary")).toBeInTheDocument();
+    expect(screen.getByText("Strong performer")).toBeInTheDocument();
+  });
+
+  it("opens the unified editor and updates source data", async () => {
+    apiPatch.mockResolvedValue({
+      id: "source_1",
+      name: "Facebook Ads",
+      category: "ads",
+      costType: "paid",
+      defaultCurrency: "INR",
+      defaultCost: 0,
+      status: "active",
+      createdAt: "2026-05-01T00:00:00.000Z",
+      updatedAt: "2026-07-01T00:00:00.000Z"
+    });
+
+    render(<PipelinePage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit facebook/i }));
+
+    expect(await screen.findByText("Source editor")).toBeInTheDocument();
     expect(screen.getByText("Spend plans")).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: /edit spend plan 1/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /delete spend plan 1/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByDisplayValue("Facebook"), { target: { value: "Facebook Ads" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save source" }));
+
+    await waitFor(() => {
+      expect(apiPatch).toHaveBeenCalledWith(
+        "/v1/lead-sources/source_1",
+        { name: "Facebook Ads", category: "ads", costType: "paid" },
+        "firebase-token"
+      );
+    });
+  });
+
+  it("shows the gathering-data copy when no trend data exists", async () => {
+    apiGet.mockImplementation((path: string) => {
+      if (path === "/v1/lead-sources") {
+        return Promise.resolve([]);
+      }
+
+      if (path === "/v1/pipeline/performance") {
+        return Promise.resolve({
+          window: { label: "last_3_months", startMonth: "2026-05", endMonth: "2026-07" },
+          totals: {
+            totalPipelineLeads: 0,
+            conversionRate: 0,
+            revenueWon: 0,
+            bestSourceByRoi: null
+          },
+          spendDistribution: [],
+          revenueDistribution: [],
+          rows: []
+        });
+      }
+
+      return Promise.resolve([]);
+    });
+
+    render(<PipelinePage />);
+
+    expect(await screen.findByText(/we're gathering data/i)).toBeInTheDocument();
   });
 });

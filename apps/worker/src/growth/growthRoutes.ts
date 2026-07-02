@@ -24,6 +24,7 @@ import {
   moneySummarySchema,
   proposalConversionSchema,
   proposalSchema,
+  pipelineSourcePerformanceSchema,
   publicContractSignatureSchema,
   publicContractSigningSchema,
   createProposalSchema,
@@ -67,6 +68,7 @@ import {
   type Project,
   type Proposal,
   type ProposalConversion,
+  type PipelineSourcePerformance,
   type PublicContractSignature,
   type PublicContractSigning,
   type SourceSpendPlan,
@@ -171,6 +173,7 @@ export type GrowthStore = {
   updateSourceSpendPlan(workspaceId: string, sourceId: string, planId: string, userId: string, input: UpdateSourceSpendPlan): Promise<SourceSpendPlan>;
   deleteSourceSpendPlan(workspaceId: string, sourceId: string, planId: string, userId: string): Promise<SourceSpendPlan>;
   listSourceSpendSummary(workspaceId: string, month: string): Promise<SourceSpendSummary>;
+  getPipelineSourcePerformance(workspaceId: string): Promise<PipelineSourcePerformance>;
   listLeads(workspaceId: string): Promise<Lead[]>;
   createLead(workspaceId: string, userId: string, input: CreateLead): Promise<Lead>;
   updateLead(workspaceId: string, leadId: string, userId: string, input: UpdateLead): Promise<Lead>;
@@ -950,6 +953,14 @@ export async function routeGrowthRequest(
       }
 
       return errorResponse("method_not_allowed", "Use GET for pipeline lookup.", 405);
+    }
+
+    if (url.pathname === "/v1/pipeline/performance") {
+      if (request.method !== "GET") {
+        return errorResponse("method_not_allowed", "Use GET for pipeline performance lookup.", 405);
+      }
+
+      return jsonResponse(pipelineSourcePerformanceSchema.parse(await store.getPipelineSourcePerformance(workspaceId)));
     }
 
     if (url.pathname === "/v1/pipeline/spend-summary") {
