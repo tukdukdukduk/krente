@@ -29,6 +29,18 @@ export const clientSchema = z.object({
   projectNames: z.array(z.string()).default([])
 });
 
+export const createClientSchema = z.object({
+  name: z.string().trim().min(1),
+  companyName: z.string().trim().min(1).optional(),
+  email: z.string().trim().email().optional(),
+  phone: z.string().trim().min(1).optional(),
+  sourceName: z.string().trim().min(1).default("Manual"),
+  sourceCostType: z.enum(["free", "paid", "mixed"]).default("free"),
+  acquisitionCost: z.number().nonnegative().default(0),
+  totalExpectedRevenue: z.number().nonnegative().default(0),
+  notes: z.string().trim().optional()
+});
+
 export const clientQualitySchema = z.enum(["new", "active", "paid"]);
 export const projectTaskStatusSchema = z.enum(["todo", "in_progress", "done"]);
 export const projectStatusSchema = z.enum(["new", "active", "on_hold", "completed", "archived"]);
@@ -915,6 +927,7 @@ export const imageKitSignatureRequestSchema = z.object({
 });
 
 export type Client = z.infer<typeof clientSchema>;
+export type CreateClient = z.infer<typeof createClientSchema>;
 export type ClientSummaryItem = z.infer<typeof clientSummaryItemSchema>;
 export type ClientSummary = z.infer<typeof clientSummarySchema>;
 export type ProjectSubtask = z.infer<typeof projectSubtaskSchema>;

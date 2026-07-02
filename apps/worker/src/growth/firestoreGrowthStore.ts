@@ -7,6 +7,7 @@ import type {
   ContractAuditEvent,
   ContractSendResponse,
   CreateAccountingAccount,
+  CreateClient,
   CreateContract,
   CreateJournalEntry,
   CreateMeetingRequest,
@@ -310,7 +311,7 @@ function clientFromDocument(document: FirestoreDocument): Client {
   };
 }
 
-function clientSummaryFromDocument(document: FirestoreDocument): Omit<ClientSummaryItem, "acquisitionCost" | "quality"> {
+function clientSummaryFromDocument(document: FirestoreDocument): Omit<ClientSummaryItem, "quality"> {
   const base = clientFromDocument(document);
   const fields = document.fields;
 
@@ -318,6 +319,7 @@ function clientSummaryFromDocument(document: FirestoreDocument): Omit<ClientSumm
     ...base,
     sourceName: readString(fields, "sourceName") ?? "Unknown",
     sourceCostType: (readString(fields, "sourceCostType") as ClientSummaryItem["sourceCostType"] | undefined) ?? "free",
+    acquisitionCost: readNumber(fields, "acquisitionCost") ?? 0,
     totalExpectedRevenue: readNumber(fields, "totalExpectedRevenue") ?? 0,
     totalPaid: readNumber(fields, "totalPaid") ?? 0,
     totalOutstanding: readNumber(fields, "totalOutstanding") ?? 0
@@ -1297,9 +1299,34 @@ function clientFields(workspaceId: string, clientId: string, userId: string, lea
     projectNames: stringArrayValue([lead.title]),
     sourceName: { stringValue: lead.sourceName },
     sourceCostType: { stringValue: lead.sourceCostType },
+    acquisitionCost: numberValue(lead.acquisitionCost),
     totalExpectedRevenue: numberValue(lead.value),
     totalPaid: numberValue(0),
     totalOutstanding: numberValue(lead.value),
+    createdAt: { stringValue: now },
+    updatedAt: { stringValue: now },
+    createdBy: { stringValue: userId },
+    updatedBy: { stringValue: userId }
+  };
+}
+
+function manualClientFields(workspaceId: string, clientId: string, userId: string, input: CreateClient, now: string): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: clientId },
+    workspaceId: { stringValue: workspaceId },
+    name: { stringValue: input.name },
+    companyName: stringValue(input.companyName),
+    email: stringValue(input.email),
+    phone: stringValue(input.phone),
+    status: { stringValue: "active" },
+    primaryProjectName: { nullValue: null },
+    projectNames: stringArrayValue([]),
+    sourceName: { stringValue: input.sourceName },
+    sourceCostType: { stringValue: input.sourceCostType },
+    acquisitionCost: numberValue(input.acquisitionCost),
+    totalExpectedRevenue: numberValue(input.totalExpectedRevenue),
+    totalPaid: numberValue(0),
+    totalOutstanding: numberValue(input.totalExpectedRevenue),
     createdAt: { stringValue: now },
     updatedAt: { stringValue: now },
     createdBy: { stringValue: userId },
@@ -2601,7 +2628,9 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         const sourceCount = clientsBySource.get(client.sourceName) ?? 0;
         const sourcePlannedSpend = plannedSpendBySource.get(client.sourceName) ?? 0;
         const acquisitionCost =
-          client.sourceCostType === "paid" && sourceCount > 0 ? sourcePlannedSpend / sourceCount : 0;
+          client.sourceCostType === "paid" && sourceCount > 0 && sourcePlannedSpend > 0
+            ? sourcePlannedSpend / sourceCount
+            : client.acquisitionCost;
         const quality =
           client.totalOutstanding === 0 && client.totalExpectedRevenue > 0
             ? "paid"
@@ -2631,6 +2660,26 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
             value: item.totalExpectedRevenue
           }))
           .sort((a, b) => b.value - a.value)
+      };
+    },
+
+    async createClient(workspaceId, userId, input) {
+      const clientId = crypto.randomUUID();
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, manualClientFields(workspaceId, clientId, userId, input, now))
+      ]);
+
+      return {
+        ...(await requireClient(env, workspaceId, clientId)),
+        sourceName: input.sourceName,
+        sourceCostType: input.sourceCostType,
+        acquisitionCost: input.acquisitionCost,
+        totalExpectedRevenue: input.totalExpectedRevenue,
+        totalPaid: 0,
+        totalOutstanding: input.totalExpectedRevenue,
+        quality: "new"
       };
     },
 

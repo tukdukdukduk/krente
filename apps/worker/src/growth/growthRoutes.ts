@@ -4,6 +4,7 @@ import {
   contractSchema,
   createInvoiceSchema,
   createAccountingAccountSchema,
+  createClientSchema,
   createContractSchema,
   createJournalEntrySchema,
   createMoneyEntrySchema,
@@ -43,6 +44,7 @@ import {
   type ContractSendResponse,
   type CreateInvoice,
   type CreateAccountingAccount,
+  type CreateClient,
   type CreateContract,
   type CreateDashboardReminder,
   type CreateJournalEntry,
@@ -164,6 +166,7 @@ export type GrowthStore = {
   listProjects(workspaceId: string): Promise<Project[]>;
   createProject(workspaceId: string, userId: string, input: CreateProject): Promise<Project>;
   listClients(workspaceId: string): Promise<ClientSummary>;
+  createClient(workspaceId: string, userId: string, input: CreateClient): Promise<ClientSummary["items"][number]>;
   listLeadSources(workspaceId: string): Promise<LeadSource[]>;
   createLeadSource(workspaceId: string, userId: string, input: CreateLeadSource): Promise<LeadSource>;
   updateLeadSource(workspaceId: string, sourceId: string, userId: string, input: UpdateLeadSource): Promise<LeadSource>;
@@ -634,11 +637,21 @@ export async function routeGrowthRequest(
     }
 
     if (url.pathname === "/v1/clients") {
-      if (request.method !== "GET") {
-        return errorResponse("method_not_allowed", "Use GET for client summaries.", 405);
+      if (request.method === "GET") {
+        return jsonResponse(clientSummarySchema.parse(await store.listClients(workspaceId)));
       }
 
-      return jsonResponse(clientSummarySchema.parse(await store.listClients(workspaceId)));
+      if (request.method === "POST") {
+        const parsed = createClientSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the client fields and try again.", 400);
+        }
+
+        return jsonResponse(await store.createClient(workspaceId, user.uid, parsed.data));
+      }
+
+      return errorResponse("method_not_allowed", "Use GET or POST for clients.", 405);
     }
 
     if (url.pathname === "/v1/crm") {

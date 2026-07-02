@@ -92,6 +92,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listSourceSpendSummary: vi.fn(),
     getPipelineSourcePerformance: vi.fn(),
     listClients: vi.fn().mockResolvedValue({ items: [], totals: { totalClients: 0, totalExpectedRevenue: 0, totalPaid: 0, totalOutstanding: 0 }, revenueMix: [] }),
+    createClient: vi.fn(),
     listProjects: vi.fn().mockResolvedValue([]),
     listLeads: vi.fn().mockResolvedValue([]),
     createProject: vi.fn(),
@@ -1092,6 +1093,61 @@ describe("growth routes", () => {
       totals: expect.objectContaining({ totalClients: 2, totalOutstanding: 50000 })
     });
     expect(store.listClients).toHaveBeenCalledWith("apoorvdesigns");
+  });
+
+  it("creates clients from manual entry", async () => {
+    const store = createStore({
+      createClient: vi.fn().mockResolvedValue({
+        id: "client_3",
+        name: "Client Z",
+        companyName: "Studio Z",
+        email: "hello@studioz.test",
+        phone: "+91 90000 00000",
+        status: "active",
+        projectNames: [],
+        sourceName: "Manual",
+        sourceCostType: "free",
+        acquisitionCost: 0,
+        totalExpectedRevenue: 35000,
+        totalPaid: 0,
+        totalOutstanding: 35000,
+        quality: "new"
+      })
+    });
+
+    const response = await routeGrowthRequest(
+      request("/v1/clients", {
+        method: "POST",
+        body: JSON.stringify({
+          name: "Client Z",
+          companyName: "Studio Z",
+          email: "hello@studioz.test",
+          sourceName: "Manual",
+          sourceCostType: "free",
+          totalExpectedRevenue: 35000
+        })
+      }),
+      env,
+      { ...authDependencies, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({
+      id: "client_3",
+      name: "Client Z",
+      totalExpectedRevenue: 35000
+    });
+    expect(store.createClient).toHaveBeenCalledWith(
+      "apoorvdesigns",
+      "uid_123",
+      expect.objectContaining({
+        name: "Client Z",
+        companyName: "Studio Z",
+        email: "hello@studioz.test",
+        sourceName: "Manual"
+      })
+    );
   });
 
   it("creates projects with tasks and subtasks", async () => {
