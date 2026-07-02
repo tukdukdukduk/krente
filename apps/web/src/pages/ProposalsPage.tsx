@@ -1,7 +1,44 @@
 import type { CreateProposal, Lead, Proposal, ProposalConversion } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { PROPOSAL_TEMPLATES, ProposalTemplatePreset } from "../lib/proposalTemplates";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  Plus,
+  Search,
+  FileText,
+  DollarSign,
+  TrendingUp,
+  Send,
+  CheckCircle2,
+  XCircle,
+  Copy,
+  ExternalLink,
+  Check,
+  Sparkles,
+  ArrowRight,
+  Code2,
+  Palette,
+  Smartphone,
+  ShieldCheck,
+  Edit3,
+  Trash2,
+  Filter,
+  Layers,
+  FileCheck,
+  UserCheck,
+  ChevronRight
+} from "lucide-react";
+
+const PROPOSALS_PAGE_SNAPSHOT_NAME = "proposals-page-v1";
 
 const defaultConversion: ProposalConversion = {
   project: true,
@@ -9,30 +46,37 @@ const defaultConversion: ProposalConversion = {
   invoice: true
 };
 
-function titleCase(value: string) {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
-
-const PROPOSALS_PAGE_SNAPSHOT_NAME = "proposals-page-v1";
-
 export function ProposalsPage() {
   const { token, session } = useAuth();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [leads, setLeads] = useState<Lead[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [error, setError] = useState("");
+
+  // Dialog & Filtering states
+  const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [activeTab, setActiveTab] = useState<string>("all");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Proposal Form States
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [sourceLeadId, setSourceLeadId] = useState("");
   const [title, setTitle] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
   const [value, setValue] = useState("");
+  const [currency, setCurrency] = useState("INR");
   const [scope, setScope] = useState("");
   const [timeline, setTimeline] = useState("");
   const [terms, setTerms] = useState("");
-  const [lineDescription, setLineDescription] = useState("");
-  const [linePrice, setLinePrice] = useState("");
+  const [lineItems, setLineItems] = useState<Array<{ description: string; quantity: number; unitPrice: number }>>([
+    { description: "Core Service Deliverable", quantity: 1, unitPrice: 50000 }
+  ]);
+
+  // Conversion Task Modal States
   const [conversionProposal, setConversionProposal] = useState<Proposal | null>(null);
   const [conversion, setConversion] = useState<ProposalConversion>(defaultConversion);
   const [conversionStatus, setConversionStatus] = useState("");
@@ -46,7 +90,12 @@ export function ProposalsPage() {
     const cached = loadWorkspaceSnapshot<{ leads: Lead[]; proposals: Proposal[] }>(
       snapshotScope,
       PROPOSALS_PAGE_SNAPSHOT_NAME,
-      { safeParse: (input: unknown) => (input && typeof input === "object" && "proposals" in input ? { success: true, data: input as { leads: Lead[]; proposals: Proposal[] } } : { success: false }) }
+      {
+        safeParse: (input: unknown) =>
+          input && typeof input === "object" && "proposals" in input
+            ? { success: true, data: input as { leads: Lead[]; proposals: Proposal[] } }
+            : { success: false }
+      }
     );
     if (cached) {
       setLeads(cached.leads);
@@ -66,45 +115,123 @@ export function ProposalsPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load proposals."));
   }, [snapshotScope, token]);
 
-  const totals = useMemo(
-    () => ({
-      draft: proposals.filter((proposal) => proposal.status === "draft").length,
-      sent: proposals.filter((proposal) => proposal.status === "sent").length,
-      accepted: proposals.filter((proposal) => proposal.status === "accepted").length
-    }),
+  // Analytics Aggregations
+  const analytics = useMemo(() => {
+    const totalCount = proposals.length;
+    const totalValue = proposals.reduce((acc, p) => acc + (p.value || 0), 0);
+    const acceptedList = proposals.filter((p) => p.status === "accepted");
+    const acceptedValue = acceptedList.reduce((acc, p) => acc + (p.value || 0), 0);
+    const sentCount = proposals.filter((p) => p.status === "sent").length;
+    const draftCount = proposals.filter((p) => p.status === "draft").length;
+    const winRate = totalCount > 0 ? ((acceptedList.length / totalCount) * 100).toFixed(1) : "0.0";
+
+    return {
+      totalCount,
+      totalValue,
+      acceptedCount: acceptedList.length,
+      acceptedValue,
+      sentCount,
+      draftCount,
+      winRate
+    };
+  }, [proposals]);
+
+  const acceptedTasks = useMemo(
+    () => proposals.filter((p) => p.status === "accepted" && p.conversionTaskStatus === "open"),
     [proposals]
   );
-  const acceptedTasks = proposals.filter(
-    (proposal) => proposal.status === "accepted" && proposal.conversionTaskStatus === "open"
-  );
+
+  // Filtered Proposals List
+  const filteredProposals = useMemo(() => {
+    return proposals.filter((p) => {
+      const matchesStatus = activeTab === "all" || p.status === activeTab;
+      const term = searchTerm.toLowerCase().trim();
+      const matchesSearch =
+        !term ||
+        p.title.toLowerCase().includes(term) ||
+        (p.contactName && p.contactName.toLowerCase().includes(term)) ||
+        (p.contactEmail && p.contactEmail.toLowerCase().includes(term));
+      return matchesStatus && matchesSearch;
+    });
+  }, [proposals, activeTab, searchTerm]);
 
   function publicProposalLink(proposal: Proposal) {
     const workspaceSlug = session?.workspace?.slug ?? session?.workspace?.id;
-
     if (!proposal.publicToken || !workspaceSlug) {
       return "";
     }
-
     const origin = typeof window === "undefined" ? "" : window.location.origin;
     return `${origin}/proposals/${workspaceSlug}/${proposal.id}/${proposal.publicToken}`;
+  }
+
+  function copyLink(proposal: Proposal) {
+    const link = publicProposalLink(proposal);
+    if (link) {
+      navigator.clipboard.writeText(link);
+      setCopiedId(proposal.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    }
+  }
+
+  function applyTemplate(tmpl: ProposalTemplatePreset) {
+    setSelectedTemplateId(tmpl.id);
+    setTitle(tmpl.title);
+    setScope(tmpl.defaultScope);
+    setTimeline(tmpl.defaultTimeline);
+    setTerms(tmpl.defaultTerms);
+    setLineItems(tmpl.defaultLineItems);
+    const computedVal = tmpl.defaultLineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
+    setValue(String(computedVal || tmpl.estimatedValue));
+    setIsWizardOpen(true);
+    setWizardStep(1);
   }
 
   function prefillFromLead(leadId: string) {
     setSourceLeadId(leadId);
     const lead = leads.find((item) => item.id === leadId);
-
     if (!lead) {
       return;
     }
-
     setTitle(lead.title);
     setContactName(lead.contactName ?? "");
     setContactEmail(lead.email ?? "");
+    setContactPhone(lead.phone ?? "");
     setValue(String(lead.value));
-    setScope(lead.notes ?? "");
-    setLineDescription(lead.title);
-    setLinePrice(String(lead.value));
+    setCurrency(lead.currency || "INR");
+    if (!scope) {
+      setScope(lead.notes ?? "");
+    }
+    if (lineItems.length === 1 && lineItems[0].description === "Core Service Deliverable") {
+      setLineItems([{ description: lead.title, quantity: 1, unitPrice: lead.value || 50000 }]);
+    }
   }
+
+  function handleAddLineItem() {
+    setLineItems((curr) => [...curr, { description: "", quantity: 1, unitPrice: 10000 }]);
+  }
+
+  function handleRemoveLineItem(index: number) {
+    setLineItems((curr) => curr.filter((_, i) => i !== index));
+  }
+
+  function handleLineItemChange(index: number, field: "description" | "quantity" | "unitPrice", val: string | number) {
+    setLineItems((curr) => {
+      const next = [...curr];
+      next[index] = { ...next[index], [field]: val };
+      return next;
+    });
+  }
+
+  // Auto update proposal total value when line items change
+  const computedTotalValue = useMemo(() => {
+    return lineItems.reduce((acc, item) => acc + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0), 0);
+  }, [lineItems]);
+
+  useEffect(() => {
+    if (computedTotalValue > 0) {
+      setValue(String(computedTotalValue));
+    }
+  }, [computedTotalValue]);
 
   async function createProposal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -112,29 +239,31 @@ export function ProposalsPage() {
       return;
     }
 
-    const unitPrice = Number(linePrice) || Number(value) || 0;
+    const finalVal = Number(value) || computedTotalValue;
+    const templatePreset = PROPOSAL_TEMPLATES.find((t) => t.id === selectedTemplateId);
+
     const payload: CreateProposal = {
       ...(sourceLeadId ? { leadId: sourceLeadId } : {}),
-      title,
+      title: title || "Untitled Proposal",
       status: "draft",
       conversionTaskStatus: "none",
       contactName: contactName || undefined,
       contactEmail: contactEmail || undefined,
-      value: Number(value) || unitPrice,
-      currency: "INR",
+      contactPhone: contactPhone || undefined,
+      value: finalVal,
+      currency,
       scope: scope || undefined,
       timeline: timeline || undefined,
       terms: terms || undefined,
-      lineItems: lineDescription
-        ? [
-            {
-              description: lineDescription,
-              quantity: 1,
-              unitPrice,
-              total: unitPrice
-            }
-          ]
-        : []
+      templateCategory: templatePreset?.category,
+      lineItems: lineItems
+        .filter((item) => item.description.trim())
+        .map((item) => ({
+          description: item.description,
+          quantity: Number(item.quantity) || 1,
+          unitPrice: Number(item.unitPrice) || 0,
+          total: (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0)
+        }))
     };
 
     setError("");
@@ -142,18 +271,38 @@ export function ProposalsPage() {
     try {
       const created = await apiPost<Proposal>("/v1/proposals", payload, token);
       setProposals((current) => [created, ...current]);
-      setTitle("");
-      setContactName("");
-      setContactEmail("");
-      setValue("");
-      setScope("");
-      setTimeline("");
-      setTerms("");
-      setLineDescription("");
-      setLinePrice("");
-      setSourceLeadId("");
+      setIsWizardOpen(false);
+      resetForm();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create proposal.");
+    }
+  }
+
+  function resetForm() {
+    setTitle("");
+    setContactName("");
+    setContactEmail("");
+    setContactPhone("");
+    setValue("");
+    setScope("");
+    setTimeline("");
+    setTerms("");
+    setSourceLeadId("");
+    setSelectedTemplateId("");
+    setWizardStep(1);
+    setLineItems([{ description: "Core Service Deliverable", quantity: 1, unitPrice: 50000 }]);
+  }
+
+  async function markSent(proposal: Proposal) {
+    if (!token) {
+      return;
+    }
+    setError("");
+    try {
+      const updated = await apiPatch<Proposal>(`/v1/proposals/${proposal.id}`, { status: "sent" }, token);
+      setProposals((current) => current.map((item) => (item.id === proposal.id ? updated : item)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not mark proposal sent.");
     }
   }
 
@@ -161,15 +310,14 @@ export function ProposalsPage() {
     if (!token) {
       return;
     }
-
     setError("");
     setConversionStatus("");
-
     try {
       const updated = await apiPatch<Proposal>(
         `/v1/proposals/${proposal.id}`,
         {
           status: "accepted",
+          acceptedAt: new Date().toISOString(),
           conversionTaskStatus: "open"
         },
         token
@@ -182,19 +330,16 @@ export function ProposalsPage() {
     }
   }
 
-  async function markSent(proposal: Proposal) {
+  async function deleteProposal(proposalId: string) {
     if (!token) {
       return;
     }
-
     setError("");
-    setConversionStatus("");
-
     try {
-      const updated = await apiPatch<Proposal>(`/v1/proposals/${proposal.id}`, { status: "sent" }, token);
-      setProposals((current) => current.map((item) => (item.id === proposal.id ? updated : item)));
+      await apiDelete(`/v1/proposals/${proposalId}`, token);
+      setProposals((current) => current.filter((p) => p.id !== proposalId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not mark proposal sent.");
+      setError(err instanceof Error ? err.message : "Could not delete proposal.");
     }
   }
 
@@ -202,249 +347,736 @@ export function ProposalsPage() {
     if (!token || !conversionProposal) {
       return;
     }
-
     setError("");
     setConversionStatus("");
-
     try {
       const updated = await apiPost<Proposal>(`/v1/proposals/${conversionProposal.id}/conversion`, conversion, token);
       setProposals((current) => current.map((item) => (item.id === conversionProposal.id ? updated : item)));
       setConversionProposal(updated);
-      setConversionStatus("Next steps saved");
+      setConversionStatus("Next steps saved successfully!");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save next steps.");
     }
   }
 
-  function toggleConversion(key: keyof ProposalConversion) {
-    setConversion((current) => ({ ...current, [key]: !current[key] }));
+  function formatMoney(amount: number, curr = "INR") {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: curr,
+      maximumFractionDigits: 0
+    }).format(amount);
+  }
+
+  function getTemplateIcon(iconName: string) {
+    switch (iconName) {
+      case "Code2": return <Code2 className="h-5 w-5 text-blue-500" />;
+      case "Palette": return <Palette className="h-5 w-5 text-purple-500" />;
+      case "Sparkles": return <Sparkles className="h-5 w-5 text-amber-500" />;
+      case "Smartphone": return <Smartphone className="h-5 w-5 text-emerald-500" />;
+      case "TrendingUp": return <TrendingUp className="h-5 w-5 text-indigo-500" />;
+      case "ShieldCheck": return <ShieldCheck className="h-5 w-5 text-rose-500" />;
+      default: return <FileText className="h-5 w-5 text-primary" />;
+    }
   }
 
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Proposals</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          Create client-ready proposals from qualified leads, mark acceptance manually, and choose which next steps to prepare.
-        </p>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Draft proposals</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.draft}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Sent proposals</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.sent}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Accepted proposals</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.accepted}</p>
-        </div>
-      </div>
-
-      {acceptedTasks.length > 0 ? (
-        <div className="rounded-md border border-line bg-white p-4">
-          <h3 className="text-lg font-semibold">Accepted proposal tasks</h3>
-          <div className="mt-4 space-y-2">
-            {acceptedTasks.map((proposal) => (
-              <div className="flex items-center justify-between gap-3 rounded border border-line px-3 py-2 text-sm" key={proposal.id}>
-                <div>
-                  <div className="font-medium">{proposal.title}</div>
-                  <div className="text-neutral-500">Accepted. Choose the project, contract, or invoice records to prepare.</div>
-                </div>
-                <button
-                  className="rounded bg-accent px-3 py-2 text-sm font-medium text-white"
-                  onClick={() => {
-                    setConversion(defaultConversion);
-                    setConversionProposal(proposal);
-                    setConversionStatus("");
-                  }}
-                  type="button"
-                >
-                  Choose next steps
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      <form className="grid gap-4 rounded-md border border-line bg-white p-4" onSubmit={createProposal}>
+    <section className="space-y-8 pb-12">
+      {/* Header & Primary Action Button */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
         <div>
-          <h3 className="text-lg font-semibold">New proposal</h3>
-          <p className="mt-1 text-sm text-neutral-500">Choose a lead to prefill the draft, then edit the commercial details.</p>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <Sparkles className="h-3 w-3" /> Sales Proposal Engine
+            </span>
+          </div>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Proposals</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Create high-converting, interactive client proposals with pre-built Bonsai templates, online E-signatures, and automated project conversion.
+          </p>
         </div>
 
-        <label className="grid gap-2 text-sm">
-          <span>Source lead</span>
-          <select
-            aria-label="Source lead"
-            className="rounded border border-line px-3 py-2"
-            onChange={(event) => prefillFromLead(event.target.value)}
-            value={sourceLeadId}
-          >
-            <option value="">No lead selected</option>
-            {leads.map((lead) => (
-              <option key={lead.id} value={lead.id}>
-                Lead: {lead.title}
-              </option>
-            ))}
-          </select>
-        </label>
+        <button
+          onClick={() => {
+            resetForm();
+            setIsWizardOpen(true);
+          }}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0"
+          type="button"
+        >
+          <Plus className="h-4 w-4" />
+          Create Proposal
+        </button>
+      </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="grid gap-2 text-sm">
-            <span>Proposal title</span>
-            <input aria-label="Proposal title" className="rounded border border-line px-3 py-2" onChange={(event) => setTitle(event.target.value)} required value={title} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Contact name</span>
-            <input aria-label="Contact name" className="rounded border border-line px-3 py-2" onChange={(event) => setContactName(event.target.value)} value={contactName} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Contact email</span>
-            <input aria-label="Contact email" className="rounded border border-line px-3 py-2" onChange={(event) => setContactEmail(event.target.value)} type="email" value={contactEmail} />
-          </label>
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="grid gap-2 text-sm">
-            <span>Value</span>
-            <input aria-label="Value" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setValue(event.target.value)} type="number" value={value} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Timeline</span>
-            <input aria-label="Timeline" className="rounded border border-line px-3 py-2" onChange={(event) => setTimeline(event.target.value)} value={timeline} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Terms</span>
-            <input aria-label="Terms" className="rounded border border-line px-3 py-2" onChange={(event) => setTerms(event.target.value)} value={terms} />
-          </label>
-        </div>
-
-        <label className="grid gap-2 text-sm">
-          <span>Scope</span>
-          <textarea aria-label="Scope" className="rounded border border-line px-3 py-2" onChange={(event) => setScope(event.target.value)} value={scope} />
-        </label>
-
-        <div className="grid gap-3 rounded border border-line p-3 md:grid-cols-2">
-          <label className="grid gap-2 text-sm">
-            <span>Line item description</span>
-            <input aria-label="Line item description" className="rounded border border-line px-3 py-2" onChange={(event) => setLineDescription(event.target.value)} value={lineDescription} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Line item price</span>
-            <input aria-label="Line item price" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setLinePrice(event.target.value)} type="number" value={linePrice} />
-          </label>
-        </div>
-
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-        <div className="flex justify-end">
-          <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-white" type="submit">
-            Create proposal
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
           </button>
         </div>
-      </form>
+      ) : null}
 
-      <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-neutral-500">
-            <tr>
-              <th className="p-3">Proposal</th>
-              <th className="p-3">Contact</th>
-              <th className="p-3">Value</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Share link</th>
-              <th className="p-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {proposals.map((proposal) => (
-              <tr className="border-b border-line last:border-0" key={proposal.id}>
-                <td className="p-3">
-                  <div className="font-medium">{proposal.title}</div>
-                  <div className="text-neutral-500">{proposal.scope ?? "No scope stored yet"}</div>
-                </td>
-                <td className="p-3">
-                  <div>{proposal.contactName ?? "No contact"}</div>
-                  <div className="text-neutral-500">{proposal.contactEmail}</div>
-                </td>
-                <td className="p-3">
-                  {proposal.currency} {proposal.value}
-                </td>
-                <td className="p-3">{titleCase(proposal.status)}</td>
-                <td className="p-3">
-                  {publicProposalLink(proposal) ? (
-                    <input
-                      aria-label={`Public link for ${proposal.title}`}
-                      className="w-64 rounded border border-line px-2 py-1 text-xs"
-                      readOnly
-                      value={publicProposalLink(proposal)}
-                    />
-                  ) : (
-                    <span className="text-neutral-500">Created after save</span>
-                  )}
-                </td>
-                <td className="p-3">
-                  {proposal.status === "draft" ? (
-                    <button
-                      className="mr-2 rounded border border-line px-3 py-2 text-sm"
-                      onClick={() => markSent(proposal)}
-                      type="button"
-                    >
-                      Mark sent
-                    </button>
-                  ) : null}
-                  {proposal.status !== "accepted" ? (
-                    <button
-                      aria-label={`Mark ${proposal.title} accepted`}
-                      className="rounded border border-line px-3 py-2 text-sm"
-                      onClick={() => markAccepted(proposal)}
-                      type="button"
-                    >
-                      Mark accepted
-                    </button>
-                  ) : (
-                    <span className="text-neutral-500">Accepted</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {proposals.length === 0 ? (
-              <tr>
-                <td className="p-4 text-neutral-500" colSpan={6}>
-                  No proposals yet. Create one from a qualified lead.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+      {/* KPI Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Proposed Volume</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+              <FileText className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{analytics.totalCount}</span>
+            <span className="text-xs text-muted-foreground">proposals</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Total value: {formatMoney(analytics.totalValue)}</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Accepted Revenue</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
+              <DollarSign className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(analytics.acceptedValue)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            <span className="font-semibold text-emerald-600">{analytics.acceptedCount} accepted</span> proposals
+          </p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Conversion Rate</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 group-hover:scale-110 transition-transform">
+              <TrendingUp className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{analytics.winRate}%</span>
+            <span className="text-xs font-medium text-emerald-600">close rate</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">{analytics.sentCount} sent · {analytics.draftCount} drafts</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pending Next Steps</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
+              <Layers className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{acceptedTasks.length}</span>
+            <span className="text-xs text-muted-foreground">open tasks</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Proposals ready for project conversion</p>
+        </div>
       </div>
 
-      {conversionProposal ? (
-        <div className="rounded-md border border-line bg-white p-4 shadow-sm" role="dialog" aria-modal="false">
-          <h3 className="text-lg font-semibold">Create next steps from this proposal?</h3>
-          <p className="mt-1 text-sm text-neutral-500">Choose the downstream records you want to prepare after acceptance.</p>
-          <div className="mt-4 grid gap-2 text-sm">
-            {(["project", "contract", "invoice"] as const).map((key) => (
-              <label className="flex items-center gap-2" key={key}>
-                <input checked={conversion[key]} onChange={() => toggleConversion(key)} type="checkbox" />
-                <span>{titleCase(key)}</span>
-              </label>
-            ))}
+      {/* Bonsai-Style Template Carousel Quick Start */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-500" /> Pre-Built Industry Templates (Bonsai Style)
+            </h3>
+            <p className="text-xs text-muted-foreground">Click any template to auto-generate a custom proposal</p>
           </div>
-          {conversionStatus ? <p className="mt-3 text-sm text-green-700">{conversionStatus}</p> : null}
-          <div className="mt-4 flex justify-end">
-            <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-white" onClick={saveConversion} type="button">
-              Save next steps
-            </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {PROPOSAL_TEMPLATES.map((tmpl) => (
+            <div
+              key={tmpl.id}
+              onClick={() => applyTemplate(tmpl)}
+              className="group cursor-pointer rounded-2xl border border-border/80 bg-card p-4 hover:border-primary/50 hover:shadow-md transition-all flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between">
+                  <div className="p-2 rounded-xl bg-muted group-hover:bg-primary/10 transition-colors">
+                    {getTemplateIcon(tmpl.icon)}
+                  </div>
+                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider bg-muted/60 px-2 py-0.5 rounded-full">
+                    {tmpl.category}
+                  </span>
+                </div>
+                <h4 className="mt-3 font-bold text-foreground text-sm group-hover:text-primary transition-colors">
+                  {tmpl.title}
+                </h4>
+                <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{tmpl.tagline}</p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between text-xs">
+                <span className="font-mono font-semibold text-foreground">{formatMoney(tmpl.estimatedValue)}</span>
+                <span className="font-semibold text-primary flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                  Use Template <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Accepted Proposal Conversion Banner Tasks */}
+      {acceptedTasks.length > 0 ? (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 p-5 shadow-sm">
+          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold text-sm">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+            <span>Accepted Proposals Ready for Next Steps ({acceptedTasks.length})</span>
+          </div>
+          <p className="text-xs text-emerald-700/80 dark:text-emerald-400 mt-1">
+            Clients have accepted these proposals. Prepare active projects, contracts, or invoices instantly:
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {acceptedTasks.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => {
+                  setConversion(p.conversionSelection ?? defaultConversion);
+                  setConversionProposal(p);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white dark:bg-emerald-900/50 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200 shadow-xs hover:bg-emerald-100 transition-colors"
+              >
+                <span>{p.title}</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            ))}
           </div>
         </div>
       ) : null}
+
+      {/* Main Content Table Card */}
+      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+        {/* Table Toolbar */}
+        <div className="p-5 border-b border-border/60 space-y-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {/* Search Input */}
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search proposals by title or contact email..."
+                className="w-full rounded-xl border border-input bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              />
+              {searchTerm && (
+                <button onClick={() => setSearchTerm("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  <XCircle className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="text-xs text-muted-foreground font-medium">
+              Showing <span className="font-semibold text-foreground">{filteredProposals.length}</span> of {proposals.length} proposals
+            </div>
+          </div>
+
+          {/* Filter Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {[
+              { id: "all", label: `All (${proposals.length})` },
+              { id: "draft", label: `Drafts (${analytics.draftCount})` },
+              { id: "sent", label: `Sent (${analytics.sentCount})` },
+              { id: "accepted", label: `Accepted (${analytics.acceptedCount})` },
+              { id: "declined", label: `Declined (${proposals.filter((p) => p.status === "declined").length})` }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all shrink-0 ${
+                  activeTab === tab.id
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className="bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+              <tr>
+                <th className="px-5 py-3.5">Proposal Title</th>
+                <th className="px-5 py-3.5">Client / Contact</th>
+                <th className="px-5 py-3.5">Value</th>
+                <th className="px-5 py-3.5">Status</th>
+                <th className="px-5 py-3.5">E-Signature Certificate</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {filteredProposals.map((proposal) => {
+                const link = publicProposalLink(proposal);
+                const isCopied = copiedId === proposal.id;
+
+                return (
+                  <tr key={proposal.id} className="group hover:bg-muted/30 transition-colors">
+                    {/* Proposal Title */}
+                    <td className="px-5 py-4">
+                      <div className="font-semibold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                        {proposal.title}
+                      </div>
+                      {proposal.templateCategory && (
+                        <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-full mt-1 inline-block">
+                          {proposal.templateCategory}
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Client / Contact */}
+                    <td className="px-5 py-4">
+                      <div className="font-medium text-foreground text-xs">{proposal.contactName || "Unassigned Client"}</div>
+                      {proposal.contactEmail && (
+                        <a href={`mailto:${proposal.contactEmail}`} className="text-[11px] text-muted-foreground hover:text-primary">
+                          {proposal.contactEmail}
+                        </a>
+                      )}
+                    </td>
+
+                    {/* Value */}
+                    <td className="px-5 py-4 font-mono font-bold text-foreground">
+                      {formatMoney(proposal.value || 0, proposal.currency || "INR")}
+                    </td>
+
+                    {/* Status Badge */}
+                    <td className="px-5 py-4">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                          proposal.status === "accepted"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800"
+                            : proposal.status === "sent"
+                            ? "bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:border-blue-800"
+                            : proposal.status === "declined"
+                            ? "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:border-rose-800"
+                            : "bg-neutral-100 text-neutral-700 border border-neutral-200 dark:bg-neutral-800 dark:text-neutral-300"
+                        }`}
+                      >
+                        {proposal.status === "accepted" && <CheckCircle2 className="h-3 w-3" />}
+                        {proposal.status === "sent" && <Send className="h-3 w-3" />}
+                        {proposal.status === "declined" && <XCircle className="h-3 w-3" />}
+                        {proposal.status.replace("_", " ").toUpperCase()}
+                      </span>
+                    </td>
+
+                    {/* E-Signature Certificate */}
+                    <td className="px-5 py-4">
+                      {proposal.typedSignature ? (
+                        <div className="space-y-0.5">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-200">
+                            <FileCheck className="h-3.5 w-3.5" /> E-Signed ({proposal.typedSignature})
+                          </span>
+                          {proposal.signedAt && (
+                            <p className="text-[10px] text-muted-foreground">
+                              {new Date(proposal.signedAt).toLocaleDateString()}
+                            </p>
+                          )}
+                        </div>
+                      ) : proposal.status === "accepted" ? (
+                        <span className="text-xs text-muted-foreground italic">Accepted manually</span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground/60 italic">Awaiting client signature</span>
+                      )}
+                    </td>
+
+                    {/* Actions */}
+                    <td className="px-5 py-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {/* Public Link Share */}
+                        {link && (
+                          <>
+                            <button
+                              onClick={() => copyLink(proposal)}
+                              aria-label={`Copy public link for ${proposal.title}`}
+                              className="inline-flex items-center gap-1 p-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
+                              title="Copy Public Client Link"
+                            >
+                              {isCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                            </button>
+                            <a
+                              href={link}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 text-muted-foreground hover:text-primary hover:bg-muted rounded-lg transition-colors"
+                              title="Open Public Client View"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          </>
+                        )}
+
+                        {proposal.status === "draft" && (
+                          <button
+                            onClick={() => markSent(proposal)}
+                            className="text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2.5 py-1 rounded-lg transition-colors"
+                          >
+                            Mark Sent
+                          </button>
+                        )}
+
+                        {proposal.status !== "accepted" && (
+                          <button
+                            onClick={() => markAccepted(proposal)}
+                            className="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg transition-colors"
+                          >
+                            Mark Accepted
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => deleteProposal(proposal.id)}
+                          aria-label={`Delete proposal ${proposal.title}`}
+                          className="p-1.5 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                          title="Delete Proposal"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredProposals.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-5 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <FileText className="h-8 w-8 text-muted-foreground/50" />
+                      <p className="text-sm font-semibold">No proposals found</p>
+                      <p className="text-xs max-w-xs text-muted-foreground">
+                        {searchTerm || activeTab !== "all"
+                          ? "Try adjusting your search terms or filter tabs."
+                          : "Select a template above or click 'Create Proposal' to generate your first proposal."}
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* CREATE PROPOSAL WIZARD MODAL */}
+      <Dialog open={isWizardOpen} onOpenChange={setIsWizardOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-primary" /> Proposal Builder Wizard
+              </span>
+              <span className="text-xs font-normal text-muted-foreground bg-muted px-2.5 py-1 rounded-full">
+                Step {wizardStep} of 3
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {wizardStep === 1 && "Select client prospect and customize proposal title."}
+              {wizardStep === 2 && "Configure project scope, deliverables, and commercial line items."}
+              {wizardStep === 3 && "Set project timeline milestones and payment terms."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={createProposal} className="space-y-6 mt-4">
+            {/* STEP 1: Basic Information */}
+            {wizardStep === 1 && (
+              <div className="space-y-4">
+                {/* Lead Prefill Selector */}
+                {leads.length > 0 && (
+                  <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5">
+                    <label className="text-xs font-bold text-primary mb-1 block">Import Details from Qualified Lead</label>
+                    <select
+                      aria-label="Import Details from Qualified Lead"
+                      value={sourceLeadId}
+                      onChange={(e) => prefillFromLead(e.target.value)}
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    >
+                      <option value="">Select a lead to auto-fill...</option>
+                      {leads.map((lead) => (
+                        <option key={lead.id} value={lead.id}>
+                          {lead.title} — {lead.contactName || lead.sourceName} ({formatMoney(lead.value)})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Proposal Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Website Redesign & Branding Proposal"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Client / Contact Name</label>
+                    <input
+                      type="text"
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                      placeholder="e.g. John Smith"
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Client Email Address</label>
+                    <input
+                      type="email"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                      placeholder="e.g. john@client.com"
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-4 border-t border-border/60">
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(2)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm"
+                  >
+                    Next: Scope & Commercials <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: Scope & Commercial Line Items */}
+            {wizardStep === 2 && (
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Detailed Scope of Work & Deliverables</label>
+                  <textarea
+                    rows={6}
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value)}
+                    placeholder="Describe project objectives, key phases, and deliverables..."
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none font-mono text-xs"
+                  />
+                </div>
+
+                {/* Commercial Line Items Builder */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold uppercase tracking-wider text-foreground">Commercial Deliverables & Pricing</label>
+                    <button
+                      type="button"
+                      onClick={handleAddLineItem}
+                      className="text-xs font-semibold text-primary hover:text-primary/80 flex items-center gap-1"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Line Item
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    {lineItems.map((item, idx) => (
+                      <div key={idx} className="flex gap-2 items-center">
+                        <input
+                          type="text"
+                          placeholder="Deliverable description"
+                          value={item.description}
+                          onChange={(e) => handleLineItemChange(idx, "description", e.target.value)}
+                          className="flex-1 rounded-xl border border-input bg-background px-3 py-1.5 text-sm"
+                        />
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) => handleLineItemChange(idx, "quantity", Number(e.target.value))}
+                          className="w-16 rounded-xl border border-input bg-background px-3 py-1.5 text-sm text-center"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="Price"
+                          value={item.unitPrice}
+                          onChange={(e) => handleLineItemChange(idx, "unitPrice", Number(e.target.value))}
+                          className="w-28 rounded-xl border border-input bg-background px-3 py-1.5 text-sm font-mono"
+                        />
+                        {lineItems.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLineItem(idx)}
+                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
+                          >
+                            <XCircle className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-muted/50 flex items-center justify-between text-xs font-bold">
+                    <span>Total Calculated Investment:</span>
+                    <span className="font-mono text-sm text-foreground">{formatMoney(computedTotalValue, currency)}</span>
+                  </div>
+                </div>
+
+                <div className="flex justify-between pt-4 border-t border-border/60">
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(1)}
+                    className="rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(3)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm"
+                  >
+                    Next: Timeline & Terms <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: Timeline & Payment Terms */}
+            {wizardStep === 3 && (
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Project Timeline & Milestones</label>
+                  <input
+                    type="text"
+                    value={timeline}
+                    onChange={(e) => setTimeline(e.target.value)}
+                    placeholder="e.g. 4 Weeks (Milestone 1: Week 2, Milestone 2: Week 4)"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Payment Terms & Deposit Structure</label>
+                  <textarea
+                    rows={3}
+                    value={terms}
+                    onChange={(e) => setTerms(e.target.value)}
+                    placeholder="e.g. 50% upfront deposit upon signing. 50% final balance upon launch."
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none text-xs"
+                  />
+                </div>
+
+                <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Proposal Summary Preview</h4>
+                  <div className="text-xs space-y-1 text-muted-foreground">
+                    <p><strong className="text-foreground">Title:</strong> {title || "Untitled"}</p>
+                    <p><strong className="text-foreground">Client:</strong> {contactName || "Not set"} ({contactEmail || "No email"})</p>
+                    <p><strong className="text-foreground">Total Value:</strong> {formatMoney(computedTotalValue, currency)}</p>
+                  </div>
+                </div>
+
+                <div className="flex justify-between pt-4 border-t border-border/60">
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(2)}
+                    className="rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-md"
+                  >
+                    <CheckCircle2 className="h-4 w-4" /> Save & Generate Proposal
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* CONVERSION SELECTION MODAL */}
+      <Dialog open={Boolean(conversionProposal)} onOpenChange={(open) => !open && setConversionProposal(null)}>
+        <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Layers className="h-5 w-5 text-emerald-600" /> Convert Accepted Proposal
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Choose which next steps to automatically generate for <strong className="text-foreground">{conversionProposal?.title}</strong>:
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 mt-4">
+            <div className="space-y-2">
+              <label className="flex items-center gap-3 p-3 rounded-xl border border-border/80 bg-muted/30 cursor-pointer hover:bg-muted/60 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={conversion.project}
+                  onChange={() => setConversion((c) => ({ ...c, project: !c.project }))}
+                  className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                />
+                <div>
+                  <p className="text-xs font-bold text-foreground">Create Active Project</p>
+                  <p className="text-[11px] text-muted-foreground">Pre-fills project tasks and timeline</p>
+                </div>
+              </label>
+
+              <label className="flex items-center gap-3 p-3 rounded-xl border border-border/80 bg-muted/30 cursor-pointer hover:bg-muted/60 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={conversion.contract}
+                  onChange={() => setConversion((c) => ({ ...c, contract: !c.contract }))}
+                  className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                />
+                <div>
+                  <p className="text-xs font-bold text-foreground">Prepare Legal Contract</p>
+                  <p className="text-[11px] text-muted-foreground">Generates contract draft with scope and terms</p>
+                </div>
+              </label>
+
+              <label className="flex items-center gap-3 p-3 rounded-xl border border-border/80 bg-muted/30 cursor-pointer hover:bg-muted/60 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={conversion.invoice}
+                  onChange={() => setConversion((c) => ({ ...c, invoice: !c.invoice }))}
+                  className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                />
+                <div>
+                  <p className="text-xs font-bold text-foreground">Generate Deposit Invoice</p>
+                  <p className="text-[11px] text-muted-foreground">Creates invoice draft matching proposal line items</p>
+                </div>
+              </label>
+            </div>
+
+            {conversionStatus ? <p className="text-xs font-semibold text-emerald-600 text-center">{conversionStatus}</p> : null}
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setConversionProposal(null)}
+                className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={saveConversion}
+                className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 shadow-sm"
+              >
+                Execute Conversion
+              </button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

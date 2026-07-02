@@ -144,7 +144,12 @@ export type GrowthStore = {
     workspaceTimeZone: string;
   } | null>;
   getPublicProposal(workspaceId: string, proposalId: string, publicToken: string): Promise<Proposal | null>;
-  acceptPublicProposal(workspaceId: string, proposalId: string, publicToken: string): Promise<Proposal>;
+  acceptPublicProposal(
+    workspaceId: string,
+    proposalId: string,
+    publicToken: string,
+    signaturePayload?: { signerName?: string; signerEmail?: string; typedSignature?: string; signatureIp?: string }
+  ): Promise<Proposal>;
   declinePublicProposal(workspaceId: string, proposalId: string, publicToken: string): Promise<Proposal>;
   getPublicContractSigning(signingToken: string): Promise<PublicContractSigning | null>;
   signPublicContract(signingToken: string, input: PublicContractSignature, metadata: PublicSignatureMetadata): Promise<Contract>;
@@ -343,7 +348,15 @@ export async function routePublicGrowthRequest(
 
     try {
       if (parts[6] === "accept") {
-        return jsonResponse(proposalSchema.parse(await store.acceptPublicProposal(parts[3], parts[4], parts[5])));
+        const body = ((await jsonBody(request).catch(() => ({}))) ?? {}) as Record<string, unknown>;
+        const signatureIp = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for") ?? "127.0.0.1";
+        const signaturePayload = {
+          signerName: typeof body.signerName === "string" ? body.signerName : undefined,
+          signerEmail: typeof body.signerEmail === "string" ? body.signerEmail : undefined,
+          typedSignature: typeof body.typedSignature === "string" ? body.typedSignature : undefined,
+          signatureIp
+        };
+        return jsonResponse(proposalSchema.parse(await store.acceptPublicProposal(parts[3], parts[4], parts[5], signaturePayload)));
       }
 
       if (parts[6] === "decline") {

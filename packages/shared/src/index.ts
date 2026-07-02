@@ -468,6 +468,12 @@ export const proposalSchema = z.object({
   declinedAt: z.string().datetime().optional(),
   conversionTaskStatus: proposalConversionTaskStatusSchema.default("none"),
   conversionSelection: proposalConversionSchema.optional(),
+  templateCategory: z.string().optional(),
+  signerName: z.string().optional(),
+  signerEmail: z.string().optional(),
+  signedAt: z.string().optional(),
+  typedSignature: z.string().optional(),
+  signatureIp: z.string().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional()
 });
@@ -492,7 +498,13 @@ export const createProposalSchema = proposalSchema.omit({
 export const updateProposalSchema = createProposalSchema.partial().extend({
   status: proposalStatusSchema.optional(),
   conversionTaskStatus: proposalConversionTaskStatusSchema.optional(),
-  conversionSelection: proposalConversionSchema.optional()
+  conversionSelection: proposalConversionSchema.optional(),
+  acceptedAt: z.string().optional(),
+  signerName: z.string().optional(),
+  signerEmail: z.string().optional(),
+  signedAt: z.string().optional(),
+  typedSignature: z.string().optional(),
+  signatureIp: z.string().optional()
 });
 
 export const invoiceDefaultsSnapshotSchema = z.object({

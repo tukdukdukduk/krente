@@ -410,6 +410,12 @@ function proposalFromDocument(document: FirestoreDocument): Proposal {
     declinedAt: readString(fields, "declinedAt"),
     conversionTaskStatus: (readString(fields, "conversionTaskStatus") as Proposal["conversionTaskStatus"] | undefined) ?? "none",
     conversionSelection: readJson<ProposalConversion | undefined>(fields, "conversionSelectionJson", undefined),
+    templateCategory: readString(fields, "templateCategory"),
+    signerName: readString(fields, "signerName"),
+    signerEmail: readString(fields, "signerEmail"),
+    signedAt: readString(fields, "signedAt"),
+    typedSignature: readString(fields, "typedSignature"),
+    signatureIp: readString(fields, "signatureIp"),
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt")
   };
@@ -1311,6 +1317,12 @@ function proposalFields(
     declinedAt: stringValue(proposal.declinedAt),
     conversionTaskStatus: { stringValue: proposal.conversionTaskStatus },
     conversionSelectionJson: proposal.conversionSelection ? jsonStringValue(proposal.conversionSelection) : { nullValue: null },
+    templateCategory: stringValue(proposal.templateCategory),
+    signerName: stringValue(proposal.signerName),
+    signerEmail: stringValue(proposal.signerEmail),
+    signedAt: stringValue(proposal.signedAt),
+    typedSignature: stringValue(proposal.typedSignature),
+    signatureIp: stringValue(proposal.signatureIp),
     createdAt: { stringValue: proposal.createdAt ?? now },
     updatedAt: { stringValue: now },
     updatedBy: { stringValue: userId }
@@ -1889,7 +1901,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       return proposal.publicToken === publicToken ? proposal : null;
     },
 
-    async acceptPublicProposal(workspaceId, proposalId, publicToken) {
+    async acceptPublicProposal(workspaceId, proposalId, publicToken, signaturePayload?: { signerName?: string; signerEmail?: string; typedSignature?: string; signatureIp?: string }) {
       const proposal = await this.getPublicProposal(workspaceId, proposalId, publicToken);
 
       if (!proposal) {
@@ -1908,7 +1920,17 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         throw new Error("This proposal is no longer available.");
       }
 
-      return this.updateProposal(workspaceId, proposalId, "public_proposal", { status: "accepted" });
+      const now = new Date().toISOString();
+      return this.updateProposal(workspaceId, proposalId, "public_proposal", {
+        status: "accepted",
+        acceptedAt: now,
+        conversionTaskStatus: "open",
+        signerName: signaturePayload?.signerName || proposal.contactName,
+        signerEmail: signaturePayload?.signerEmail || proposal.contactEmail,
+        typedSignature: signaturePayload?.typedSignature,
+        signedAt: now,
+        signatureIp: signaturePayload?.signatureIp
+      });
     },
 
     async declinePublicProposal(workspaceId, proposalId, publicToken) {
