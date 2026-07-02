@@ -276,6 +276,20 @@ function patchWrite(env: Env, path: string, fields: Record<string, FirestoreValu
   };
 }
 
+function transformWrite(env: Env, path: string, fieldPath: string, amount: number) {
+  return {
+    transform: {
+      document: documentName(env, path),
+      fieldTransforms: [
+        {
+          fieldPath,
+          increment: { integerValue: amount.toString() }
+        }
+      ]
+    }
+  };
+}
+
 function sourceFromDocument(document: FirestoreDocument): LeadSource {
   const fields = document.fields;
 
@@ -489,8 +503,8 @@ function projectFromDocument(document: FirestoreDocument): Project {
     status: (readString(fields, "status") as Project["status"] | undefined) ?? "new",
     description: readString(fields, "description"),
     tasks,
-    linkedContractCount: 0,
-    linkedInvoiceCount: 0,
+    linkedContractCount: readNumber(fields, "linkedContractCount") ?? 0,
+    linkedInvoiceCount: readNumber(fields, "linkedInvoiceCount") ?? 0,
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt")
   };
@@ -1410,49 +1424,15 @@ function projectRecordFields(
         values: project.tasks.map(projectTaskValue)
       }
     },
+    linkedContractCount: { integerValue: (project.linkedContractCount ?? 0).toString() },
+    linkedInvoiceCount: { integerValue: (project.linkedInvoiceCount ?? 0).toString() },
     createdAt: { stringValue: project.createdAt ?? now },
     updatedAt: { stringValue: now },
     updatedBy: { stringValue: userId }
   };
 }
 
-async function projectLinkCounts(env: Env, workspaceId: string) {
-  const [contracts, invoices] = await Promise.all([
-    listDocuments(env, `workspaces/${workspaceId}/contracts`),
-    listDocuments(env, `workspaces/${workspaceId}/invoices`)
-  ]);
-  const contractCounts = new Map<string, number>();
-  const invoiceCounts = new Map<string, number>();
 
-  for (const contract of contracts.map(contractFromDocument)) {
-    if (!contract.projectId) {
-      continue;
-    }
-
-    contractCounts.set(contract.projectId, (contractCounts.get(contract.projectId) ?? 0) + 1);
-  }
-
-  for (const invoice of invoices.map(invoiceFromDocument)) {
-    if (!invoice.projectId) {
-      continue;
-    }
-
-    invoiceCounts.set(invoice.projectId, (invoiceCounts.get(invoice.projectId) ?? 0) + 1);
-  }
-
-  return { contractCounts, invoiceCounts };
-}
-
-function withProjectLinkCounts(
-  project: Project,
-  counts: { contractCounts: Map<string, number>; invoiceCounts: Map<string, number> }
-): Project {
-  return {
-    ...project,
-    linkedContractCount: counts.contractCounts.get(project.id) ?? 0,
-    linkedInvoiceCount: counts.invoiceCounts.get(project.id) ?? 0
-  };
-}
 
 function syncProjectNames(projectNames: string[], previousName: string, nextName?: string) {
   const names = projectNames.filter((name) => name !== previousName);
@@ -2280,12 +2260,18 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const now = new Date().toISOString();
       const invoice = await buildInvoiceRecord(env, workspaceId, input, invoiceId);
 
-      await commit(env, [
+      const writes: unknown[] = [
         createWrite(env, `workspaces/${workspaceId}/invoices/${invoiceId}`, {
           ...invoiceFields(workspaceId, invoiceId, userId, invoice, now),
           createdBy: { stringValue: userId }
         })
-      ]);
+      ];
+
+      if (invoice.projectId) {
+        writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${invoice.projectId}`, "linkedInvoiceCount", 1));
+      }
+
+      await commit(env, writes);
 
       return requireInvoice(env, workspaceId, invoiceId);
     },
@@ -2305,9 +2291,20 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         updatedAt: now
       };
 
-      await commit(env, [
+      const writes: unknown[] = [
         patchWrite(env, `workspaces/${workspaceId}/invoices/${invoiceId}`, invoiceFields(workspaceId, invoiceId, userId, merged, now))
-      ]);
+      ];
+
+      if (existing.projectId !== merged.projectId) {
+        if (existing.projectId) {
+          writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${existing.projectId}`, "linkedInvoiceCount", -1));
+        }
+        if (merged.projectId) {
+          writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${merged.projectId}`, "linkedInvoiceCount", 1));
+        }
+      }
+
+      await commit(env, writes);
 
       return requireInvoice(env, workspaceId, invoiceId);
     },
@@ -2349,12 +2346,18 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         updatedAt: now
       };
 
-      await commit(env, [
+      const writes: unknown[] = [
         createWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, {
           ...contractFields(workspaceId, contractId, userId, contract, now),
           createdBy: { stringValue: userId }
         })
-      ]);
+      ];
+
+      if (contract.projectId) {
+        writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${contract.projectId}`, "linkedContractCount", 1));
+      }
+
+      await commit(env, writes);
 
       return requireContract(env, workspaceId, contractId);
     },
@@ -2379,9 +2382,20 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         updatedAt: now
       };
 
-      await commit(env, [
+      const writes: unknown[] = [
         patchWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, contractFields(workspaceId, contractId, userId, next, now))
-      ]);
+      ];
+
+      if (existing.projectId !== next.projectId) {
+        if (existing.projectId) {
+          writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${existing.projectId}`, "linkedContractCount", -1));
+        }
+        if (next.projectId) {
+          writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${next.projectId}`, "linkedContractCount", 1));
+        }
+      }
+
+      await commit(env, writes);
 
       return requireContract(env, workspaceId, contractId);
     },
@@ -2714,14 +2728,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async listProjects(workspaceId) {
-      const [documents, counts] = await Promise.all([
-        listDocuments(env, `workspaces/${workspaceId}/projects`),
-        projectLinkCounts(env, workspaceId)
-      ]);
+      const documents = await listDocuments(env, `workspaces/${workspaceId}/projects`);
 
       return documents
         .map(projectFromDocument)
-        .map((project) => withProjectLinkCounts(project, counts))
         .filter((project) => project.status !== "archived")
         .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
     },
@@ -2754,10 +2764,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
-      return withProjectLinkCounts(await requireProject(env, workspaceId, projectId), {
-        contractCounts: new Map(),
-        invoiceCounts: new Map()
-      });
+      return requireProject(env, workspaceId, projectId);
     },
 
     async updateProject(workspaceId, projectId, userId, input) {
@@ -2831,7 +2838,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
-      return withProjectLinkCounts(await requireProject(env, workspaceId, projectId), await projectLinkCounts(env, workspaceId));
+      return requireProject(env, workspaceId, projectId);
     },
 
     async deleteProject(workspaceId, projectId, userId) {
@@ -2859,7 +2866,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
-      return withProjectLinkCounts(await requireProject(env, workspaceId, projectId), await projectLinkCounts(env, workspaceId));
+      return requireProject(env, workspaceId, projectId);
     },
 
     async listClients(workspaceId) {
