@@ -183,14 +183,6 @@ export function DocumentPdfModal({
 
               <button
                 type="button"
-                onClick={handlePrint}
-                className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-              >
-                <Printer className="h-3.5 w-3.5" /> Print
-              </button>
-
-              <button
-                type="button"
                 onClick={handleDownloadPdf}
                 disabled={isGenerating}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
@@ -408,19 +400,19 @@ export function DocumentPdfModal({
               </div>
 
               {/* RECIPIENT BLOCK */}
-              <div className="grid grid-cols-2 gap-6 bg-slate-50 p-4 rounded-xl border border-slate-100">
+              <div className="grid grid-cols-2 gap-6 bg-slate-50 p-4 rounded-xl border border-slate-100 border-l-4 border-l-blue-600">
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                     Billed To / Recipient
                   </span>
-                  <p className="font-bold text-slate-900">
+                  <p className="font-bold text-slate-900 text-xs">
                     {data.recipientSnapshot?.name || data.recipientName || data.clientName || "Client"}
                   </p>
                   {(data.recipientSnapshot?.companyName || data.companyName) && (
-                    <p className="text-slate-600">{data.recipientSnapshot?.companyName || data.companyName}</p>
+                    <p className="text-slate-600 font-medium text-[11px]">{data.recipientSnapshot?.companyName || data.companyName}</p>
                   )}
                   {(data.recipientSnapshot?.email || data.recipientEmail) && (
-                    <p className="text-slate-500 font-mono text-[11px]">
+                    <p className="text-slate-500 font-mono text-[10px]">
                       {data.recipientSnapshot?.email || data.recipientEmail}
                     </p>
                   )}
@@ -430,7 +422,7 @@ export function DocumentPdfModal({
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                     Document Status
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[10px] font-bold text-slate-800 uppercase">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[9px] font-bold text-slate-800 uppercase">
                     {data.status || "Active"}
                   </span>
                 </div>
@@ -442,22 +434,22 @@ export function DocumentPdfModal({
                   {/* Line Items Table */}
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500">
-                        <th className="py-2.5">Description</th>
-                        <th className="py-2.5 text-center">Qty</th>
-                        <th className="py-2.5 text-right">Unit Rate</th>
-                        <th className="py-2.5 text-right">Amount</th>
+                      <tr className="border-b-2 border-slate-200 bg-slate-50/80 text-[9px] uppercase font-bold text-slate-500 tracking-wider">
+                        <th className="py-2.5 px-3">Description</th>
+                        <th className="py-2.5 px-2 text-center w-16">Qty</th>
+                        <th className="py-2.5 px-2 text-right w-28">Unit Rate</th>
+                        <th className="py-2.5 px-3 text-right w-28">Amount</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {data.lineItems?.map((item: any, idx: number) => (
-                        <tr key={idx}>
-                          <td className="py-3 font-medium text-slate-900">{item.description}</td>
-                          <td className="py-3 text-center text-slate-600">{item.quantity}</td>
-                          <td className="py-3 text-right text-slate-600 font-mono">
+                        <tr key={idx} className="hover:bg-slate-50/20">
+                          <td className="py-3 px-3 font-medium text-slate-900">{item.description}</td>
+                          <td className="py-3 px-2 text-center text-slate-600 font-mono">{item.quantity}</td>
+                          <td className="py-3 px-2 text-right text-slate-600 font-mono">
                             {formatMoney(item.unitPrice, data.currency)}
                           </td>
-                          <td className="py-3 text-right font-mono font-bold text-slate-900">
+                          <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
                             {formatMoney(item.total, data.currency)}
                           </td>
                         </tr>
@@ -485,74 +477,153 @@ export function DocumentPdfModal({
                     </div>
                   </div>
 
-                  {/* EMBEDDED DYNAMIC QR CODES IN PRINTED INVOICE */}
+                  {/* SYSTEMATIC PAYMENT INSTRUCTIONS & QR CODES */}
                   {(upiMethod || paypalMethod || hasSplitPayments) && (
-                    <div className="rounded-xl border border-slate-200 p-4 bg-slate-50/50 space-y-3">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block border-b border-slate-200 pb-1.5">
-                        Payment Options & QR Codes
-                      </span>
-
-                      {/* Split payment parts in printed format */}
-                      {hasSplitPayments && (
-                        <div className="space-y-2">
-                          <span className="font-bold text-slate-700 text-[10px] block mb-1">Installment Schedule:</span>
-                          <div className="grid gap-2 sm:grid-cols-2">
-                            {data.paymentParts.map((part: any, i: number) => (
-                              <div key={part.id} className="p-2 rounded-lg border border-slate-200 bg-white flex justify-between items-center text-[10px]">
-                                <div>
-                                  <span className="font-bold block text-slate-800">{part.title || `Installment ${i+1}`}</span>
-                                  <span className="text-slate-500">Due: {part.dueDate} ({part.status})</span>
-                                </div>
-                                <span className="font-bold font-mono text-emerald-700">{formatMoney(part.amount, data.currency)}</span>
+                    <div className="border-t border-slate-200 pt-6 mt-6">
+                      <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">
+                        Payment Settlement & Instructions
+                      </h4>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                        {/* LEFT COLUMN: Payment Schedule & Details */}
+                        <div className="space-y-3">
+                          {hasSplitPayments ? (
+                            <div className="space-y-2">
+                              <span className="font-semibold text-slate-700 text-[10px] uppercase block">
+                                Installment Schedule
+                              </span>
+                              <div className="space-y-1.5">
+                                {data.paymentParts.map((part: any, i: number) => (
+                                  <div key={part.id} className="p-2 rounded-lg border border-slate-200 bg-white flex justify-between items-center text-[10px]">
+                                    <div className="flex items-center gap-2">
+                                      <span className="h-4 w-4 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-[8px]">
+                                        {i + 1}
+                                      </span>
+                                      <div>
+                                        <span className="font-bold text-slate-800 block">{part.title || `Installment ${i+1}`}</span>
+                                        <span className="text-slate-500 text-[9px]">Due: {part.dueDate}</span>
+                                      </div>
+                                    </div>
+                                    <div className="text-right">
+                                      <span className="font-bold font-mono text-emerald-700 block">{formatMoney(part.amount, data.currency)}</span>
+                                      <span className={`text-[8px] font-bold uppercase ${part.status === "paid" ? "text-emerald-600" : "text-amber-600"}`}>
+                                        {part.status}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* UPI QR Code Block */}
-                      {upiMethod && (
-                        <div className="flex flex-col sm:flex-row gap-4 items-start bg-white p-3 rounded-lg border border-slate-200">
-                          <div className="flex-shrink-0 bg-white p-1 rounded border border-slate-200">
-                            <img
-                              src={getUpiQrUrl(upiMethod.details, payeeName, undefined, invoiceNumber)}
-                              alt="Scan UPI QR"
-                              className="h-24 w-24 object-contain"
-                            />
-                          </div>
-                          <div className="space-y-1 flex-1">
-                            <span className="font-bold text-slate-900 block text-[11px]">Instant UPI QR Payment</span>
-                            <p className="text-[10px] text-slate-500 leading-relaxed">
-                              Scan this QR code with any UPI app (Paytm, PhonePe, GooglePay, BHIM) to execute the payment directly from your bank account.
-                            </p>
-                            <div className="text-[10px] font-mono text-slate-600 bg-slate-50 px-2 py-0.5 rounded border border-slate-100 inline-block">
-                              UPI ID: {upiMethod.details}
                             </div>
-                          </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <span className="font-semibold text-slate-700 text-[10px] uppercase block">
+                                Payment Channels
+                              </span>
+                              <div className="space-y-1.5">
+                                {data.paymentMethodsSnapshot?.map((m: any) => (
+                                  <div key={m.id} className="p-2.5 rounded-lg border border-slate-200 bg-white text-[10px]">
+                                    <span className="font-bold text-slate-800 block">{m.label}</span>
+                                    <span className="text-slate-500 font-mono block text-[9px] mt-0.5">{m.details}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      )}
 
-                      {/* PayPal payment links block */}
-                      {paypalMethod && (
-                        <div className="flex flex-col sm:flex-row gap-4 items-start bg-white p-3 rounded-lg border border-slate-200">
-                          <div className="flex-shrink-0 bg-white p-1 rounded border border-slate-200">
-                            <img
-                              src={getPaypalUrlAndQr(paypalMethod.details, data.total, data.currency, invoiceNumber).qrUrl}
-                              alt="PayPal QR"
-                              className="h-24 w-24 object-contain"
-                            />
-                          </div>
-                          <div className="space-y-1 flex-1 text-left">
-                            <span className="font-bold text-slate-900 block text-[11px]">PayPal Transfer</span>
-                            <p className="text-[10px] text-slate-500 leading-relaxed">
-                              Scan this QR or use the URL below to process payment securely using credit card, debit card, or your PayPal balance.
-                            </p>
-                            <span className="text-[10px] font-mono text-blue-600 block break-all">
-                              {getPaypalUrlAndQr(paypalMethod.details, data.total, data.currency, invoiceNumber).payUrl}
-                            </span>
-                          </div>
+                        {/* RIGHT COLUMN: QR Codes Scanner */}
+                        <div className="space-y-3">
+                          <span className="font-semibold text-slate-700 text-[10px] uppercase block">
+                            Scan to Pay
+                          </span>
+                          
+                          {hasSplitPayments ? (
+                            <div className="space-y-3">
+                              {/* Small parts QR codes list/grid */}
+                              <div className="grid grid-cols-2 gap-2">
+                                {data.paymentParts.map((part: any, i: number) => {
+                                  const partUpi = upiMethod ? getUpiQrUrl(upiMethod.details, payeeName, part.amount, `${invoiceNumber}-${part.title || `Part_${i+1}`}`) : null;
+                                  const partPaypal = paypalMethod ? getPaypalUrlAndQr(paypalMethod.details, part.amount, data.currency, `${invoiceNumber}-${part.title || `Part_${i+1}`}`) : null;
+
+                                  if (!partUpi && !partPaypal) return null;
+                                  return (
+                                    <div key={part.id} className="p-2 bg-white rounded-lg border border-slate-200 flex flex-col items-center text-center space-y-1">
+                                      <span className="font-bold text-[9px] text-slate-800 truncate w-full">
+                                        {part.title || `Part ${i+1}`}
+                                      </span>
+                                      <div className="bg-white p-0.5 rounded border border-slate-100">
+                                        <img
+                                          src={partUpi || partPaypal?.qrUrl}
+                                          alt={part.title}
+                                          className="h-14 w-14 object-contain"
+                                        />
+                                      </div>
+                                      <span className="font-mono text-[9px] font-bold text-emerald-700">
+                                        {formatMoney(part.amount, data.currency)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              
+                              {/* Full QR option at bottom */}
+                              {upiMethod && (
+                                <div className="p-2 bg-white rounded-lg border border-slate-200 flex items-center gap-3">
+                                  <div className="bg-white p-0.5 rounded border border-slate-100 flex-shrink-0">
+                                    <img
+                                      src={getUpiQrUrl(upiMethod.details, payeeName, undefined, invoiceNumber)}
+                                      alt="Main UPI QR"
+                                      className="h-10 w-10 object-contain"
+                                    />
+                                  </div>
+                                  <div className="text-[9px]">
+                                    <span className="font-bold block text-slate-900">Pay Full Invoice</span>
+                                    <span className="text-slate-500 font-mono">UPI ID: {upiMethod.details}</span>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            /* Standard Single QR Display side-by-side */
+                            <div className="flex gap-4">
+                              {upiMethod && (
+                                <div className="flex-1 bg-white p-2.5 rounded-lg border border-slate-200 flex flex-col items-center text-center space-y-1.5">
+                                  <span className="font-bold text-[9px] text-slate-800 uppercase tracking-wide">
+                                    UPI Transfer
+                                  </span>
+                                  <div className="bg-white p-0.5 rounded border border-slate-100">
+                                    <img
+                                      src={getUpiQrUrl(upiMethod.details, payeeName, data.total, invoiceNumber)}
+                                      alt="UPI QR Code"
+                                      className="h-20 w-20 object-contain"
+                                    />
+                                  </div>
+                                  <span className="text-[8px] text-slate-400 font-mono truncate max-w-full">
+                                    {upiMethod.details}
+                                  </span>
+                                </div>
+                              )}
+
+                              {paypalMethod && (
+                                <div className="flex-1 bg-white p-2.5 rounded-lg border border-slate-200 flex flex-col items-center text-center space-y-1.5">
+                                  <span className="font-bold text-[9px] text-slate-800 uppercase tracking-wide">
+                                    PayPal
+                                  </span>
+                                  <div className="bg-white p-0.5 rounded border border-slate-100">
+                                    <img
+                                      src={getPaypalUrlAndQr(paypalMethod.details, data.total, data.currency, invoiceNumber).qrUrl}
+                                      alt="PayPal QR Code"
+                                      className="h-20 w-20 object-contain"
+                                    />
+                                  </div>
+                                  <span className="text-[8px] text-slate-400 font-mono truncate max-w-full">
+                                    {paypalMethod.details}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      )}
+                      </div>
                     </div>
                   )}
                 </div>
