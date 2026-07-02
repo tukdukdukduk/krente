@@ -1,14 +1,49 @@
-import type { Contract, ContractSendResponse, CreateContract } from "@centralee/shared";
+import type { Contract, ContractSendResponse, CreateContract, ClientSummary, Project, Invoice, Proposal } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPost } from "../lib/apiClient";
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import {
+  CONTRACT_TEMPLATE_PRESETS,
+  generateContractContent,
+  type ContractTemplatePreset
+} from "../lib/contractTemplates";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  FileText,
+  DollarSign,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Search,
+  XCircle,
+  Copy,
+  ExternalLink,
+  Send,
+  Sparkles,
+  Layers,
+  Users,
+  FolderKanban,
+  Receipt,
+  FileCheck,
+  ShieldCheck,
+  Building2,
+  Mail,
+  HelpCircle,
+  ArrowRight,
+  ChevronRight,
+  UserCheck
+} from "lucide-react";
 
-const templateLabels: Record<CreateContract["templateId"], string> = {
-  general_service: "General service agreement",
-  statement_of_work: "Statement of work",
-  retainer: "Retainer agreement",
-  nda: "NDA"
-};
+const CONTRACTS_PAGE_SNAPSHOT_NAME = "contracts-page-v2";
+
+type EcosystemSourceType = "none" | "client" | "project" | "invoice" | "proposal";
 
 function titleCase(value: string) {
   return value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -18,100 +53,286 @@ function absoluteSigningUrl(path: string) {
   if (typeof window === "undefined") {
     return path;
   }
-
   return new URL(path, window.location.origin).toString();
 }
-
-import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
-
-const CONTRACTS_PAGE_SNAPSHOT_NAME = "contracts-page-v1";
 
 export function ContractsPage() {
   const { token, session } = useAuth();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
+
+  // Primary Data Collections
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [clients, setClients] = useState<ClientSummary["items"]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+
   const [signingPaths, setSigningPaths] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [isSendingId, setIsSendingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Search & Filter state
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState<string>("all");
+
+  // Wizard Composer State
+  const [selectedPresetId, setSelectedPresetId] = useState<string>("msa");
+  const [ecosystemSource, setEcosystemSource] = useState<EcosystemSourceType>("none");
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
+  const [selectedProposalId, setSelectedProposalId] = useState("");
+
   const [title, setTitle] = useState("");
-  const [templateId, setTemplateId] = useState<CreateContract["templateId"]>("general_service");
-  const [linkedMode, setLinkedMode] = useState<CreateContract["linkedMode"]>("standalone");
   const [recipientName, setRecipientName] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
-  const [content, setContent] = useState("");
+  const [wizardAnswers, setWizardAnswers] = useState<Record<string, string>>({});
+  const [editableContent, setEditableContent] = useState("");
+  const [wizardStep, setWizardStep] = useState<1 | 2>(1);
+
+  async function loadData(authToken: string) {
+    const [fetchedContracts, clientSummary, fetchedProjects, fetchedInvoices, fetchedProposals] = await Promise.all([
+      apiGet<Contract[]>("/v1/contracts", authToken).catch(() => []),
+      apiGet<ClientSummary>("/v1/clients", authToken).catch(() => ({ items: [], totals: { totalClients: 0, totalExpectedRevenue: 0, totalPaid: 0, totalOutstanding: 0 }, revenueMix: [] })),
+      apiGet<Project[]>("/v1/projects", authToken).catch(() => []),
+      apiGet<Invoice[]>("/v1/invoices", authToken).catch(() => []),
+      apiGet<Proposal[]>("/v1/proposals", authToken).catch(() => [])
+    ]);
+
+    setContracts(fetchedContracts);
+    setClients(clientSummary.items);
+    setProjects(fetchedProjects);
+    setInvoices(fetchedInvoices);
+    setProposals(fetchedProposals);
+
+    saveWorkspaceSnapshot(snapshotScope, CONTRACTS_PAGE_SNAPSHOT_NAME, {
+      contracts: fetchedContracts,
+      clients: clientSummary.items,
+      projects: fetchedProjects,
+      invoices: fetchedInvoices,
+      proposals: fetchedProposals
+    });
+  }
 
   useEffect(() => {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     // 1. Instant local render (0ms)
-    const cached = loadWorkspaceSnapshot<Contract[]>(
-      snapshotScope,
-      CONTRACTS_PAGE_SNAPSHOT_NAME,
-      { safeParse: (input: unknown) => (Array.isArray(input) ? { success: true, data: input as Contract[] } : { success: false }) }
-    );
+    const cached = loadWorkspaceSnapshot<{
+      contracts: Contract[];
+      clients: ClientSummary["items"];
+      projects: Project[];
+      invoices: Invoice[];
+      proposals: Proposal[];
+    }>(snapshotScope, CONTRACTS_PAGE_SNAPSHOT_NAME, {
+      safeParse: (input: unknown) =>
+        input && typeof input === "object" && "contracts" in input
+          ? { success: true, data: input as any }
+          : { success: false }
+    });
+
     if (cached) {
-      setContracts(cached);
+      setContracts(cached.contracts || []);
+      setClients(cached.clients || []);
+      setProjects(cached.projects || []);
+      setInvoices(cached.invoices || []);
+      setProposals(cached.proposals || []);
     }
 
     // 2. Silent background revalidation
-    apiGet<Contract[]>("/v1/contracts", token)
-      .then((nextContracts) => {
-        setContracts(nextContracts);
-        saveWorkspaceSnapshot(snapshotScope, CONTRACTS_PAGE_SNAPSHOT_NAME, nextContracts);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load contracts."));
+    loadData(token).catch((err) => setError(err instanceof Error ? err.message : "Could not load contracts."));
   }, [snapshotScope, token]);
+
+  const selectedPreset = useMemo(
+    () => CONTRACT_TEMPLATE_PRESETS.find((p) => p.id === selectedPresetId) ?? CONTRACT_TEMPLATE_PRESETS[0],
+    [selectedPresetId]
+  );
+
+  // Auto-pull Ecosystem Data into Answers & Recipient fields
+  function handleEcosystemSourceChange(source: EcosystemSourceType) {
+    setEcosystemSource(source);
+    setSelectedClientId("");
+    setSelectedProjectId("");
+    setSelectedInvoiceId("");
+    setSelectedProposalId("");
+  }
+
+  function handleSelectClient(clientId: string) {
+    setSelectedClientId(clientId);
+    const client = clients.find((c) => c.id === clientId);
+    if (client) {
+      setRecipientName(client.name);
+      if (client.email) setRecipientEmail(client.email);
+      setWizardAnswers((prev) => ({
+        ...prev,
+        clientName: client.companyName ? `${client.name} (${client.companyName})` : client.name
+      }));
+    }
+  }
+
+  function handleSelectProject(projectId: string) {
+    setSelectedProjectId(projectId);
+    const proj = projects.find((p) => p.id === projectId);
+    if (proj) {
+      if (proj.clientName) {
+        setRecipientName(proj.clientName);
+        setWizardAnswers((prev) => ({
+          ...prev,
+          clientName: proj.clientName ?? prev.clientName,
+          projectName: proj.name,
+          projectWorth: String(proj.worth),
+          deliveryDeadline: proj.dueDate ?? prev.deliveryDeadline
+        }));
+      } else {
+        setWizardAnswers((prev) => ({
+          ...prev,
+          projectName: proj.name,
+          projectWorth: String(proj.worth),
+          deliveryDeadline: proj.dueDate ?? prev.deliveryDeadline
+        }));
+      }
+    }
+  }
+
+  function handleSelectInvoice(invoiceId: string) {
+    setSelectedInvoiceId(invoiceId);
+    const inv = invoices.find((i) => i.id === invoiceId);
+    if (inv) {
+      const name = inv.recipientSnapshot?.name || inv.recipientSnapshot?.companyName || "Client";
+      const email = inv.recipientSnapshot?.email || "";
+      setRecipientName(name);
+      if (email) setRecipientEmail(email);
+      setWizardAnswers((prev) => ({
+        ...prev,
+        clientName: name,
+        projectWorth: String(inv.total)
+      }));
+    }
+  }
+
+  function handleSelectProposal(proposalId: string) {
+    setSelectedProposalId(proposalId);
+    const prop = proposals.find((p) => p.id === proposalId);
+    if (prop) {
+      const name = prop.contactName || "Client";
+      const email = prop.contactEmail || "";
+      setRecipientName(name);
+      if (email) setRecipientEmail(email);
+      setWizardAnswers((prev) => ({
+        ...prev,
+        clientName: name,
+        projectName: prop.title,
+        projectWorth: String(prop.value)
+      }));
+    }
+  }
+
+  // Live auto-generate content when preset or answers change
+  useEffect(() => {
+    const generated = generateContractContent(selectedPresetId, wizardAnswers);
+    setEditableContent(generated);
+  }, [selectedPresetId, wizardAnswers]);
 
   const totals = useMemo(
     () => ({
-      draft: contracts.filter((contract) => contract.status === "draft" || contract.status === "ready_to_send").length,
-      sent: contracts.filter((contract) => contract.status === "sent" || contract.status === "viewed").length,
-      signed: contracts.filter((contract) => contract.status === "signed").length,
-      voided: contracts.filter((contract) => contract.status === "voided").length
+      total: contracts.length,
+      draft: contracts.filter((c) => c.status === "draft" || c.status === "ready_to_send").length,
+      sent: contracts.filter((c) => c.status === "sent" || c.status === "viewed").length,
+      signed: contracts.filter((c) => c.status === "signed").length
     }),
     [contracts]
   );
 
+  // Filtered contracts list
+  const filteredContracts = useMemo(() => {
+    return contracts.filter((c) => {
+      const term = searchTerm.toLowerCase().trim();
+      const matchesSearch =
+        !term ||
+        c.title.toLowerCase().includes(term) ||
+        (c.recipientName && c.recipientName.toLowerCase().includes(term)) ||
+        (c.recipientEmail && c.recipientEmail.toLowerCase().includes(term));
+
+      if (!matchesSearch) return false;
+
+      if (activeTab === "draft") return c.status === "draft" || c.status === "ready_to_send";
+      if (activeTab === "sent") return c.status === "sent" || c.status === "viewed";
+      if (activeTab === "signed") return c.status === "signed";
+      return true;
+    });
+  }, [contracts, searchTerm, activeTab]);
+
+  function resetComposer() {
+    setSelectedPresetId("msa");
+    setEcosystemSource("none");
+    setSelectedClientId("");
+    setSelectedProjectId("");
+    setSelectedInvoiceId("");
+    setSelectedProposalId("");
+    setTitle("Master Services Agreement");
+    setRecipientName("");
+    setRecipientEmail("");
+    setWizardAnswers({});
+    setWizardStep(1);
+    setError("");
+  }
+
+  function openComposer() {
+    resetComposer();
+    setIsComposerOpen(true);
+  }
+
+  function handleComposerOpenChange(nextOpen: boolean) {
+    setIsComposerOpen(nextOpen);
+    if (!nextOpen) {
+      resetComposer();
+    }
+  }
+
   async function createContract(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     setError("");
 
     try {
+      const linkedMode: CreateContract["linkedMode"] =
+        ecosystemSource === "client" || ecosystemSource === "project"
+          ? "project"
+          : ecosystemSource === "invoice"
+          ? "invoice"
+          : "standalone";
+
       const created = await apiPost<Contract>(
         "/v1/contracts",
         {
-          title,
-          templateId,
+          title: title || selectedPreset.defaultTitle,
+          templateId: selectedPreset.templateId,
           linkedMode,
-          content,
+          clientId: selectedClientId || undefined,
+          projectId: selectedProjectId || undefined,
+          invoiceId: selectedInvoiceId || undefined,
+          content: editableContent,
           recipientName: recipientName || undefined,
           recipientEmail: recipientEmail || undefined
         },
         token
       );
+
       setContracts((current) => [created, ...current]);
-      setTitle("");
-      setRecipientName("");
-      setRecipientEmail("");
-      setContent("");
-      setLinkedMode("standalone");
-      setTemplateId("general_service");
+      handleComposerOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create contract.");
     }
   }
 
   async function sendContract(contract: Contract) {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     setError("");
+    setIsSendingId(contract.id);
 
     try {
       const sent = await apiPost<ContractSendResponse>(`/v1/contracts/${contract.id}/send`, {}, token);
@@ -119,140 +340,612 @@ export function ContractsPage() {
       setSigningPaths((current) => ({ ...current, [contract.id]: sent.signingPath }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send contract.");
+    } finally {
+      setIsSendingId(null);
     }
   }
 
+  function copySigningLink(contractId: string, path: string) {
+    const fullUrl = absoluteSigningUrl(path);
+    navigator.clipboard.writeText(fullUrl);
+    setCopiedId(contractId);
+    setTimeout(() => setCopiedId(null), 2500);
+  }
+
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Contracts</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          Create contracts from templates, send secure signer links, and keep an electronic-signature audit trail.
-        </p>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-4">
-        <Metric label="Draft" value={totals.draft} />
-        <Metric label="Sent or viewed" value={totals.sent} />
-        <Metric label="Signed" value={totals.signed} />
-        <Metric label="Voided" value={totals.voided} />
-      </div>
-
-      <form className="grid gap-4 rounded-md border border-line bg-white p-4" onSubmit={createContract}>
+    <section className="space-y-8 pb-12">
+      {/* Header & Primary Action */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
         <div>
-          <h3 className="text-lg font-semibold">New contract</h3>
-          <p className="mt-1 text-sm text-neutral-500">Choose a template and keep pulled details editable before sending.</p>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <FileCheck className="h-3 w-3" /> E-Signature & Contract Studio
+            </span>
+          </div>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Contracts</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Create legal contracts from smart templates, auto-pull client & project data across your workspace, and collect binding electronic signatures.
+          </p>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="grid gap-2 text-sm">
-            <span>Template</span>
-            <select aria-label="Template" className="rounded border border-line px-3 py-2" onChange={(event) => setTemplateId(event.target.value as CreateContract["templateId"])} value={templateId}>
-              {Object.entries(templateLabels).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Creation mode</span>
-            <select aria-label="Creation mode" className="rounded border border-line px-3 py-2" onChange={(event) => setLinkedMode(event.target.value as CreateContract["linkedMode"])} value={linkedMode}>
-              <option value="standalone">Standalone</option>
-              <option value="project">From project</option>
-              <option value="invoice">From invoice</option>
-              <option value="project_and_invoice">From both</option>
-            </select>
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Contract title</span>
-            <input aria-label="Contract title" className="rounded border border-line px-3 py-2" onChange={(event) => setTitle(event.target.value)} required value={title} />
-          </label>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={openComposer}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
+            type="button"
+          >
+            <Plus className="h-4 w-4" />
+            Create Contract
+          </button>
         </div>
-
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="grid gap-2 text-sm">
-            <span>Recipient name</span>
-            <input aria-label="Recipient name" className="rounded border border-line px-3 py-2" onChange={(event) => setRecipientName(event.target.value)} value={recipientName} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Recipient email</span>
-            <input aria-label="Recipient email" className="rounded border border-line px-3 py-2" onChange={(event) => setRecipientEmail(event.target.value)} type="email" value={recipientEmail} />
-          </label>
-        </div>
-
-        <label className="grid gap-2 text-sm">
-          <span>Contract content</span>
-          <textarea aria-label="Contract content" className="min-h-36 rounded border border-line px-3 py-2" onChange={(event) => setContent(event.target.value)} required value={content} />
-        </label>
-
-        <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">Create contract</button>
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      </form>
-
-      <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-neutral-500">
-            <tr>
-              <th className="p-3">Title</th>
-              <th className="p-3">Template</th>
-              <th className="p-3">Recipient</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Audit</th>
-              <th className="p-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {contracts.map((contract) => (
-              <tr className="border-b border-line last:border-0" key={contract.id}>
-                <td className="p-3 font-medium">{contract.title}</td>
-                <td className="p-3">{templateLabels[contract.templateId]}</td>
-                <td className="p-3">
-                  <div>{contract.recipientName ?? "No recipient"}</div>
-                  <div className="text-neutral-500">{contract.recipientEmail ?? "No email"}</div>
-                </td>
-                <td className="p-3">{titleCase(contract.status)}</td>
-                <td className="p-3">
-                  {contract.signatureCertificate ? (
-                    <div>
-                      <div>Signed by {contract.signatureCertificate.signerName}</div>
-                      <div className="text-neutral-500">IP {contract.signatureCertificate.ipAddress}</div>
-                    </div>
-                  ) : (
-                    `${contract.auditTrail.length} event${contract.auditTrail.length === 1 ? "" : "s"}`
-                  )}
-                </td>
-                <td className="p-3">
-                  <button className="rounded border border-line px-3 py-2" disabled={contract.status === "signed"} onClick={() => sendContract(contract)} type="button">
-                    Send {contract.title}
-                  </button>
-                  {signingPaths[contract.id] ? (
-                    <div className="mt-2 grid gap-1 text-xs">
-                      <a className="font-medium text-accent underline" href={signingPaths[contract.id]}>
-                        Open signer link
-                      </a>
-                      <code className="break-all text-neutral-500">{absoluteSigningUrl(signingPaths[contract.id])}</code>
-                    </div>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-            {contracts.length === 0 ? (
-              <tr>
-                <td className="p-4 text-neutral-500" colSpan={6}>No contracts yet. Create one from a template first.</td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
       </div>
-    </section>
-  );
-}
 
-function Metric({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-md border border-line bg-white p-4">
-      <p className="text-sm text-neutral-500">{label}</p>
-      <p className="mt-3 text-2xl font-semibold">{value}</p>
-    </div>
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* 4 Executive KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Agreements</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+              <FileText className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.total}</span>
+            <span className="text-xs text-muted-foreground">contracts</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Total contract documents</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Draft & Ready</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-500/10 text-slate-600 group-hover:scale-110 transition-transform">
+              <Clock className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.draft}</span>
+            <span className="text-xs text-muted-foreground">pending send</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Unsent draft agreements</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Sent for E-Sign</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
+              <Send className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.sent}</span>
+            <span className="text-xs font-muted-foreground">out for signature</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Delivered to signers</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Legally Executed</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.signed}</span>
+            <span className="text-xs font-semibold text-emerald-600">signed</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Binding audit certificates</p>
+        </div>
+      </div>
+
+      {/* Main Contracts Table & Search Toolbar */}
+      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+        {/* Table Toolbar */}
+        <div className="p-5 border-b border-border/60 space-y-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {/* Live Search Bar */}
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search contracts by title, recipient, email..."
+                className="w-full rounded-xl border border-input bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              />
+              {searchTerm && (
+                <button onClick={() => setSearchTerm("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  <XCircle className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="text-xs text-muted-foreground font-medium">
+              Showing <span className="font-semibold text-foreground">{filteredContracts.length}</span> of {contracts.length} contracts
+            </div>
+          </div>
+
+          {/* Filter Status Tabs */}
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: "all", label: `All Contracts (${contracts.length})` },
+              { id: "draft", label: `Drafts (${totals.draft})` },
+              { id: "sent", label: `Sent / Out for Sign (${totals.sent})` },
+              { id: "signed", label: `Signed & Certificate (${totals.signed})` }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                  activeTab === tab.id
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className="bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+              <tr>
+                <th className="px-5 py-3.5">Contract Title</th>
+                <th className="px-5 py-3.5">Recipient Details</th>
+                <th className="px-5 py-3.5">Status & Stage</th>
+                <th className="px-5 py-3.5">Digital Audit Trail</th>
+                <th className="px-5 py-3.5 text-right">E-Sign & Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {filteredContracts.map((contract) => {
+                const isSigned = contract.status === "signed";
+                const activePath = signingPaths[contract.id] || (contract.signingTokenHash ? `/sign/${contract.id}` : null);
+
+                return (
+                  <tr key={contract.id} className="group hover:bg-muted/30 transition-colors">
+                    {/* Title */}
+                    <td className="px-5 py-4">
+                      <div className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-primary shrink-0" />
+                        {contract.title}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">
+                        Mode: {titleCase(contract.linkedMode)}
+                      </div>
+                    </td>
+
+                    {/* Recipient */}
+                    <td className="px-5 py-4">
+                      <div className="font-semibold text-foreground">{contract.recipientName ?? "No recipient assigned"}</div>
+                      {contract.recipientEmail && (
+                        <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                          <Mail className="h-3 w-3" /> {contract.recipientEmail}
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Status */}
+                    <td className="px-5 py-4">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          isSigned
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40"
+                            : contract.status === "sent" || contract.status === "viewed"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40"
+                            : "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800"
+                        }`}
+                      >
+                        {isSigned && <ShieldCheck className="h-3 w-3 text-emerald-600" />}
+                        {!isSigned && <Clock className="h-3 w-3" />}
+                        {titleCase(contract.status)}
+                      </span>
+                    </td>
+
+                    {/* Digital Audit Trail */}
+                    <td className="px-5 py-4">
+                      {contract.signatureCertificate ? (
+                        <div className="space-y-0.5 text-xs">
+                          <div className="font-semibold text-emerald-700 flex items-center gap-1">
+                            <ShieldCheck className="h-3.5 w-3.5" /> Signed by {contract.signatureCertificate.signerName}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground font-mono">
+                            IP: {contract.signatureCertificate.ipAddress}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-muted-foreground">
+                          {contract.auditTrail.length} audit event{contract.auditTrail.length === 1 ? "" : "s"}
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Actions & Links */}
+                    <td className="px-5 py-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        {!isSigned && (
+                          <button
+                            disabled={isSendingId === contract.id}
+                            onClick={() => sendContract(contract)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-all disabled:opacity-50"
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            {isSendingId === contract.id ? "Sending..." : contract.status === "sent" ? "Resend Link" : "Send Contract"}
+                          </button>
+                        )}
+
+                        {activePath && (
+                          <>
+                            <button
+                              onClick={() => copySigningLink(contract.id, activePath)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-all"
+                              title="Copy Public E-Signature Link"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              {copiedId === contract.id ? "Copied!" : "Copy Link"}
+                            </button>
+                            <a
+                              href={activePath}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 text-muted-foreground hover:text-primary hover:bg-muted rounded-lg transition-colors"
+                              title="Open Public Signing View"
+                            >
+                              <ExternalLink className="h-4 w-4" />
+                            </a>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredContracts.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <FileCheck className="h-8 w-8 text-muted-foreground/50" />
+                      <p className="text-sm font-semibold">No contracts found</p>
+                      <p className="text-xs max-w-xs text-muted-foreground">
+                        {searchTerm || activeTab !== "all"
+                          ? "Try adjusting your search query or filter tabs."
+                          : "Click 'Create Contract' to generate a legal contract from templates."}
+                      </p>
+                      <button
+                        onClick={openComposer}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Create First Contract
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* CONTRACT STUDIO WIZARD DIALOG */}
+      <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-primary" /> Contract Studio & Ecosystem Wizard
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Select a legal preset, auto-pull data from linked clients/projects/invoices, and review generated terms.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form className="space-y-6 mt-3" onSubmit={createContract}>
+            {/* Step Indicators */}
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(1)}
+                  className={`flex items-center gap-1.5 text-xs font-bold rounded-lg px-3 py-1 transition-all ${
+                    wizardStep === 1
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Step 1: Template & Ecosystem Link
+                </button>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(2)}
+                  className={`flex items-center gap-1.5 text-xs font-bold rounded-lg px-3 py-1 transition-all ${
+                    wizardStep === 2
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Step 2: Legal Questionnaire & Content Review
+                </button>
+              </div>
+            </div>
+
+            {wizardStep === 1 ? (
+              <div className="space-y-6">
+                {/* 1. Select Template Preset */}
+                <div>
+                  <label className="text-xs font-bold uppercase tracking-wider text-foreground mb-2 block">
+                    1. Select Contract Template Preset
+                  </label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {CONTRACT_TEMPLATE_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPresetId(preset.id);
+                          setTitle(preset.defaultTitle);
+                        }}
+                        className={`rounded-xl border p-3.5 text-left transition-all ${
+                          selectedPresetId === preset.id
+                            ? "border-primary bg-primary/5 shadow-xs ring-1 ring-primary/20"
+                            : "border-border/80 hover:bg-muted/50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-sm text-foreground">{preset.name}</span>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
+                            {preset.category}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2">{preset.description}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. Ecosystem Data Auto-Pull */}
+                <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-4">
+                  <div>
+                    <label className="text-xs font-bold uppercase tracking-wider text-foreground block">
+                      2. Intertwined Ecosystem Auto-Pull
+                    </label>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Optionally pick a Client, Project, Proposal, or Invoice to automatically pre-fill legal variables.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-5 text-xs">
+                    {[
+                      { id: "none", label: "Standalone", icon: Layers },
+                      { id: "client", label: "From Client", icon: Users },
+                      { id: "project", label: "From Project", icon: FolderKanban },
+                      { id: "proposal", label: "From Proposal", icon: FileText },
+                      { id: "invoice", label: "From Invoice", icon: Receipt }
+                    ].map((mode) => {
+                      const Icon = mode.icon;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => handleEcosystemSourceChange(mode.id as EcosystemSourceType)}
+                          className={`flex items-center justify-center gap-1.5 p-2.5 rounded-xl border font-semibold transition-all ${
+                            ecosystemSource === mode.id
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-border/60 bg-background text-muted-foreground hover:bg-muted"
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          {mode.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Ecosystem Dropdown Pickers */}
+                  {ecosystemSource === "client" && (
+                    <div>
+                      <label className="text-xs font-semibold text-foreground mb-1 block">Pick Client Account</label>
+                      <select
+                        value={selectedClientId}
+                        onChange={(e) => handleSelectClient(e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      >
+                        <option value="">Select client...</option>
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} {c.companyName ? `(${c.companyName})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {ecosystemSource === "project" && (
+                    <div>
+                      <label className="text-xs font-semibold text-foreground mb-1 block">Pick Active Project</label>
+                      <select
+                        value={selectedProjectId}
+                        onChange={(e) => handleSelectProject(e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      >
+                        <option value="">Select project...</option>
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} · Worth: ₹{p.worth} {p.clientName ? `(${p.clientName})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {ecosystemSource === "proposal" && (
+                    <div>
+                      <label className="text-xs font-semibold text-foreground mb-1 block">Pick Proposal</label>
+                      <select
+                        value={selectedProposalId}
+                        onChange={(e) => handleSelectProposal(e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      >
+                        <option value="">Select proposal...</option>
+                        {proposals.map((pr) => (
+                          <option key={pr.id} value={pr.id}>
+                            {pr.title} · Value: ₹{pr.value} {pr.contactName ? `(${pr.contactName})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {ecosystemSource === "invoice" && (
+                    <div>
+                      <label className="text-xs font-semibold text-foreground mb-1 block">Pick Billing Invoice</label>
+                      <select
+                        value={selectedInvoiceId}
+                        onChange={(e) => handleSelectInvoice(e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      >
+                        <option value="">Select invoice...</option>
+                        {invoices.map((inv) => (
+                          <option key={inv.id} value={inv.id}>
+                            {inv.invoiceNumber} · Total: ₹{inv.total} {inv.recipientSnapshot?.name ? `(${inv.recipientSnapshot.name})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Recipient Setup */}
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Contract Document Title *</label>
+                    <input
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g. Master Services Agreement"
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Recipient Name</label>
+                    <input
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
+                      placeholder="e.g. Sarah Connor"
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Recipient Email</label>
+                    <input
+                      type="email"
+                      value={recipientEmail}
+                      onChange={(e) => setRecipientEmail(e.target.value)}
+                      placeholder="e.g. sarah@acme.com"
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(2)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 shadow-sm"
+                  >
+                    Next: Questionnaire & Review <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* Guided Questions */}
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-foreground mb-3 flex items-center gap-1.5">
+                    <HelpCircle className="h-4 w-4 text-primary" /> Guided Contract Questions ({selectedPreset.name})
+                  </h4>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {selectedPreset.questions.map((q) => (
+                      <div key={q.key}>
+                        <label className="text-xs font-semibold text-foreground mb-1 block">{q.label}</label>
+                        {q.type === "select" ? (
+                          <select
+                            value={wizardAnswers[q.key] ?? q.defaultValue ?? ""}
+                            onChange={(e) => setWizardAnswers((prev) => ({ ...prev, [q.key]: e.target.value }))}
+                            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                          >
+                            {(q.options ?? []).map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type={q.type}
+                            value={wizardAnswers[q.key] ?? q.defaultValue ?? ""}
+                            onChange={(e) => setWizardAnswers((prev) => ({ ...prev, [q.key]: e.target.value }))}
+                            placeholder={q.placeholder}
+                            className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Contract Content Editor */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      Generated Legal Document Content
+                    </label>
+                    <span className="text-[11px] text-muted-foreground italic">You can edit the text below directly</span>
+                  </div>
+                  <textarea
+                    rows={12}
+                    value={editableContent}
+                    onChange={(e) => setEditableContent(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background p-4 text-xs font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 leading-relaxed resize-y"
+                  />
+                </div>
+
+                <div className="flex justify-between pt-4 border-t border-border/60">
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(1)}
+                    className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+                  >
+                    Back to Setup
+                  </button>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Save & Create Contract
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
+        </DialogContent>
+      </Dialog>
+    </section>
   );
 }

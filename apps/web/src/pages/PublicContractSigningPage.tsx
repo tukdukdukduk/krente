@@ -2,6 +2,16 @@ import type { PublicContractSigning } from "@centralee/shared";
 import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { apiGet, apiPost } from "../lib/apiClient";
+import {
+  FileText,
+  ShieldCheck,
+  CheckCircle2,
+  Clock,
+  Lock,
+  Building2,
+  AlertCircle,
+  Sparkles
+} from "lucide-react";
 
 export function PublicContractSigningPage() {
   const { signingToken = "" } = useParams();
@@ -12,11 +22,10 @@ export function PublicContractSigningPage() {
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!signingToken) {
-      return;
-    }
+    if (!signingToken) return;
 
     apiGet<PublicContractSigning>(`/v1/public/contracts/${signingToken}`)
       .then((nextContract) => {
@@ -31,6 +40,7 @@ export function PublicContractSigningPage() {
     event.preventDefault();
     setError("");
     setStatus("");
+    setIsSubmitting(true);
 
     try {
       await apiPost(`/v1/public/contracts/${signingToken}/sign`, {
@@ -39,57 +49,164 @@ export function PublicContractSigningPage() {
         typedSignature,
         consentAccepted
       });
-      setStatus("Contract signed");
+      setStatus("Contract successfully executed and signed!");
+      // Re-fetch updated state
+      const updated = await apiGet<PublicContractSigning>(`/v1/public/contracts/${signingToken}`);
+      setContract(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign this contract.");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
+  const isSigned = contract?.status === "signed" || status.includes("successfully");
+
   return (
-    <main className="min-h-screen bg-paper px-5 py-8 text-ink">
-      <section className="mx-auto max-w-3xl space-y-6">
-        <div>
-          <p className="text-xs font-semibold uppercase text-accent">Centralee e-sign</p>
-          <h1 className="mt-2 text-3xl font-semibold">{contract?.title ?? "Loading contract..."}</h1>
-          <p className="mt-2 text-sm text-neutral-600">
-            Sender: {contract?.senderName ?? "Workspace"} - Expires: {contract?.expiresAt.slice(0, 10) ?? ""}
-          </p>
-        </div>
-
-        {contract ? (
-          <div className="rounded-md border border-line bg-white p-4">
-            <pre className="whitespace-pre-wrap font-sans text-sm leading-6">{contract.content}</pre>
-            <p className="mt-4 text-xs text-neutral-500">Content hash: {contract.contentHash}</p>
-          </div>
-        ) : null}
-
-        <form className="grid gap-4 rounded-md border border-line bg-white p-4" onSubmit={signContract}>
+    <main className="min-h-screen bg-muted/30 px-4 py-8 text-foreground font-sans">
+      <section className="mx-auto max-w-4xl space-y-6">
+        {/* Header Banner */}
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold">Electronic signature</h2>
-            <p className="mt-1 text-sm text-neutral-500">
-              Your IP address, browser user agent, consent, timestamp, and signature will be stored in the audit trail.
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+                <ShieldCheck className="h-3 w-3" /> E-Signature Verified Document
+              </span>
+            </div>
+            <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-foreground tracking-tight">
+              {contract?.title ?? "Loading Contract..."}
+            </h1>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Issued by <strong className="text-foreground">{contract?.senderName ?? "Workspace"}</strong> · Expires: {contract?.expiresAt ? new Date(contract.expiresAt).toLocaleDateString() : "N/A"}
             </p>
           </div>
-          <label className="grid gap-2 text-sm">
-            <span>Signer name</span>
-            <input aria-label="Signer name" className="rounded border border-line px-3 py-2" onChange={(event) => setSignerName(event.target.value)} required value={signerName} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Signer email</span>
-            <input aria-label="Signer email" className="rounded border border-line px-3 py-2" onChange={(event) => setSignerEmail(event.target.value)} required type="email" value={signerEmail} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Typed signature</span>
-            <input aria-label="Typed signature" className="rounded border border-line px-3 py-2" onChange={(event) => setTypedSignature(event.target.value)} required value={typedSignature} />
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input aria-label="I consent to sign this contract electronically" checked={consentAccepted} onChange={(event) => setConsentAccepted(event.target.checked)} required type="checkbox" />
-            <span>I consent to sign this contract electronically and intend this typed signature to bind me to the contract.</span>
-          </label>
-          <button className="rounded bg-neutral-900 px-4 py-2 text-white" type="submit">Sign contract</button>
-          {status ? <p className="text-sm font-medium text-accent">{status}</p> : null}
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        </form>
+
+          <div className="shrink-0">
+            {isSigned ? (
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 border border-emerald-200 px-3.5 py-2 text-xs font-bold">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Legally Signed & Verified
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 text-amber-700 dark:bg-amber-950/40 border border-amber-200 px-3.5 py-2 text-xs font-bold">
+                <Clock className="h-4 w-4 text-amber-600" /> Pending E-Signature
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Legal Paper Viewer */}
+        {contract && (
+          <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+            <div className="border-b border-border/60 bg-muted/40 p-4 flex items-center justify-between text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                <FileText className="h-4 w-4 text-primary" /> Contract Document Content
+              </span>
+              <span className="font-mono text-[11px]">SHA-256 Hash: {contract.contentHash.slice(0, 16)}...</span>
+            </div>
+
+            <div className="p-6 sm:p-8 bg-card text-foreground text-sm leading-relaxed font-mono whitespace-pre-wrap">
+              {contract.content}
+            </div>
+          </div>
+        )}
+
+        {/* E-Signature Certificate & Form */}
+        {isSigned ? (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 p-6 shadow-sm space-y-3">
+            <h3 className="text-base font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-emerald-600" /> Digital E-Signature Certificate
+            </h3>
+            <p className="text-xs text-emerald-700 dark:text-emerald-400">
+              This agreement has been executed and locked with cryptographic timestamping.
+            </p>
+            {contract?.signatureCertificate && (
+              <div className="grid gap-2 sm:grid-cols-2 text-xs font-mono pt-2 border-t border-emerald-200/60 text-emerald-900 dark:text-emerald-200">
+                <div><strong>Signer Name:</strong> {contract.signatureCertificate.signerName}</div>
+                <div><strong>Signer Email:</strong> {contract.signatureCertificate.signerEmail}</div>
+                <div><strong>Signed At:</strong> {new Date(contract.signatureCertificate.signedAt).toLocaleString()}</div>
+                <div><strong>IP Address:</strong> {contract.signatureCertificate.ipAddress}</div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <form className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-4" onSubmit={signContract}>
+            <div>
+              <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <Lock className="h-4 w-4 text-primary" /> Binding Electronic Signature
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                By typing your legal name and checking consent, your timestamp, IP address, and browser fingerprint will be recorded in the audit certificate.
+              </p>
+            </div>
+
+            {error ? (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                <span>{error}</span>
+              </div>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Full Legal Name *</label>
+                <input
+                  required
+                  value={signerName}
+                  onChange={(e) => setSignerName(e.target.value)}
+                  placeholder="e.g. Sarah Connor"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Signer Email Address *</label>
+                <input
+                  type="email"
+                  required
+                  value={signerEmail}
+                  onChange={(e) => setSignerEmail(e.target.value)}
+                  placeholder="e.g. sarah@acme.com"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Typed Digital Signature *</label>
+              <input
+                required
+                value={typedSignature}
+                onChange={(e) => setTypedSignature(e.target.value)}
+                placeholder="Type your full legal name as your signature..."
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm font-serif italic text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 text-base"
+              />
+            </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-muted-foreground pt-1">
+              <input
+                type="checkbox"
+                required
+                checked={consentAccepted}
+                onChange={(e) => setConsentAccepted(e.target.checked)}
+                className="mt-0.5 rounded border-input text-primary focus:ring-primary/20"
+              />
+              <span>
+                I consent to sign this contract electronically and intend this typed signature to bind me legally to all terms and conditions outlined above.
+              </span>
+            </label>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={isSubmitting || !consentAccepted}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {isSubmitting ? "Executing E-Signature..." : "Sign Contract Electronically"}
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </main>
   );

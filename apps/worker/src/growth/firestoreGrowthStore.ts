@@ -1963,7 +1963,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       const { workspaceId, contract } = found;
-      if (!contract.frozenContent || !contract.contentHash || !contract.signingTokenExpiresAt || contract.status === "signed" || contract.status === "voided") {
+      if (!contract.frozenContent || !contract.contentHash || !contract.signingTokenExpiresAt || contract.status === "voided") {
         return null;
       }
 
@@ -1981,7 +1981,9 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         recipientEmail: contract.recipientEmail,
         senderName: settings.contactName || settings.businessName || workspaceId,
         contentHash: contract.contentHash,
-        expiresAt: contract.signingTokenExpiresAt
+        expiresAt: contract.signingTokenExpiresAt,
+        status: contract.status,
+        signatureCertificate: contract.signatureCertificate
       };
     },
 

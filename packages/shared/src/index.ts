@@ -729,7 +729,9 @@ export const publicContractSigningSchema = z.object({
   recipientEmail: z.string().email().optional(),
   senderName: z.string().min(1),
   contentHash: z.string().min(1),
-  expiresAt: z.string().datetime()
+  expiresAt: z.string().datetime(),
+  status: contractStatusSchema.optional(),
+  signatureCertificate: contractSignatureCertificateSchema.optional()
 });
 
 export const publicContractSignatureSchema = z
