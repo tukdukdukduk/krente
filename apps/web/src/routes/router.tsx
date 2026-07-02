@@ -69,7 +69,7 @@ export const router = createBrowserRouter([
 
       return {
         path: route.path.slice(1),
-        element: withSuspense(createElement(Page))
+        element: createElement(Page)
       };
     })
   },
