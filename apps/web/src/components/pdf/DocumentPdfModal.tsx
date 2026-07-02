@@ -495,7 +495,7 @@ export function DocumentPdfModal({
                                 {data.paymentParts.map((part: any, i: number) => (
                                   <div key={part.id} className="p-2 rounded-lg border border-slate-200 bg-white flex justify-between items-center text-[10px]">
                                     <div className="flex items-center gap-2">
-                                      <span className="h-4 w-4 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center font-bold text-[8px]">
+                                      <span className="h-5 w-5 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center font-bold text-[9px] leading-none shrink-0">
                                         {i + 1}
                                       </span>
                                       <div>
