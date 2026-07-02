@@ -164,6 +164,8 @@ work can proceed with fewer backend unknowns.
 - Root tests `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm test`: web 19 files / 36 tests, worker 7 files / 70 tests, config 1 file / 3 tests, shared 2 files / 27 tests passed.
 - Root build `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run build`: landing, web, and worker built successfully. Vite reported an existing large web chunk warning for the main app bundle.
 - `git diff --check`: passed with no whitespace errors.
+- Deploy script build repeated successfully during `./deploy.sh`.
+- Deployed Worker health smoke check: `GET https://centralee-freelancer-api.humancentralee.workers.dev/health` returned HTTP 200 with `cache-control: no-store` and `{ ok: true, service: "centralee-freelancer-api" }`.
 
 ## Deployment Notes
 
@@ -174,7 +176,11 @@ work can proceed with fewer backend unknowns.
 - Uploaded `IMAGEKIT_PRIVATE_KEY` to the configured Worker secret store after removing the hard-coded runtime key from source.
 - `ZEPTOMAIL_API_KEY` is not currently present in the configured Worker secret list, so meeting notification emails will fail safely until that secret is added.
 - Added `WORKSPACE_EMAIL_FROM = "app@app.centralee.com"` to `apps/worker/wrangler.toml`.
-- Deployment has not been attempted yet.
+- Deployment command used: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH ./deploy.sh "chore: harden backend closure pass"`.
+- Worker deployed: `centralee-freelancer-api`, version `f065b9f0-1db5-42d6-945b-61fe497c6d28`, URL `https://centralee-freelancer-api.humancentralee.workers.dev`.
+- Web Pages deployment preview: `https://81a6c227.app-centralee.pages.dev`.
+- Landing Pages deployment preview: `https://b5f27da7.landing-centralee.pages.dev`.
+- Deploy script committed changes as `5d22c3f chore: harden backend closure pass`.
 
 ## Remaining Risks / Follow-Ups
 
@@ -186,4 +192,22 @@ work can proceed with fewer backend unknowns.
 
 ## Final Summary
 
-Pending. This section will be updated at the end of the session.
+Completed backend closure pass:
+
+- Removed the public Firestore debug endpoint and stopped leaking token fragments.
+- Replaced hard-coded ImageKit signing with `IMAGEKIT_PRIVATE_KEY`, added the documented upload-signature route, and configured the remote secret.
+- Hardened auth onboarding username idempotency and route method mismatch handling.
+- Hardened meeting confirmation/decline against missing, duplicate, and already-transitioned meetings before provider side effects.
+- Hardened public proposal accept/decline duplicate behavior and rejected opposite-state transitions before writes.
+- Added Firestore pagination support for growth-store list endpoints.
+- Reduced public project portal lookup work by avoiding private contract/invoice aggregation.
+- Added `no-store` response headers and fixed top-level async error handling with `internal_error`.
+- Updated README secret setup and this session document.
+- Verified worker tests, full workspace tests, root typecheck, root build, deploy, and deployed health.
+
+Remaining risks:
+
+- `ZEPTOMAIL_API_KEY` is absent from the configured Worker secrets, so meeting notification emails currently fail safely instead of sending.
+- Google Calendar configuration was not present in `wrangler.toml` or the visible Worker secrets; meeting confirmation will return the existing provider error until calendar env is configured.
+- `deploy.sh` still contains an inline Cloudflare API token because that is the current repo deployment path the project uses.
+- The web build still emits the existing large main chunk warning.
