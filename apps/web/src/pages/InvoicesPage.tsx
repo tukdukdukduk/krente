@@ -1,7 +1,46 @@
-import type { CreateInvoice, Invoice, InvoiceSettings, Project } from "@centralee/shared";
+import type { CreateInvoice, Invoice, InvoiceSettings, Project, Contract } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPost } from "../lib/apiClient";
+import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { blockNonNumericKeystrokes, isValidEmail } from "../lib/inputValidation";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "../components/ui/sheet";
+import {
+  FileText,
+  Plus,
+  Search,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  DollarSign,
+  Send,
+  Eye,
+  Trash2,
+  Building2,
+  CreditCard,
+  Calendar,
+  User,
+  Mail,
+  Receipt,
+  Sparkles,
+  Copy,
+  FolderKanban,
+  FileCode,
+  ArrowUpRight
+} from "lucide-react";
 
 const emptySettings: InvoiceSettings = {
   businessName: "",
@@ -31,17 +70,37 @@ function addDays(start: string, days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+function formatCurrency(amount: number, currency = "INR") {
+  return `${currency} ${amount.toLocaleString("en-IN")}`;
+}
 
 const INVOICES_PAGE_SNAPSHOT_NAME = "invoices-page-v1";
+
+interface LineItemDraft {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+}
 
 export function InvoicesPage() {
   const { token, session } = useAuth();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
+  
+  // Data State
   const [settings, setSettings] = useState<InvoiceSettings>(emptySettings);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [error, setError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+
+  // Search & Filter State
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "sent" | "paid" | "overdue">("all");
+
+  // Modal Creator State
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [linkedMode, setLinkedMode] = useState<CreateInvoice["linkedMode"]>("standalone");
   const [projectId, setProjectId] = useState("");
   const [contractId, setContractId] = useState("");
@@ -50,36 +109,43 @@ export function InvoicesPage() {
   const [recipientEmail, setRecipientEmail] = useState("");
   const [issueDate, setIssueDate] = useState(today());
   const [dueDate, setDueDate] = useState(addDays(today(), 7));
-  const [lineDescription, setLineDescription] = useState("");
-  const [lineQuantity, setLineQuantity] = useState("1");
-  const [linePrice, setLinePrice] = useState("");
   const [notes, setNotes] = useState("");
   const [selectedPaymentMethodIds, setSelectedPaymentMethodIds] = useState<string[]>([]);
+  const [selectedTaxRateId, setSelectedTaxRateId] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Line Items inside Modal
+  const [lineItems, setLineItems] = useState<LineItemDraft[]>([
+    { id: "1", description: "Design & Development Retainer", quantity: 1, unitPrice: 25000 }
+  ]);
+
+  // Inspector Sheet State
+  const [inspectedInvoice, setInspectedInvoice] = useState<Invoice | null>(null);
 
   useEffect(() => {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     // 1. Instant local render (0ms)
-    const cached = loadWorkspaceSnapshot<{ settings: InvoiceSettings; invoices: Invoice[]; projects: Project[] }>(
+    const cached = loadWorkspaceSnapshot<{ settings: InvoiceSettings; invoices: Invoice[]; projects: Project[]; contracts?: Contract[] }>(
       snapshotScope,
       INVOICES_PAGE_SNAPSHOT_NAME,
-      { safeParse: (input: unknown) => (input && typeof input === "object" && "invoices" in input ? { success: true, data: input as { settings: InvoiceSettings; invoices: Invoice[]; projects: Project[] } } : { success: false }) }
+      { safeParse: (input: unknown) => (input && typeof input === "object" && "invoices" in input ? { success: true, data: input as any } : { success: false }) }
     );
     if (cached) {
       setSettings(cached.settings);
       setInvoices(cached.invoices);
       setProjects(cached.projects);
+      if (cached.contracts) setContracts(cached.contracts);
     }
 
     // 2. Silent background revalidation
     Promise.all([
       apiGet<InvoiceSettings>("/v1/settings", token),
       apiGet<Invoice[]>("/v1/invoices", token),
-      apiGet<Project[]>("/v1/projects", token)
+      apiGet<Project[]>("/v1/projects", token),
+      apiGet<Contract[]>("/v1/contracts", token).catch(() => [])
     ])
-      .then(([nextSettings, nextInvoices, nextProjects]) => {
+      .then(([nextSettings, nextInvoices, nextProjects, nextContracts]) => {
         const normalizedSettings = {
           ...emptySettings,
           ...nextSettings,
@@ -90,33 +156,102 @@ export function InvoicesPage() {
         setSettings(normalizedSettings);
         setInvoices(nextInvoices);
         setProjects(nextProjects);
+        setContracts(nextContracts);
         setDueDate(addDays(today(), normalizedSettings.defaultDueDays));
         setNotes(normalizedSettings.defaultNotes ?? "");
+        
         saveWorkspaceSnapshot(snapshotScope, INVOICES_PAGE_SNAPSHOT_NAME, {
           settings: normalizedSettings,
           invoices: nextInvoices,
-          projects: nextProjects
+          projects: nextProjects,
+          contracts: nextContracts
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load invoices."));
   }, [snapshotScope, token]);
 
-  const totals = useMemo(
-    () => ({
-      draft: invoices.filter((invoice) => invoice.status === "draft").length,
-      sent: invoices.filter((invoice) => invoice.status === "sent" || invoice.status === "overdue").length,
-      paid: invoices.filter((invoice) => invoice.status === "paid").length
-    }),
-    [invoices]
-  );
+  // KPI Calculations
+  const metrics = useMemo(() => {
+    const draftInvoices = invoices.filter((i) => i.status === "draft");
+    const sentInvoices = invoices.filter((i) => i.status === "sent");
+    const paidInvoices = invoices.filter((i) => i.status === "paid");
+    const overdueInvoices = invoices.filter((i) => i.status === "overdue");
 
-  const lineQuantityNumber = Number(lineQuantity) || 0;
-  const linePriceNumber = Number(linePrice) || 0;
-  const lineTotal = lineQuantityNumber * linePriceNumber;
+    const totalInvoiced = invoices.reduce((sum, i) => sum + (i.total || 0), 0);
+    const totalPaid = paidInvoices.reduce((sum, i) => sum + (i.total || 0), 0);
+    const totalOutstanding = [...sentInvoices, ...overdueInvoices].reduce((sum, i) => sum + (i.total || 0), 0);
+    const totalDraft = draftInvoices.reduce((sum, i) => sum + (i.total || 0), 0);
+
+    return {
+      draftCount: draftInvoices.length,
+      sentCount: sentInvoices.length,
+      paidCount: paidInvoices.length,
+      overdueCount: overdueInvoices.length,
+      totalInvoiced,
+      totalPaid,
+      totalOutstanding,
+      totalDraft
+    };
+  }, [invoices]);
+
+  // Filtered List
+  const filteredInvoices = useMemo(() => {
+    return invoices.filter((inv) => {
+      // Status filter
+      if (statusFilter !== "all" && inv.status !== statusFilter) {
+        return false;
+      }
+      // Search filter
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const numMatch = inv.invoiceNumber.toLowerCase().includes(q);
+        const nameMatch = inv.recipientSnapshot.name.toLowerCase().includes(q);
+        const companyMatch = inv.recipientSnapshot.companyName?.toLowerCase().includes(q) ?? false;
+        const emailMatch = inv.recipientSnapshot.email?.toLowerCase().includes(q) ?? false;
+        return numMatch || nameMatch || companyMatch || emailMatch;
+      }
+      return true;
+    });
+  }, [invoices, statusFilter, searchQuery]);
+
+  // Line Item Helper Functions
+  function addLineItem() {
+    setLineItems((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), description: "", quantity: 1, unitPrice: 0 }
+    ]);
+  }
+
+  function removeLineItem(id: string) {
+    if (lineItems.length <= 1) return;
+    setLineItems((prev) => prev.filter((item) => item.id !== id));
+  }
+
+  function updateLineItem(id: string, field: keyof LineItemDraft, value: any) {
+    setLineItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    );
+  }
+
+  // Calculated Totals inside Modal
+  const subtotal = useMemo(() => {
+    return lineItems.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0), 0);
+  }, [lineItems]);
+
+  const selectedTaxRate = useMemo(() => {
+    return settings.taxRates.find((t) => t.id === selectedTaxRateId);
+  }, [settings.taxRates, selectedTaxRateId]);
+
+  const taxTotal = useMemo(() => {
+    if (!selectedTaxRate) return 0;
+    return (subtotal * (selectedTaxRate.rate || 0)) / 100;
+  }, [subtotal, selectedTaxRate]);
+
+  const finalTotal = subtotal + taxTotal;
 
   function togglePaymentMethod(id: string) {
     setSelectedPaymentMethodIds((current) =>
-      current.includes(id) ? current.filter((methodId) => methodId !== id) : [...current, id]
+      current.includes(id) ? current.filter((mId) => mId !== id) : [...current, id]
     );
   }
 
@@ -127,13 +262,27 @@ export function InvoicesPage() {
 
   async function createInvoice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) {
+    if (!token) return;
+
+    if (!recipientName.trim()) {
+      setError("Recipient name is required.");
       return;
     }
 
     setError("");
+    setIsSubmitting(true);
 
-    const chosenMethods = settings.paymentMethods.filter((method) => selectedPaymentMethodIds.includes(method.id));
+    const chosenMethods = settings.paymentMethods.filter((method) =>
+      selectedPaymentMethodIds.includes(method.id)
+    );
+
+    const formattedLineItems = lineItems.map((item) => ({
+      description: item.description || "Service Item",
+      quantity: Number(item.quantity) || 1,
+      unitPrice: Number(item.unitPrice) || 0,
+      total: (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0)
+    }));
+
     const payload: CreateInvoice = {
       status: "draft",
       linkedMode,
@@ -142,20 +291,11 @@ export function InvoicesPage() {
       issueDate,
       dueDate,
       currency: settings.currency,
-      lineItems: lineDescription
-        ? [
-            {
-              description: lineDescription,
-              quantity: lineQuantityNumber || 1,
-              unitPrice: linePriceNumber,
-              total: lineTotal
-            }
-          ]
-        : [],
-      subtotal: lineTotal,
-      taxTotal: 0,
+      lineItems: formattedLineItems,
+      subtotal,
+      taxTotal,
       discountTotal: 0,
-      total: lineTotal,
+      total: finalTotal,
       notes: notes || settings.defaultNotes,
       selectedPaymentMethodIds,
       recipientSnapshot: {
@@ -164,7 +304,7 @@ export function InvoicesPage() {
         email: recipientEmail || undefined
       },
       senderSnapshot: {
-        name: settings.contactName || settings.businessName || "Workspace",
+        name: settings.contactName || settings.businessName || "Workspace Studio",
         companyName: settings.businessName || undefined,
         email: settings.email || undefined,
         phone: settings.phone || undefined,
@@ -181,212 +321,768 @@ export function InvoicesPage() {
 
     try {
       const created = await apiPost<Invoice>("/v1/invoices", payload, token);
-      setInvoices((current) => [created, ...current]);
+      const updatedInvoices = [created, ...invoices];
+      setInvoices(updatedInvoices);
+      saveWorkspaceSnapshot(snapshotScope, INVOICES_PAGE_SNAPSHOT_NAME, {
+        settings,
+        invoices: updatedInvoices,
+        projects,
+        contracts
+      });
+
+      // Reset form
       setRecipientName("");
       setRecipientCompany("");
       setRecipientEmail("");
-      setLineDescription("");
-      setLineQuantity("1");
-      setLinePrice("");
+      setLineItems([{ id: "1", description: "Design & Development Retainer", quantity: 1, unitPrice: 25000 }]);
       setProjectId("");
       setContractId("");
       setSelectedPaymentMethodIds([]);
       setLinkedMode("standalone");
       setNotes(settings.defaultNotes ?? "");
+      setIsCreateModalOpen(false);
+      setStatusMessage("Invoice created successfully as Draft.");
+      setTimeout(() => setStatusMessage(""), 4000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create invoice.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function updateInvoiceStatus(invoiceId: string, nextStatus: "sent" | "paid" | "draft") {
+    if (!token) return;
+    try {
+      const updated = await apiPatch<Invoice>(`/v1/invoices/${invoiceId}`, { status: nextStatus }, token);
+      const updatedList = invoices.map((inv) => (inv.id === invoiceId ? updated : inv));
+      setInvoices(updatedList);
+      if (inspectedInvoice?.id === invoiceId) {
+        setInspectedInvoice(updated);
+      }
+      saveWorkspaceSnapshot(snapshotScope, INVOICES_PAGE_SNAPSHOT_NAME, {
+        settings,
+        invoices: updatedList,
+        projects,
+        contracts
+      });
+      setStatusMessage(
+        nextStatus === "sent"
+          ? `Invoice ${updated.invoiceNumber} marked as SENT (email dispatched).`
+          : `Invoice ${updated.invoiceNumber} marked as ${nextStatus.toUpperCase()}.`
+      );
+      setTimeout(() => setStatusMessage(""), 4000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update status.");
     }
   }
 
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Invoices</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          Create standalone or linked invoices, keep recipient details editable, and choose which payment methods each invoice should display.
-        </p>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Draft invoices</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.draft}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Sent invoices</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.sent}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Paid invoices</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.paid}</p>
-        </div>
-      </div>
-
-      <form className="grid gap-4 rounded-md border border-line bg-white p-4" onSubmit={createInvoice}>
+    <section className="space-y-6">
+      {/* EXECUTIVE HEADER */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-5">
         <div>
-          <h3 className="text-lg font-semibold">New invoice</h3>
-          <p className="mt-1 text-sm text-neutral-500">
-            Choose how the invoice is linked, then edit the billing snapshot before it is saved.
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-blue-600 uppercase">
+            <Receipt className="h-3.5 w-3.5" /> Billing & Revenue Operations
+          </span>
+          <h2 className="mt-2 text-2xl font-bold text-foreground">Invoices & Receivables</h2>
+          <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
+            Manage billing snapshots, issue project-linked or standalone invoices, track real-time collection, and dispatch automated payment notices.
           </p>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="grid gap-2 text-sm">
-            <span>Invoice mode</span>
-            <select aria-label="Invoice mode" className="rounded border border-line px-3 py-2" onChange={(event) => setLinkedMode(event.target.value as CreateInvoice["linkedMode"])} value={linkedMode}>
-              <option value="standalone">Standalone</option>
-              <option value="project">From project</option>
-              <option value="contract">From contract</option>
-              <option value="project_and_contract">From both</option>
-            </select>
-          </label>
+        <button
+          onClick={() => {
+            setError("");
+            setIsCreateModalOpen(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
+        >
+          <Plus className="h-4 w-4" /> Issue New Invoice
+        </button>
+      </div>
 
-          {linkedMode === "project" || linkedMode === "project_and_contract" ? (
-            <label className="grid gap-2 text-sm">
-              <span>Project</span>
-              <select aria-label="Project" className="rounded border border-line px-3 py-2" onChange={(event) => setProjectId(event.target.value)} value={projectId}>
-                <option value="">Choose project</option>
-                {projects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-
-          {linkedMode === "contract" || linkedMode === "project_and_contract" ? (
-            <label className="grid gap-2 text-sm">
-              <span>Contract ID</span>
-              <input aria-label="Contract ID" className="rounded border border-line px-3 py-2" onChange={(event) => setContractId(event.target.value)} value={contractId} />
-            </label>
-          ) : null}
+      {statusMessage && (
+        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4" /> {statusMessage}
         </div>
+      )}
 
-        <div className="grid gap-3 md:grid-cols-3">
-          <label className="grid gap-2 text-sm">
-            <span>Recipient name</span>
-            <input aria-label="Recipient name" className="rounded border border-line px-3 py-2" onChange={(event) => setRecipientName(event.target.value)} required value={recipientName} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Recipient company</span>
-            <input aria-label="Recipient company" className="rounded border border-line px-3 py-2" onChange={(event) => setRecipientCompany(event.target.value)} value={recipientCompany} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Recipient email</span>
-            <input aria-label="Recipient email" className="rounded border border-line px-3 py-2" onChange={(event) => setRecipientEmail(event.target.value)} type="email" value={recipientEmail} />
-          </label>
+      {error && (
+        <div className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-xs font-semibold text-rose-700 flex items-center gap-2">
+          <AlertCircle className="h-4 w-4" /> {error}
         </div>
+      )}
 
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="grid gap-2 text-sm">
-            <span>Issue date</span>
-            <input aria-label="Issue date" className="rounded border border-line px-3 py-2" onChange={(event) => updateIssueDate(event.target.value)} required type="date" value={issueDate} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Due date</span>
-            <input aria-label="Due date" className="rounded border border-line px-3 py-2" onChange={(event) => setDueDate(event.target.value)} required type="date" value={dueDate} />
-          </label>
-        </div>
-
-        <div className="grid gap-3 rounded border border-line p-3 md:grid-cols-3">
-          <label className="grid gap-2 text-sm">
-            <span>Line item description</span>
-            <input aria-label="Line item description" className="rounded border border-line px-3 py-2" onChange={(event) => setLineDescription(event.target.value)} value={lineDescription} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Line item quantity</span>
-            <input aria-label="Line item quantity" className="rounded border border-line px-3 py-2" min="1" onChange={(event) => setLineQuantity(event.target.value)} type="number" value={lineQuantity} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Line item price</span>
-            <input aria-label="Line item price" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setLinePrice(event.target.value)} type="number" value={linePrice} />
-          </label>
-        </div>
-
-        <div className="rounded border border-line p-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h4 className="font-medium">Payment methods</h4>
-              <p className="text-sm text-neutral-500">Pick which settings-managed methods should be visible on this invoice.</p>
+      {/* KPI METRICS MATRIX */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Total Invoiced</span>
+            <div className="h-8 w-8 rounded-xl bg-blue-500/10 text-blue-600 flex items-center justify-center">
+              <Receipt className="h-4 w-4" />
             </div>
-            <div className="text-sm text-neutral-500">Line total: {settings.currency} {lineTotal}</div>
           </div>
+          <p className="text-xl font-bold text-foreground">{formatCurrency(metrics.totalInvoiced, settings.currency)}</p>
+          <p className="text-[11px] text-muted-foreground">{invoices.length} total generated invoices</p>
+        </div>
 
-          <div className="mt-3 grid gap-2">
-            {settings.paymentMethods.map((method) => (
-              <label className="flex items-center gap-2 text-sm" key={method.id}>
-                <input
-                  aria-label={`Use payment method ${method.label}`}
-                  checked={selectedPaymentMethodIds.includes(method.id)}
-                  onChange={() => togglePaymentMethod(method.id)}
-                  type="checkbox"
-                />
-                <span>{method.label}</span>
-                <span className="text-neutral-500">{method.details}</span>
-              </label>
-            ))}
+        <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Collected Revenue</span>
+            <div className="h-8 w-8 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+              <DollarSign className="h-4 w-4" />
+            </div>
           </div>
+          <p className="text-xl font-bold text-emerald-600">{formatCurrency(metrics.totalPaid, settings.currency)}</p>
+          <p className="text-[11px] text-muted-foreground">{metrics.paidCount} paid invoices</p>
         </div>
 
-        <label className="grid gap-2 text-sm">
-          <span>Invoice notes</span>
-          <textarea aria-label="Invoice notes" className="rounded border border-line px-3 py-2" onChange={(event) => setNotes(event.target.value)} value={notes} />
-        </label>
-
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-        <div className="flex justify-end">
-          <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-white" type="submit">
-            Create invoice
-          </button>
-        </div>
-      </form>
-
-      <div className="rounded-md border border-line bg-white">
-        <div className="border-b border-line p-4">
-          <h3 className="text-lg font-semibold">Invoice list</h3>
-          <p className="mt-1 text-sm text-neutral-500">Drafts, sent invoices, and their stored recipient snapshots.</p>
+        <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Outstanding / Pending</span>
+            <div className="h-8 w-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+              <Clock className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="text-xl font-bold text-amber-600">{formatCurrency(metrics.totalOutstanding, settings.currency)}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {metrics.sentCount} sent, {metrics.overdueCount} overdue
+          </p>
         </div>
 
+        <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Unissued Drafts</span>
+            <div className="h-8 w-8 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center">
+              <FileText className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="text-xl font-bold text-foreground">{formatCurrency(metrics.totalDraft, settings.currency)}</p>
+          <p className="text-[11px] text-muted-foreground">{metrics.draftCount} draft invoices pending send</p>
+        </div>
+      </div>
+
+      {/* SEARCH & STATUS FILTER TOOLBAR */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Status Filter Pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: "all", label: "All Invoices", count: invoices.length },
+            { id: "draft", label: "Drafts", count: metrics.draftCount },
+            { id: "sent", label: "Sent", count: metrics.sentCount },
+            { id: "paid", label: "Paid", count: metrics.paidCount },
+            { id: "overdue", label: "Overdue", count: metrics.overdueCount }
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              onClick={() => setStatusFilter(pill.id as any)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
+                statusFilter === pill.id
+                  ? "bg-primary text-primary-foreground font-semibold shadow-xs"
+                  : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <span>{pill.label}</span>
+              <span className="rounded-full bg-background/20 px-1.5 py-0.2 text-[10px]">
+                {pill.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Search Input */}
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search invoice #, client, email..."
+            className="w-full rounded-xl border border-input bg-background pl-9 pr-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
+      </div>
+
+      {/* INVOICES DATA TABLE */}
+      <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
-            <thead className="bg-neutral-50 text-left text-neutral-500">
+          <table className="w-full text-xs text-left">
+            <thead className="border-b border-border/60 bg-muted/30 font-semibold text-muted-foreground">
               <tr>
-                <th className="p-3">Invoice</th>
-                <th className="p-3">Linked to</th>
-                <th className="p-3">Recipient</th>
-                <th className="p-3">Due date</th>
-                <th className="p-3">Total</th>
-                <th className="p-3">Status</th>
+                <th className="px-4 py-3">Invoice Number</th>
+                <th className="px-4 py-3">Origin / Linked To</th>
+                <th className="px-4 py-3">Recipient Details</th>
+                <th className="px-4 py-3">Due Date</th>
+                <th className="px-4 py-3">Total Amount</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              {invoices.map((invoice) => (
-                <tr className="border-b border-line last:border-0" key={invoice.id}>
-                  <td className="p-3 font-medium">{invoice.invoiceNumber}</td>
-                  <td className="p-3">{invoice.projectId ?? invoice.contractId ?? "Standalone"}</td>
-                  <td className="p-3">
-                    <div>{invoice.recipientSnapshot.companyName ?? invoice.recipientSnapshot.name}</div>
-                    <div className="text-neutral-500">{invoice.recipientSnapshot.email ?? invoice.recipientSnapshot.name}</div>
-                  </td>
-                  <td className="p-3">{invoice.dueDate}</td>
-                  <td className="p-3">{invoice.currency} {invoice.total}</td>
-                  <td className="p-3 capitalize">{invoice.status.replace(/_/g, " ")}</td>
-                </tr>
-              ))}
-              {invoices.length === 0 ? (
+            <tbody className="divide-y divide-border/40">
+              {filteredInvoices.map((invoice) => {
+                const isOverdue = invoice.status === "overdue";
+                const isPaid = invoice.status === "paid";
+                const isSent = invoice.status === "sent";
+
+                return (
+                  <tr key={invoice.id} className="hover:bg-muted/20 transition-colors">
+                    <td className="px-4 py-3.5 font-mono font-bold text-foreground">
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-blue-600" />
+                        <span>{invoice.invoiceNumber}</span>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5 text-muted-foreground">
+                      {invoice.projectId ? (
+                        <span className="inline-flex items-center gap-1 text-blue-600 font-medium">
+                          <FolderKanban className="h-3.5 w-3.5" /> Project Linked
+                        </span>
+                      ) : invoice.contractId ? (
+                        <span className="inline-flex items-center gap-1 text-purple-600 font-medium">
+                          <FileCode className="h-3.5 w-3.5" /> Contract Linked
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Standalone</span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      <div className="font-semibold text-foreground">
+                        {invoice.recipientSnapshot.companyName || invoice.recipientSnapshot.name}
+                      </div>
+                      {invoice.recipientSnapshot.companyName && (
+                        <div className="text-[11px] text-muted-foreground">
+                          Attn: {invoice.recipientSnapshot.name}
+                        </div>
+                      )}
+                      {invoice.recipientSnapshot.email && (
+                        <div className="text-[11px] text-muted-foreground">
+                          {invoice.recipientSnapshot.email}
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3.5 text-foreground">
+                      <div className="flex items-center gap-1.5">
+                        <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span>{invoice.dueDate}</span>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5 font-mono font-bold text-foreground">
+                      {formatCurrency(invoice.total, invoice.currency)}
+                    </td>
+
+                    <td className="px-4 py-3.5">
+                      {isPaid ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600">
+                          <CheckCircle2 className="h-3 w-3" /> Paid
+                        </span>
+                      ) : isSent ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-bold text-amber-600">
+                          <Clock className="h-3 w-3" /> Sent
+                        </span>
+                      ) : isOverdue ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
+                          <AlertCircle className="h-3 w-3" /> Overdue
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-500/10 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                          <FileText className="h-3 w-3" /> Draft
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3.5 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setInspectedInvoice(invoice)}
+                          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg"
+                          title="Inspect Details"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </button>
+
+                        {invoice.status === "draft" && (
+                          <button
+                            onClick={() => updateInvoiceStatus(invoice.id, "sent")}
+                            className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                            title="Send invoice via email"
+                          >
+                            <Send className="h-3 w-3" /> Send
+                          </button>
+                        )}
+
+                        {(invoice.status === "draft" || invoice.status === "sent" || invoice.status === "overdue") && (
+                          <button
+                            onClick={() => updateInvoiceStatus(invoice.id, "paid")}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                            title="Mark invoice as Paid"
+                          >
+                            <CheckCircle2 className="h-3 w-3" /> Mark Paid
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredInvoices.length === 0 && (
                 <tr>
-                  <td className="p-4 text-neutral-500" colSpan={6}>
-                    No invoices yet.
+                  <td colSpan={7} className="p-8 text-center text-xs text-muted-foreground">
+                    No invoices found matching criteria.
                   </td>
                 </tr>
-              ) : null}
+              )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* CREATE INVOICE MODAL STUDIO */}
+      <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
+        <DialogContent className="sm:max-w-3xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Receipt className="h-5 w-5 text-primary" /> Invoice Creation Studio
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Configure billing snapshots, specify line items, apply tax rates, and select collection methods.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={createInvoice} className="space-y-5 mt-2 text-xs">
+            {/* LINKED MODE & ORIGIN SELECTOR */}
+            <div className="space-y-2">
+              <label className="font-semibold text-foreground block">Invoice Mode / Origin</label>
+              <div className="grid gap-2 sm:grid-cols-4">
+                {[
+                  { id: "standalone", label: "Standalone" },
+                  { id: "project", label: "From Project" },
+                  { id: "contract", label: "From Contract" },
+                  { id: "project_and_contract", label: "Both" }
+                ].map((mode) => (
+                  <button
+                    type="button"
+                    key={mode.id}
+                    onClick={() => setLinkedMode(mode.id as any)}
+                    className={`rounded-xl border p-2.5 text-center font-semibold transition-colors ${
+                      linkedMode === mode.id
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-background text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* CONDITIONAL PROJECT / CONTRACT SELECTORS */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(linkedMode === "project" || linkedMode === "project_and_contract") && (
+                <div>
+                  <label className="font-semibold text-foreground mb-1 block">Select Project *</label>
+                  <select
+                    value={projectId}
+                    onChange={(e) => setProjectId(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  >
+                    <option value="">Choose Project...</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.currency} {p.worth})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {(linkedMode === "contract" || linkedMode === "project_and_contract") && (
+                <div>
+                  <label className="font-semibold text-foreground mb-1 block">Contract ID / Reference *</label>
+                  <select
+                    value={contractId}
+                    onChange={(e) => setContractId(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  >
+                    <option value="">Select Contract...</option>
+                    {contracts.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title} ({c.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* RECIPIENT DETAILS */}
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+              <h4 className="font-bold text-xs text-foreground flex items-center gap-1.5">
+                <User className="h-4 w-4 text-blue-600" /> Recipient Billing Information
+              </h4>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="font-semibold text-muted-foreground mb-1 block">Recipient Name *</label>
+                  <input
+                    required
+                    value={recipientName}
+                    onChange={(e) => setRecipientName(e.target.value)}
+                    placeholder="e.g. Sarah Connor"
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-muted-foreground mb-1 block">Company Name</label>
+                  <input
+                    value={recipientCompany}
+                    onChange={(e) => setRecipientCompany(e.target.value)}
+                    placeholder="e.g. Cyberdyne Systems"
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-muted-foreground mb-1 block">Billing Email</label>
+                  <input
+                    type="email"
+                    value={recipientEmail}
+                    onChange={(e) => setRecipientEmail(e.target.value)}
+                    placeholder="sarah@cyberdyne.com"
+                    className={`w-full rounded-xl border bg-background px-3 py-2 text-xs text-foreground ${
+                      recipientEmail && !isValidEmail(recipientEmail)
+                        ? "border-rose-300 focus:ring-rose-500/20"
+                        : "border-input"
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* DATES & DUE DAY PRESETS */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="font-semibold text-foreground mb-1 block">Issue Date</label>
+                <input
+                  type="date"
+                  required
+                  value={issueDate}
+                  onChange={(e) => updateIssueDate(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-foreground mb-1 flex items-center justify-between">
+                  <span>Due Date</span>
+                  <span className="text-[10px] text-muted-foreground">Quick Presets:</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    required
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setDueDate(addDays(issueDate, 7))}
+                    className="rounded-xl border border-border px-2 py-1 text-[10px] font-semibold hover:bg-muted"
+                  >
+                    +7D
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDueDate(addDays(issueDate, 15))}
+                    className="rounded-xl border border-border px-2 py-1 text-[10px] font-semibold hover:bg-muted"
+                  >
+                    +15D
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* MULTI-LINE ITEMS TABLE */}
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold text-xs text-foreground flex items-center gap-1.5">
+                  <Receipt className="h-4 w-4 text-emerald-600" /> Line Items ({lineItems.length})
+                </h4>
+                <button
+                  type="button"
+                  onClick={addLineItem}
+                  className="inline-flex items-center gap-1 rounded-lg bg-background border border-border px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Line Item
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                {lineItems.map((item) => (
+                  <div key={item.id} className="grid gap-2 sm:grid-cols-12 items-center p-2.5 rounded-xl border border-border/60 bg-card">
+                    <div className="sm:col-span-6">
+                      <input
+                        value={item.description}
+                        onChange={(e) => updateLineItem(item.id, "description", e.target.value)}
+                        placeholder="Item / Service description"
+                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <input
+                        type="number"
+                        min="1"
+                        onKeyDown={blockNonNumericKeystrokes}
+                        value={item.quantity}
+                        onChange={(e) => updateLineItem(item.id, "quantity", Number(e.target.value) || 1)}
+                        placeholder="Qty"
+                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                      />
+                    </div>
+                    <div className="sm:col-span-3 flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        onKeyDown={blockNonNumericKeystrokes}
+                        value={item.unitPrice}
+                        onChange={(e) => updateLineItem(item.id, "unitPrice", Number(e.target.value) || 0)}
+                        placeholder="Price"
+                        className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                      />
+                    </div>
+                    <div className="sm:col-span-1 text-right">
+                      {lineItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeLineItem(item.id)}
+                          className="p-1 text-rose-600 hover:text-rose-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Tax Rate Selection */}
+              {settings.taxRates.length > 0 && (
+                <div className="flex items-center justify-between pt-2 border-t border-border/40">
+                  <span className="font-semibold text-muted-foreground">Apply Configured Tax Rate:</span>
+                  <select
+                    value={selectedTaxRateId}
+                    onChange={(e) => setSelectedTaxRateId(e.target.value)}
+                    className="rounded-xl border border-input bg-background px-3 py-1.5 text-xs text-foreground"
+                  >
+                    <option value="">No Tax (0%)</option>
+                    {settings.taxRates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label} ({t.rate}%)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* PAYMENT COLLECTION METHODS PREVIEW */}
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-2">
+              <h4 className="font-bold text-xs text-foreground flex items-center gap-1.5">
+                <CreditCard className="h-4 w-4 text-emerald-600" /> Select Visible Payment Channels
+              </h4>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {settings.paymentMethods.map((method) => (
+                  <label key={method.id} className="flex items-center gap-2.5 p-2 rounded-xl border border-border bg-card cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedPaymentMethodIds.includes(method.id)}
+                      onChange={() => togglePaymentMethod(method.id)}
+                      className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                    />
+                    <div>
+                      <span className="font-semibold text-foreground block">{method.label}</span>
+                      <span className="text-[10px] text-muted-foreground">{method.details}</span>
+                    </div>
+                  </label>
+                ))}
+                {settings.paymentMethods.length === 0 && (
+                  <p className="text-[11px] text-muted-foreground py-1">
+                    No payment methods configured in Settings. (Go to Settings to add UPI, Bank Account, or PayPal).
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* LIVE FINANCIAL CALCULATION SUMMARY */}
+            <div className="rounded-xl border border-border/80 bg-primary/5 p-4 space-y-2">
+              <div className="flex justify-between font-medium text-muted-foreground">
+                <span>Subtotal ({lineItems.length} line items)</span>
+                <span>{formatCurrency(subtotal, settings.currency)}</span>
+              </div>
+              {selectedTaxRate && (
+                <div className="flex justify-between font-medium text-muted-foreground">
+                  <span>{selectedTaxRate.label} ({selectedTaxRate.rate}%)</span>
+                  <span>+ {formatCurrency(taxTotal, settings.currency)}</span>
+                </div>
+              )}
+              <div className="flex justify-between font-bold text-base text-foreground border-t border-border/60 pt-2">
+                <span>Total Invoice Amount</span>
+                <span className="text-emerald-600 font-mono">{formatCurrency(finalTotal, settings.currency)}</span>
+              </div>
+            </div>
+
+            {/* INVOICE NOTES */}
+            <div>
+              <label className="font-semibold text-foreground mb-1 block">Invoice Terms & Notes</label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Payment terms, bank details, or additional notes..."
+                className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+              />
+            </div>
+
+            {/* ACTION BUTTONS */}
+            <div className="flex justify-end gap-2 pt-3 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" /> {isSubmitting ? "Generating..." : "Generate Invoice Draft"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* INSPECTOR DETAILS SHEET */}
+      <Sheet open={!!inspectedInvoice} onOpenChange={(open) => !open && setInspectedInvoice(null)}>
+        <SheetContent className="sm:max-w-md border-border bg-card p-6 shadow-2xl overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <FileText className="h-5 w-5 text-primary" /> Invoice {inspectedInvoice?.invoiceNumber}
+            </SheetTitle>
+            <SheetDescription className="text-xs text-muted-foreground">
+              Detailed breakdown and payment snapshot.
+            </SheetDescription>
+          </SheetHeader>
+
+          {inspectedInvoice && (
+            <div className="space-y-5 mt-5 text-xs">
+              {/* Status & Quick Actions */}
+              <div className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/20">
+                <div>
+                  <span className="text-muted-foreground block text-[10px]">Current Status</span>
+                  <span className="font-bold uppercase tracking-wider text-foreground">
+                    {inspectedInvoice.status}
+                  </span>
+                </div>
+                <div className="flex gap-1.5">
+                  {inspectedInvoice.status === "draft" && (
+                    <button
+                      onClick={() => updateInvoiceStatus(inspectedInvoice.id, "sent")}
+                      className="rounded-lg bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                    >
+                      Send Email
+                    </button>
+                  )}
+                  {inspectedInvoice.status !== "paid" && (
+                    <button
+                      onClick={() => updateInvoiceStatus(inspectedInvoice.id, "paid")}
+                      className="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                    >
+                      Mark Paid
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Recipient Snapshot */}
+              <div className="rounded-xl border border-border p-3 space-y-1.5">
+                <span className="font-semibold text-muted-foreground block text-[10px] uppercase">
+                  Billed Recipient
+                </span>
+                <p className="font-bold text-foreground">{inspectedInvoice.recipientSnapshot.name}</p>
+                {inspectedInvoice.recipientSnapshot.companyName && (
+                  <p className="text-muted-foreground">{inspectedInvoice.recipientSnapshot.companyName}</p>
+                )}
+                {inspectedInvoice.recipientSnapshot.email && (
+                  <p className="text-muted-foreground font-mono">{inspectedInvoice.recipientSnapshot.email}</p>
+                )}
+              </div>
+
+              {/* Line Items Table */}
+              <div className="rounded-xl border border-border p-3 space-y-2">
+                <span className="font-semibold text-muted-foreground block text-[10px] uppercase">
+                  Line Items ({inspectedInvoice.lineItems.length})
+                </span>
+                <div className="space-y-1.5 border-t border-border/60 pt-2">
+                  {inspectedInvoice.lineItems.map((item, i) => (
+                    <div key={i} className="flex justify-between items-center text-xs">
+                      <div>
+                        <span className="font-medium text-foreground">{item.description}</span>
+                        <span className="text-muted-foreground text-[10px] block">
+                          {item.quantity} x {formatCurrency(item.unitPrice, inspectedInvoice.currency)}
+                        </span>
+                      </div>
+                      <span className="font-mono font-bold text-foreground">
+                        {formatCurrency(item.total, inspectedInvoice.currency)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="border-t border-border/60 pt-2 flex justify-between font-bold text-sm text-emerald-600">
+                  <span>Total Amount</span>
+                  <span>{formatCurrency(inspectedInvoice.total, inspectedInvoice.currency)}</span>
+                </div>
+              </div>
+
+              {/* Attached Payment Methods */}
+              <div className="rounded-xl border border-border p-3 space-y-2">
+                <span className="font-semibold text-muted-foreground block text-[10px] uppercase">
+                  Attached Payment Channels
+                </span>
+                <div className="space-y-1.5">
+                  {inspectedInvoice.paymentMethodsSnapshot?.map((m) => (
+                    <div key={m.id} className="p-2 rounded-lg border border-border/60 bg-card">
+                      <span className="font-bold text-foreground block">{m.label}</span>
+                      <span className="text-[11px] text-muted-foreground font-mono">{m.details}</span>
+                    </div>
+                  ))}
+                  {(!inspectedInvoice.paymentMethodsSnapshot ||
+                    inspectedInvoice.paymentMethodsSnapshot.length === 0) && (
+                    <p className="text-muted-foreground text-[11px]">No specific payment methods attached.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Notes */}
+              {inspectedInvoice.notes && (
+                <div className="rounded-xl border border-border p-3">
+                  <span className="font-semibold text-muted-foreground block text-[10px] uppercase mb-1">
+                    Notes & Terms
+                  </span>
+                  <p className="text-muted-foreground">{inspectedInvoice.notes}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }
