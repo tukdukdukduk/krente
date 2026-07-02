@@ -104,11 +104,25 @@ export function DocumentPdfModal({
     if (!printRef.current) return;
     setIsGenerating(true);
     try {
-      const canvas = await html2canvas(printRef.current, {
+      const element = printRef.current;
+      
+      // Enforce standard A4 desktop layout dimensions during capture
+      const originalWidth = element.style.width;
+      const originalMaxWidth = element.style.maxWidth;
+      
+      element.style.width = "794px";
+      element.style.maxWidth = "794px";
+
+      const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,
-        backgroundColor: "#ffffff"
+        backgroundColor: "#ffffff",
+        logging: false
       });
+
+      // Restore original dimensions
+      element.style.width = originalWidth;
+      element.style.maxWidth = originalMaxWidth;
 
       const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF("p", "mm", "a4");
@@ -368,7 +382,10 @@ export function DocumentPdfModal({
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     {!removeBranding && (
-                      <div className="h-8 w-8 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                      <div
+                        className="block h-8 w-8 rounded-xl bg-blue-600 text-white text-center font-bold text-sm shadow-sm"
+                        style={{ lineHeight: "32px" }}
+                      >
                         C
                       </div>
                     )}
@@ -495,7 +512,10 @@ export function DocumentPdfModal({
                                 {data.paymentParts.map((part: any, i: number) => (
                                   <div key={part.id} className="p-2 rounded-lg border border-slate-200 bg-white flex justify-between items-center text-[10px]">
                                     <div className="flex items-center gap-2">
-                                      <span className="h-5 w-5 rounded-full bg-slate-100 text-slate-700 inline-flex items-center justify-center font-bold text-[9px] leading-none shrink-0">
+                                      <span
+                                        className="block h-5 w-5 rounded-full bg-slate-100 text-slate-700 text-center font-bold text-[9px] shrink-0"
+                                        style={{ lineHeight: "20px" }}
+                                      >
                                         {i + 1}
                                       </span>
                                       <div>
