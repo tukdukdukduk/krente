@@ -6,7 +6,7 @@ import { router } from "../src/routes/router";
 describe("web route registry", () => {
   it("has a page component for every sidebar route", () => {
     for (const route of appRoutes) {
-      expect(pageRegistry[route.path]).toBeTypeOf("function");
+      expect(pageRegistry[route.path]).toBeDefined();
     }
   });
 

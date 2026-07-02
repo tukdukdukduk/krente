@@ -4,6 +4,11 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { apiGet } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 import {
+  clearStoredSessionSnapshot,
+  loadStoredSessionSnapshot,
+  saveStoredSessionSnapshot
+} from "./sessionSnapshot";
+import {
   clearActivity,
   isSessionExpired,
   startActivityTracking,
@@ -33,12 +38,14 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isLoading, setIsLoading] = useState(true);
+  const [bootstrapSnapshot] = useState(() => loadStoredSessionSnapshot());
+  const [isLoading, setIsLoading] = useState(() => bootstrapSnapshot === null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [token, setToken] = useState<string | null>(bootstrapSnapshot?.token ?? null);
+  const [session, setSession] = useState<AuthSession | null>(bootstrapSnapshot?.session ?? null);
 
   const logout = useCallback(async () => {
+    clearStoredSessionSnapshot();
     clearActivity();
     await signOut(firebaseAuth);
   }, []);
@@ -49,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!currentUser) {
       setToken(null);
       setSession(null);
+      clearStoredSessionSnapshot();
       return null;
     }
 
@@ -57,6 +65,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const nextSession = await apiGet<AuthSession>("/v1/auth/session", idToken);
     setSession(nextSession);
+    saveStoredSessionSnapshot({
+      token: idToken,
+      session: nextSession,
+      cachedAt: Date.now()
+    });
 
     return nextSession;
   }, []);
@@ -69,6 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!user) {
         setToken(null);
         setSession(null);
+        clearStoredSessionSnapshot();
         setIsLoading(false);
         return;
       }
@@ -100,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       isLoading,
-      isAuthenticated: Boolean(firebaseUser),
+      isAuthenticated: Boolean(firebaseUser || (session && token)),
       firebaseUser,
       session,
       token,

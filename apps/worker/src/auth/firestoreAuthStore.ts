@@ -38,6 +38,14 @@ type FirestoreDocument = {
   fields?: Record<string, FirestoreValue>;
 };
 
+type CachedAuthProfile = {
+  profile: AuthProfile | null;
+  expiresAt: number;
+};
+
+const AUTH_PROFILE_TTL_MS = 1000 * 60 * 5;
+const authProfileCache = new Map<string, CachedAuthProfile>();
+
 function documentsBase(env: Env) {
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
 }
@@ -79,6 +87,40 @@ function profileFromDocument(document: FirestoreDocument | null): AuthProfile | 
     username: readString(document.fields, "username") ?? null,
     avatarUrl: readString(document.fields, "avatarUrl")
   };
+}
+
+function authProfileCacheKey(env: Env, uid: string) {
+  return `${env.FIREBASE_PROJECT_ID}:${uid}`;
+}
+
+function baseProfile(existing: AuthProfile | null) {
+  return {
+    username: existing?.username ?? null,
+    onboardingStatus: existing?.onboardingStatus ?? "needs_profile"
+  } as const;
+}
+
+function readCachedProfile(env: Env, uid: string) {
+  const cacheKey = authProfileCacheKey(env, uid);
+  const cached = authProfileCache.get(cacheKey);
+
+  if (!cached) {
+    return undefined;
+  }
+
+  if (cached.expiresAt <= Date.now()) {
+    authProfileCache.delete(cacheKey);
+    return undefined;
+  }
+
+  return cached.profile;
+}
+
+function writeCachedProfile(env: Env, uid: string, profile: AuthProfile | null) {
+  authProfileCache.set(authProfileCacheKey(env, uid), {
+    profile,
+    expiresAt: Date.now() + AUTH_PROFILE_TTL_MS
+  });
 }
 
 async function firestoreFetch(env: Env, path: string, init: RequestInit = {}) {
@@ -158,12 +200,20 @@ function createWrite(env: Env, path: string, fields: Record<string, FirestoreVal
 export function createFirestoreAuthStore(env: Env): AuthStore {
   return {
     async getProfile(uid) {
-      return profileFromDocument(await getDocument(env, `users/${uid}`));
+      const cached = readCachedProfile(env, uid);
+
+      if (cached !== undefined) {
+        return cached;
+      }
+
+      const profile = profileFromDocument(await getDocument(env, `users/${uid}`));
+      writeCachedProfile(env, uid, profile);
+      return profile;
     },
 
     async saveProfile(uid, input) {
       const existing = await this.getProfile(uid);
-      const onboardingStatus =
+      const onboardingStatus: AuthProfile["onboardingStatus"] =
         existing?.onboardingStatus === "complete" || existing?.freelancerType ? existing.onboardingStatus : "needs_freelancer_type";
 
       await commit(env, [
@@ -178,13 +228,19 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         })
       ]);
 
-      return {
-        ...existing,
-        ...input,
-        onboardingStatus,
+      const profile: AuthProfile = {
+        ...baseProfile(existing),
+        name: input.name,
+        gender: input.gender,
+        dob: input.dob,
+        freelancerType: existing?.freelancerType,
         username: existing?.username ?? null,
+        onboardingStatus,
         avatarUrl: existing?.avatarUrl
       };
+
+      writeCachedProfile(env, uid, profile);
+      return profile;
     },
 
     async saveFreelancerType(uid, freelancerType) {
@@ -202,13 +258,19 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         })
       ]);
 
-      return {
-        ...existing,
+      const profile: AuthProfile = {
+        ...baseProfile(existing),
+        name: existing?.name,
+        gender: existing?.gender,
+        dob: existing?.dob,
         freelancerType,
-        onboardingStatus: "needs_username",
         username: existing?.username ?? null,
+        onboardingStatus: "needs_username",
         avatarUrl: existing?.avatarUrl
       };
+
+      writeCachedProfile(env, uid, profile);
+      return profile;
     },
 
     async isUsernameAvailable(username) {
@@ -266,13 +328,19 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         })
       ]);
 
-      return {
-        ...existing,
+      const profile: AuthProfile = {
+        ...baseProfile(existing),
+        name: existing.name,
+        gender: existing.gender,
+        dob: existing.dob,
         freelancerType,
-        onboardingStatus: "needs_avatar",
         username: input.username,
+        onboardingStatus: "needs_avatar",
         avatarUrl: existing?.avatarUrl
       };
+
+      writeCachedProfile(env, input.uid, profile);
+      return profile;
     },
 
     async completeAvatar(uid, avatarUrl) {
@@ -292,11 +360,19 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         patchWrite(env, `users/${uid}`, fields)
       ]);
 
-      return {
-        ...existing,
+      const profile: AuthProfile = {
+        ...baseProfile(existing),
+        name: existing.name,
+        gender: existing.gender,
+        dob: existing.dob,
+        freelancerType: existing.freelancerType,
+        username: existing.username,
         onboardingStatus: "complete",
         avatarUrl: avatarUrl ?? existing.avatarUrl
       };
+
+      writeCachedProfile(env, uid, profile);
+      return profile;
     }
   };
 }

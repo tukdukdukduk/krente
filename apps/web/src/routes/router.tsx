@@ -1,20 +1,29 @@
 import { appRoutes } from "@centralee/config";
-import { createElement } from "react";
+import { createElement, lazy, type ReactElement, Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
-import { AuthActionPage } from "../pages/AuthActionPage";
-import { LoginPage } from "../pages/LoginPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
-import { PublicContractSigningPage } from "../pages/PublicContractSigningPage";
-import { PublicProjectPortalPage } from "../pages/PublicProjectPortalPage";
-import { PublicProposalPage } from "../pages/PublicProposalPage";
-import { FreelancerTypePage } from "../pages/onboarding/FreelancerTypePage";
-import { ProfileOnboardingPage } from "../pages/onboarding/ProfileOnboardingPage";
-import { UsernamePage } from "../pages/onboarding/UsernamePage";
-import { AvatarPage } from "../pages/onboarding/AvatarPage";
-import { SignupPage } from "../pages/SignupPage";
 import { GuestGuard, RootRedirect } from "./AuthGuards";
 import { pageRegistry } from "./pageRegistry";
+
+const LoginPage = lazy(() => import("../pages/LoginPage").then((module) => ({ default: module.LoginPage })));
+const SignupPage = lazy(() => import("../pages/SignupPage").then((module) => ({ default: module.SignupPage })));
+const AuthActionPage = lazy(() => import("../pages/AuthActionPage").then((module) => ({ default: module.AuthActionPage })));
+const PublicProjectPortalPage = lazy(() => import("../pages/PublicProjectPortalPage").then((module) => ({ default: module.PublicProjectPortalPage })));
+const PublicProposalPage = lazy(() => import("../pages/PublicProposalPage").then((module) => ({ default: module.PublicProposalPage })));
+const PublicContractSigningPage = lazy(() => import("../pages/PublicContractSigningPage").then((module) => ({ default: module.PublicContractSigningPage })));
+const ProfileOnboardingPage = lazy(() => import("../pages/onboarding/ProfileOnboardingPage").then((module) => ({ default: module.ProfileOnboardingPage })));
+const FreelancerTypePage = lazy(() => import("../pages/onboarding/FreelancerTypePage").then((module) => ({ default: module.FreelancerTypePage })));
+const UsernamePage = lazy(() => import("../pages/onboarding/UsernamePage").then((module) => ({ default: module.UsernamePage })));
+const AvatarPage = lazy(() => import("../pages/onboarding/AvatarPage").then((module) => ({ default: module.AvatarPage })));
+
+function RouteFallback() {
+  return <main className="grid min-h-screen place-items-center bg-background text-foreground">Loading workspace...</main>;
+}
+
+function withSuspense(element: ReactElement) {
+  return <Suspense fallback={<RouteFallback />}>{element}</Suspense>;
+}
 
 export const router = createBrowserRouter([
   // Root: smart redirect based on auth state
@@ -25,7 +34,7 @@ export const router = createBrowserRouter([
     path: "/login",
     element: (
       <GuestGuard>
-        <LoginPage />
+        {withSuspense(<LoginPage />)}
       </GuestGuard>
     )
   },
@@ -33,24 +42,24 @@ export const router = createBrowserRouter([
     path: "/signup",
     element: (
       <GuestGuard>
-        <SignupPage />
+        {withSuspense(<SignupPage />)}
       </GuestGuard>
     )
   },
 
   // Auth callback — handles magic links, always accessible
-  { path: "/auth/action", element: <AuthActionPage /> },
+  { path: "/auth/action", element: withSuspense(<AuthActionPage />) },
 
   // Public project portal
-  { path: "/projects/:username/:projectSlug", element: <PublicProjectPortalPage /> },
-  { path: "/proposals/:username/:proposalId/:publicToken", element: <PublicProposalPage /> },
-  { path: "/contracts/sign/:signingToken", element: <PublicContractSigningPage /> },
+  { path: "/projects/:username/:projectSlug", element: withSuspense(<PublicProjectPortalPage />) },
+  { path: "/proposals/:username/:proposalId/:publicToken", element: withSuspense(<PublicProposalPage />) },
+  { path: "/contracts/sign/:signingToken", element: withSuspense(<PublicContractSigningPage />) },
 
   // Onboarding — always accessible (auth check lives in the API)
-  { path: "/onboarding/profile", element: <ProfileOnboardingPage /> },
-  { path: "/onboarding/freelancer-type", element: <FreelancerTypePage /> },
-  { path: "/onboarding/username", element: <UsernamePage /> },
-  { path: "/onboarding/avatar", element: <AvatarPage /> },
+  { path: "/onboarding/profile", element: withSuspense(<ProfileOnboardingPage />) },
+  { path: "/onboarding/freelancer-type", element: withSuspense(<FreelancerTypePage />) },
+  { path: "/onboarding/username", element: withSuspense(<UsernamePage />) },
+  { path: "/onboarding/avatar", element: withSuspense(<AvatarPage />) },
 
   // Authenticated app shell
   {
@@ -60,7 +69,7 @@ export const router = createBrowserRouter([
 
       return {
         path: route.path.slice(1),
-        element: createElement(Page)
+        element: withSuspense(createElement(Page))
       };
     })
   },

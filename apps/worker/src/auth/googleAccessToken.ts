@@ -1,6 +1,14 @@
 import type { Env } from "../env";
 
 const tokenEndpoint = "https://oauth2.googleapis.com/token";
+const ACCESS_TOKEN_SKEW_MS = 60 * 1000;
+
+type CachedAccessToken = {
+  accessToken: string;
+  expiresAt: number;
+};
+
+const googleAccessTokenCache = new Map<string, CachedAccessToken>();
 
 function base64Url(input: ArrayBuffer | string) {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
@@ -60,6 +68,13 @@ export async function getGoogleAccessToken(
   scope = "https://www.googleapis.com/auth/identitytoolkit",
   subject?: string
 ) {
+  const cacheKey = `${scope}:${subject ?? ""}`;
+  const cached = googleAccessTokenCache.get(cacheKey);
+
+  if (cached && cached.expiresAt > Date.now() + ACCESS_TOKEN_SKEW_MS) {
+    return cached.accessToken;
+  }
+
   const assertion = await signJwt(env, scope, subject);
   const response = await fetch(tokenEndpoint, {
     method: "POST",
@@ -74,6 +89,15 @@ export async function getGoogleAccessToken(
     throw new Error(`Google OAuth token request failed with ${response.status}`);
   }
 
-  const body = (await response.json()) as { access_token: string };
+  const body = (await response.json()) as { access_token: string; expires_in?: number };
+  googleAccessTokenCache.set(cacheKey, {
+    accessToken: body.access_token,
+    expiresAt: Date.now() + Math.max((body.expires_in ?? 3600) * 1000 - ACCESS_TOKEN_SKEW_MS, 1000)
+  });
+
   return body.access_token;
+}
+
+export function resetGoogleAccessTokenCache() {
+  googleAccessTokenCache.clear();
 }
