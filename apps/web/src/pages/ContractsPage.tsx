@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "../components/ui/dialog";
+import { DocumentPdfModal } from "../components/pdf/DocumentPdfModal";
 import {
   FileText,
   DollarSign,
@@ -24,6 +25,7 @@ import {
   Search,
   XCircle,
   Copy,
+  Download,
   ExternalLink,
   Send,
   Sparkles,
@@ -72,6 +74,7 @@ export function ContractsPage() {
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [isSendingId, setIsSendingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pdfModalData, setPdfModalData] = useState<Contract | null>(null);
 
   // Search & Filter state
   const [searchTerm, setSearchTerm] = useState("");
@@ -576,6 +579,15 @@ export function ContractsPage() {
                     {/* Actions & Links */}
                     <td className="px-5 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => setPdfModalData(contract)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-all"
+                          title="View / Export Official PDF"
+                        >
+                          <Download className="h-3.5 w-3.5 text-blue-600" />
+                          <span>PDF</span>
+                        </button>
+
                         {!isSigned && (
                           <button
                             disabled={isSendingId === contract.id}
@@ -946,6 +958,14 @@ export function ContractsPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* DOCUMENT PDF MODAL */}
+      <DocumentPdfModal
+        open={!!pdfModalData}
+        onOpenChange={(open) => !open && setPdfModalData(null)}
+        type="contract"
+        data={pdfModalData}
+      />
     </section>
   );
 }

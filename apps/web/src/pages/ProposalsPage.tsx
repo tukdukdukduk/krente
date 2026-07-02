@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "../components/ui/dialog";
+import { DocumentPdfModal } from "../components/pdf/DocumentPdfModal";
 import {
   Plus,
   Search,
@@ -21,6 +22,7 @@ import {
   CheckCircle2,
   XCircle,
   Copy,
+  Download,
   ExternalLink,
   Check,
   Sparkles,
@@ -59,6 +61,7 @@ export function ProposalsPage() {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [pdfModalData, setPdfModalData] = useState<Proposal | null>(null);
 
   // Proposal Form States
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
@@ -713,6 +716,15 @@ export function ProposalsPage() {
                           </>
                         )}
 
+                        <button
+                          onClick={() => setPdfModalData(proposal)}
+                          aria-label={`View / Export PDF for ${proposal.title}`}
+                          className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
+                          title="View / Export Official PDF"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+
                         {proposal.status === "draft" && (
                           <button
                             onClick={() => markSent(proposal)}
@@ -1077,6 +1089,14 @@ export function ProposalsPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* DOCUMENT PDF MODAL */}
+      <DocumentPdfModal
+        open={!!pdfModalData}
+        onOpenChange={(open) => !open && setPdfModalData(null)}
+        type="proposal"
+        data={pdfModalData}
+      />
     </section>
   );
 }

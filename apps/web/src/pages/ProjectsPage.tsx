@@ -42,7 +42,11 @@ import {
   ArrowRight,
   ShieldCheck,
   Zap,
-  Check
+  Check,
+  Copy,
+  Share2,
+  ExternalLink,
+  MessageSquare
 } from "lucide-react";
 
 type ComposerMode = "create" | "edit";
@@ -152,6 +156,31 @@ export function ProjectsPage() {
   // Search & Status Filter states
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState<string>("all");
+  const [copiedProjectId, setCopiedProjectId] = useState<string | null>(null);
+
+  function getProjectClientPortalUrl(project: Project) {
+    const username = session?.workspace?.slug || session?.workspace?.id || "workspace";
+    const origin = typeof window === "undefined" ? "" : window.location.origin;
+    const slug = project.name
+      ? project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")
+      : project.id;
+    return `${origin}/projects/${username}/${slug || project.id}`;
+  }
+
+  function copyProjectLink(project: Project) {
+    const url = getProjectClientPortalUrl(project);
+    navigator.clipboard.writeText(url);
+    setCopiedProjectId(project.id);
+    setTimeout(() => setCopiedProjectId(null), 2000);
+  }
+
+  function shareProjectWhatsApp(project: Project) {
+    const url = getProjectClientPortalUrl(project);
+    const text = encodeURIComponent(
+      `Hello! Here is your live project portal link for "${project.name}":\n${url}`
+    );
+    window.open(`https://wa.me/?text=${text}`, "_blank");
+  }
 
   const clientsRef = useRef(clients);
   const projectsRef = useRef(projects);
@@ -658,6 +687,28 @@ export function ProjectsPage() {
                     {/* Actions */}
                     <td className="px-5 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => copyProjectLink(project)}
+                          aria-label={`Copy client portal link for ${project.name}`}
+                          className="inline-flex items-center gap-1 p-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
+                          title="Copy Client Portal Link"
+                        >
+                          {copiedProjectId === project.id ? (
+                            <Check className="h-4 w-4 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-4 w-4" />
+                          )}
+                        </button>
+
+                        <button
+                          onClick={() => shareProjectWhatsApp(project)}
+                          aria-label={`Share ${project.name} via WhatsApp`}
+                          className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition-colors"
+                          title="Share Client Link via WhatsApp"
+                        >
+                          <MessageSquare className="h-4 w-4" />
+                        </button>
+
                         <button
                           onClick={() => openEditComposer(project)}
                           aria-label={`Edit ${project.name}`}

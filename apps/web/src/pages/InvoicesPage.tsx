@@ -18,6 +18,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "../components/ui/sheet";
+import { DocumentPdfModal } from "../components/pdf/DocumentPdfModal";
 import {
   FileText,
   Plus,
@@ -28,6 +29,7 @@ import {
   DollarSign,
   Send,
   Eye,
+  Download,
   Trash2,
   Building2,
   CreditCard,
@@ -121,6 +123,9 @@ export function InvoicesPage() {
 
   // Inspector Sheet State
   const [inspectedInvoice, setInspectedInvoice] = useState<Invoice | null>(null);
+
+  // PDF Viewer State
+  const [pdfModalData, setPdfModalData] = useState<Invoice | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -603,6 +608,14 @@ export function InvoicesPage() {
                           <Eye className="h-4 w-4" />
                         </button>
 
+                        <button
+                          onClick={() => setPdfModalData(invoice)}
+                          className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg"
+                          title="View / Export PDF"
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
+
                         {invoice.status === "draft" && (
                           <button
                             onClick={() => updateInvoiceStatus(invoice.id, "sent")}
@@ -992,6 +1005,12 @@ export function InvoicesPage() {
                   </span>
                 </div>
                 <div className="flex gap-1.5">
+                  <button
+                    onClick={() => setPdfModalData(inspectedInvoice)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                  >
+                    <Download className="h-3 w-3" /> Export PDF
+                  </button>
                   {inspectedInvoice.status === "draft" && (
                     <button
                       onClick={() => updateInvoiceStatus(inspectedInvoice.id, "sent")}
@@ -1083,6 +1102,15 @@ export function InvoicesPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* DOCUMENT PDF MODAL */}
+      <DocumentPdfModal
+        open={!!pdfModalData}
+        onOpenChange={(open) => !open && setPdfModalData(null)}
+        type="invoice"
+        data={pdfModalData}
+        settings={settings}
+      />
     </section>
   );
 }
