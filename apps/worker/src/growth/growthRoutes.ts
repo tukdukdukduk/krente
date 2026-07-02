@@ -207,6 +207,8 @@ export type GrowthStore = {
   createProposal(workspaceId: string, userId: string, input: CreateProposal): Promise<Proposal>;
   updateProposal(workspaceId: string, proposalId: string, userId: string, input: UpdateProposal): Promise<Proposal>;
   convertProposal(workspaceId: string, proposalId: string, userId: string, input: ProposalConversion): Promise<Proposal>;
+  listWorkspaces(): Promise<string[]>;
+  markMeetingReminderSent(workspaceId: string, meetingId: string): Promise<void>;
 };
 
 type GrowthRouteDependencies = {

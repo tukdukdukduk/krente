@@ -450,6 +450,7 @@ export const proposalSchema = z.object({
   id: z.string().min(1),
   leadId: z.string().min(1).optional(),
   clientId: z.string().min(1).optional(),
+  projectId: z.string().min(1).optional(),
   title: z.string().min(1),
   status: proposalStatusSchema.default("draft"),
   contactName: z.string().optional(),
@@ -546,7 +547,8 @@ export const meetingNotificationSchema = z.object({
   requestedEndAt: z.string().datetime(),
   requestedTimezone: z.string().trim().min(1),
   status: meetingStatusSchema.default("pending"),
-  googleMeetUrl: z.string().url().optional()
+  googleMeetUrl: z.string().url().optional(),
+  reminderSent20m: z.boolean().default(false)
 });
 
 export const createMeetingRequestSchema = z
@@ -692,6 +694,7 @@ export const contractSchema = z.object({
   recipientEmail: z.string().email().optional(),
   linkedSnapshot: contractLinkedSnapshotSchema.default({}),
   signingTokenHash: z.string().min(1).optional(),
+  signingToken: z.string().optional(),
   signingTokenExpiresAt: z.string().datetime().optional(),
   sentAt: z.string().datetime().optional(),
   viewedAt: z.string().datetime().optional(),

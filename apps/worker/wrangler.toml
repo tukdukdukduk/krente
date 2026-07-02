@@ -10,3 +10,6 @@ AUTH_EMAIL_FROM = "auth@auth.centralee.com"
 PUBLIC_APP_URL = "https://app.centralee.com"
 WORKSPACE_EMAIL_FROM = "app@app.centralee.com"
 ZEPTOMAIL_API_HOST = "api.zeptomail.in"
+
+[triggers]
+crons = ["*/5 * * * *"]

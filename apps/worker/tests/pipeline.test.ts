@@ -126,6 +126,8 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listJournalEntries: vi.fn().mockResolvedValue([]),
     createJournalEntry: vi.fn(),
     getCrmSummary: vi.fn(),
+    listWorkspaces: vi.fn().mockResolvedValue(["apoorvdesigns"]),
+    markMeetingReminderSent: vi.fn(),
     ...overrides
   } satisfies GrowthStore;
 }

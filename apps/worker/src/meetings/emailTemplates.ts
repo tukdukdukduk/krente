@@ -1,4 +1,4 @@
-type MeetingEmailKind = "meeting_request" | "meeting_confirmed" | "meeting_declined" | "meeting_auto_declined";
+type MeetingEmailKind = "meeting_request" | "meeting_confirmed" | "meeting_declined" | "meeting_auto_declined" | "meeting_reminder_20m";
 
 export type MeetingEmailTemplateInput = {
   kind: MeetingEmailKind;
@@ -46,6 +46,13 @@ export function getMeetingEmailTemplate(input: MeetingEmailTemplateInput): Meeti
     const subject = `Meeting request declined for ${input.projectName}`;
     const html = `<p>Your meeting request for <strong>${input.projectName}</strong> was declined.</p><p>Please choose another time from the project portal.</p>${projectLine}`;
     const text = `Your meeting request for ${input.projectName} was declined.\nPlease choose another time from the project portal.${projectText}`;
+    return { subject, html, text };
+  }
+
+  if (input.kind === "meeting_reminder_20m") {
+    const subject = `Meeting starting soon: ${input.projectName}`;
+    const html = `<p>This is a reminder that your meeting with <strong>${input.freelancerName || "the freelancer"}</strong> regarding <strong>${input.projectName}</strong> is starting in 20 minutes.</p><p>${scheduleLine(input)}</p>${meetLine}${projectLine}`;
+    const text = `This is a reminder that your meeting with ${input.freelancerName || "the freelancer"} regarding ${input.projectName} is starting in 20 minutes.\n${scheduleLine(input)}${meetText}${projectText}`;
     return { subject, html, text };
   }
 
