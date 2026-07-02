@@ -1,5 +1,6 @@
-import type { AccountingAccount, CreateMoneyEntry, JournalEntry, MoneyEntry, MoneySummary } from "@centralee/shared";
+import type { AccountingAccount, CreateMoneyEntry, JournalEntry, MoneyEntry, MoneySummary, Project, Lead, Contract } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
@@ -31,10 +32,15 @@ import {
   CheckCircle2,
   Filter,
   Layers,
-  Calendar
+  Calendar,
+  FolderKanban,
+  ShieldCheck,
+  ChevronRight,
+  Target,
+  ArrowRight
 } from "lucide-react";
 
-const PAYMENTS_PAGE_SNAPSHOT_NAME = "payments-page-v2";
+const PAYMENTS_PAGE_SNAPSHOT_NAME = "payments-page-v3";
 
 const emptySummary: MoneySummary = {
   currency: "INR",
@@ -68,11 +74,17 @@ function titleCase(value: string) {
 export function PaymentsPage() {
   const { token, session } = useAuth();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
+
   const [summary, setSummary] = useState<MoneySummary>(emptySummary);
   const [entries, setEntries] = useState<MoneyEntry[]>([]);
   const [accounts, setAccounts] = useState<AccountingAccount[]>([]);
   const [journals, setJournals] = useState<JournalEntry[]>([]);
   const [error, setError] = useState("");
+
+  // Auto-pulled ecosystem state
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [pipeline, setPipeline] = useState<Lead[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
 
   // Filter & Modal State
   const [searchTerm, setSearchTerm] = useState("");
@@ -98,15 +110,7 @@ export function PaymentsPage() {
     }>(snapshotScope, PAYMENTS_PAGE_SNAPSHOT_NAME, {
       safeParse: (input: unknown) =>
         input && typeof input === "object" && "summary" in input
-          ? {
-              success: true,
-              data: input as {
-                summary: MoneySummary;
-                entries: MoneyEntry[];
-                accounts: AccountingAccount[];
-                journals: JournalEntry[];
-              }
-            }
+          ? { success: true, data: input as any }
           : { success: false }
     });
 
@@ -117,18 +121,41 @@ export function PaymentsPage() {
       setJournals(cached.journals);
     }
 
+    // Load auto-pulled ecosystem snapshots
+    const cachedProjects = loadWorkspaceSnapshot<Project[]>(snapshotScope, "projects-page-v2", {
+      safeParse: (i) => (Array.isArray(i) ? { success: true, data: i } : { success: false })
+    });
+    if (cachedProjects) setProjects(cachedProjects);
+
+    const cachedPipeline = loadWorkspaceSnapshot<Lead[]>(snapshotScope, "pipeline-page-v2", {
+      safeParse: (i) => (Array.isArray(i) ? { success: true, data: i } : { success: false })
+    });
+    if (cachedPipeline) setPipeline(cachedPipeline);
+
+    const cachedContracts = loadWorkspaceSnapshot<Contract[]>(snapshotScope, "contracts-page-v1", {
+      safeParse: (i) => (Array.isArray(i) ? { success: true, data: i } : { success: false })
+    });
+    if (cachedContracts) setContracts(cachedContracts);
+
     // 2. Silent background revalidation
     Promise.all([
       apiGet<MoneySummary>("/v1/money", token),
       apiGet<MoneyEntry[]>("/v1/money/entries", token),
       apiGet<AccountingAccount[]>("/v1/money/accounts", token),
-      apiGet<JournalEntry[]>("/v1/money/journal-entries", token)
+      apiGet<JournalEntry[]>("/v1/money/journal-entries", token),
+      apiGet<Project[]>("/v1/projects", token).catch(() => []),
+      apiGet<Lead[]>("/v1/pipeline", token).catch(() => []),
+      apiGet<Contract[]>("/v1/contracts", token).catch(() => [])
     ])
-      .then(([nextSummary, nextEntries, nextAccounts, nextJournals]) => {
+      .then(([nextSummary, nextEntries, nextAccounts, nextJournals, fetchedProjects, fetchedPipeline, fetchedContracts]) => {
         setSummary(nextSummary);
         setEntries(nextEntries);
         setAccounts(nextAccounts);
         setJournals(nextJournals);
+        if (Array.isArray(fetchedProjects)) setProjects(fetchedProjects);
+        if (Array.isArray(fetchedPipeline)) setPipeline(fetchedPipeline);
+        if (Array.isArray(fetchedContracts)) setContracts(fetchedContracts);
+
         saveWorkspaceSnapshot(snapshotScope, PAYMENTS_PAGE_SNAPSHOT_NAME, {
           summary: nextSummary,
           entries: nextEntries,
@@ -138,6 +165,19 @@ export function PaymentsPage() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load payments."));
   }, [snapshotScope, token]);
+
+  // Ecosystem Calculations
+  const totalActiveProjectWorth = useMemo(() => {
+    return projects.reduce((acc, p) => acc + (p.worth || 0), 0);
+  }, [projects]);
+
+  const totalContractedWorth = useMemo(() => {
+    return contracts.reduce((acc, c) => acc + (c.linkedSnapshot?.invoiceTotal || 0), 0);
+  }, [contracts]);
+
+  const totalPipelineWorth = useMemo(() => {
+    return pipeline.reduce((acc, p) => acc + (p.value || 0), 0);
+  }, [pipeline]);
 
   // Filtered Entries List
   const filteredEntries = useMemo(() => {
@@ -214,12 +254,12 @@ export function PaymentsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3 w-3" /> Financial Accounting & Control
+              <Sparkles className="h-3 w-3" /> Intertwined Financial Treasury
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">Payments & Treasury</h2>
+          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">Payments & Treasury Hub</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Track receivables, operating expenses, tax liability, financial statements (P&L, Balance Sheet), and manual money entries.
+            Unified financial control center pulling live revenue forecasts, project budgets, contract commitments, and invoice receivables.
           </p>
         </div>
 
@@ -244,66 +284,127 @@ export function PaymentsPage() {
         </div>
       ) : null}
 
-      {/* 4 Primary Financial Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Receivables</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 group-hover:scale-110 transition-transform">
-              <Receipt className="h-4 w-4" />
-            </div>
+      {/* 6 Executive Financial Metric Cards (Including Ecosystem Auto-Pulled Data) */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Receivables</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-extrabold text-foreground">{formatINR(summary.receivables)}</span>
+            <Receipt className="h-4 w-4 text-blue-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.receivables)}</span>
+          <span className="text-[11px] text-muted-foreground mt-1 block">
+            {summary.overdue > 0 ? `⚠️ Overdue: ${formatINR(summary.overdue)}` : "Invoice receivables"}
+          </span>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Paid This Month</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-extrabold text-emerald-600">{formatINR(summary.paidThisMonth)}</span>
+            <ArrowDownLeft className="h-4 w-4 text-emerald-500" />
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {summary.overdue > 0 ? (
-              <span className="text-rose-600 font-bold flex items-center gap-1">
-                ⚠️ Overdue: {formatINR(summary.overdue)}
+          <span className="text-[11px] text-muted-foreground mt-1 block">Collected revenue</span>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Expenses</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-extrabold text-foreground">{formatINR(summary.expensesThisMonth)}</span>
+            <ArrowUpRight className="h-4 w-4 text-rose-500" />
+          </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Monthly operating costs</span>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Cash Position</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-extrabold text-foreground">{formatINR(summary.cashPosition)}</span>
+            <Wallet className="h-4 w-4 text-purple-500" />
+          </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Available treasury</span>
+        </div>
+
+        {/* AUTO-PULLED ECOSYSTEM METRIC CARDS */}
+        <div className="group rounded-2xl border border-blue-200/80 bg-blue-50/30 dark:bg-blue-950/20 p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 block">Pipeline Forecast</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-extrabold text-blue-700">{formatINR(summary.forecastPipelineValue || totalPipelineWorth)}</span>
+            <TrendingUp className="h-4 w-4 text-blue-600" />
+          </div>
+          <span className="text-[11px] text-blue-600/80 font-semibold mt-1 block">{pipeline.length} deals in pipeline</span>
+        </div>
+
+        <div className="group rounded-2xl border border-purple-200/80 bg-purple-50/30 dark:bg-purple-950/20 p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 block">Active Project Worth</span>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-xl font-extrabold text-purple-700">{formatINR(totalActiveProjectWorth)}</span>
+            <FolderKanban className="h-4 w-4 text-purple-600" />
+          </div>
+          <span className="text-[11px] text-purple-600/80 font-semibold mt-1 block">{projects.length} delivery projects</span>
+        </div>
+      </div>
+
+      {/* ECOSYSTEM FINANCIAL INTELLIGENCE PANEL */}
+      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-border/60 pb-3">
+          <div className="flex items-center gap-2">
+            <Zap className="h-4 w-4 text-primary" />
+            <h3 className="font-bold text-sm text-foreground">Ecosystem Financial Intelligence Radar</h3>
+          </div>
+          <span className="text-xs text-muted-foreground font-semibold">Auto-synced across modules</span>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          {/* Pipeline Deal Pipeline Box */}
+          <Link
+            to="/pipeline"
+            className="group rounded-xl border border-blue-200/80 bg-blue-50/20 p-4 space-y-2 hover:bg-blue-50/50 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-xs text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                <Target className="h-3.5 w-3.5 text-blue-600" /> Pipeline Revenue Forecast
               </span>
-            ) : (
-              "All receivables on schedule"
-            )}
-          </p>
-        </div>
-
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Paid This Month</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
-              <ArrowDownLeft className="h-4 w-4" />
+              <ChevronRight className="h-3.5 w-3.5 text-blue-500 group-hover:translate-x-0.5 transition-transform" />
             </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-emerald-600">{formatINR(summary.paidThisMonth)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Collected client revenue</p>
-        </div>
+            <div className="text-lg font-extrabold text-blue-700">{formatINR(summary.forecastPipelineValue || totalPipelineWorth)}</div>
+            <p className="text-[11px] text-muted-foreground">
+              {pipeline.length} active deals · Lead forecast: {formatINR(summary.forecastLeadValue)}
+            </p>
+          </Link>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Expenses This Month</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 group-hover:scale-110 transition-transform">
-              <ArrowUpRight className="h-4 w-4" />
+          {/* Active Projects Box */}
+          <Link
+            to="/projects"
+            className="group rounded-xl border border-purple-200/80 bg-purple-50/20 p-4 space-y-2 hover:bg-purple-50/50 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-xs text-purple-900 dark:text-purple-200 flex items-center gap-1.5">
+                <FolderKanban className="h-3.5 w-3.5 text-purple-600" /> Active Delivery Budgets
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-purple-500 group-hover:translate-x-0.5 transition-transform" />
             </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.expensesThisMonth)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Operating & vendor expenses</p>
-        </div>
+            <div className="text-lg font-extrabold text-purple-700">{formatINR(totalActiveProjectWorth)}</div>
+            <p className="text-[11px] text-muted-foreground">
+              {projects.length} active projects in delivery pipeline
+            </p>
+          </Link>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Cash Position</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 group-hover:scale-110 transition-transform">
-              <Wallet className="h-4 w-4" />
+          {/* Signed Contracts Box */}
+          <Link
+            to="/contracts"
+            className="group rounded-xl border border-amber-200/80 bg-amber-50/20 p-4 space-y-2 hover:bg-amber-50/50 transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-xs text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-amber-600" /> Contract Commitments
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-amber-500 group-hover:translate-x-0.5 transition-transform" />
             </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.cashPosition)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Available liquid treasury</p>
+            <div className="text-lg font-extrabold text-amber-700">{formatINR(totalContractedWorth)}</div>
+            <p className="text-[11px] text-muted-foreground">
+              {contracts.length} executed & pending legal contracts
+            </p>
+          </Link>
         </div>
       </div>
 
