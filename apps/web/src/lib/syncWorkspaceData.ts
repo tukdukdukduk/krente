@@ -24,7 +24,7 @@ export async function syncAllWorkspaceData(token: string, workspaceScope = "defa
       { path: "/v1/crm", snapshotName: "crm.v1" },
       { path: "/v1/dashboard", snapshotName: "dashboard.v1" },
       { path: "/v1/money", snapshotName: "money.v1" },
-      { path: "/v1/lead-sources/pipeline-performance", snapshotName: "pipeline-performance.v1" }
+      { path: "/v1/pipeline/performance", snapshotName: "pipeline-performance.v1" }
     ];
 
     // Fetch all endpoints in parallel in background

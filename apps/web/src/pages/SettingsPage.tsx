@@ -179,8 +179,15 @@ export function SettingsPage() {
     setStatus("");
     setIsSubmitting(true);
 
+    const cleanedPayload: InvoiceSettings = {
+      ...settings,
+      email: settings.email && settings.email.trim() ? settings.email.trim() : undefined,
+      paymentMethods: settings.paymentMethods.filter((pm) => pm.label.trim() !== "" && pm.details.trim() !== ""),
+      taxRates: settings.taxRates.filter((tr) => tr.label.trim() !== "")
+    };
+
     try {
-      const saved = await apiPatch<InvoiceSettings>("/v1/settings", settings, token);
+      const saved = await apiPatch<InvoiceSettings>("/v1/settings", cleanedPayload, token);
       setSettings({
         ...emptySettings,
         ...saved,

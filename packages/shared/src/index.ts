@@ -515,9 +515,9 @@ export const invoiceDefaultsSnapshotSchema = z.object({
 });
 
 export const invoiceSettingsSchema = z.object({
-  businessName: z.string().trim().min(1).optional(),
+  businessName: z.string().trim().optional(),
   contactName: z.string().trim().optional(),
-  email: z.string().email().optional(),
+  email: z.union([z.string().email(), z.literal("")]).optional(),
   phone: z.string().trim().optional(),
   address: z.string().trim().optional(),
   legalName: z.string().trim().optional(),
@@ -532,7 +532,7 @@ export const invoiceSettingsSchema = z.object({
   meetingAvailability: z.array(meetingAvailabilityWindowSchema).default([])
 });
 
-export const updateInvoiceSettingsSchema = invoiceSettingsSchema;
+export const updateInvoiceSettingsSchema = invoiceSettingsSchema.partial();
 
 export const meetingNotificationSchema = z.object({
   id: z.string().min(1),
