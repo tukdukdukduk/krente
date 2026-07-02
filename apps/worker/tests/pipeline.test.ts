@@ -318,6 +318,48 @@ describe("growth routes", () => {
     }));
   });
 
+  it("delivers sent proposal public links through the workspace email sender", async () => {
+    const sentProposal = {
+      id: "proposal_1",
+      title: "Website redesign proposal",
+      status: "sent",
+      contactName: "Meera Shah",
+      contactEmail: "meera@example.com",
+      currency: "INR",
+      value: 50000,
+      scope: "Design and build the marketing site.",
+      timeline: "3 weeks",
+      terms: "50% upfront.",
+      lineItems: [],
+      publicToken: "proposal-token",
+      conversionTaskStatus: "none"
+    };
+    const store = createStore({
+      updateProposal: vi.fn().mockResolvedValue(sentProposal)
+    });
+    const sendWorkspaceEmail = vi.fn().mockResolvedValue(undefined);
+
+    const response = await routeGrowthRequest(
+      request("/v1/proposals/proposal_1", {
+        method: "PATCH",
+        body: JSON.stringify({ status: "sent" })
+      }),
+      env,
+      { ...authDependencies, store, sendWorkspaceEmail }
+    );
+
+    expect(response.status).toBe(200);
+    expect(sendWorkspaceEmail).toHaveBeenCalledWith(
+      env,
+      expect.objectContaining({
+        to: "meera@example.com",
+        subject: expect.stringContaining("Website redesign proposal"),
+        html: expect.stringContaining("https://app.centralee.com/proposals/apoorvdesigns/proposal_1/proposal-token"),
+        text: expect.stringContaining("https://app.centralee.com/proposals/apoorvdesigns/proposal_1/proposal-token")
+      })
+    );
+  });
+
   it("lets a client accept a public proposal without creating downstream records", async () => {
     const publicProposal = {
       id: "proposal_1",
@@ -585,6 +627,50 @@ describe("growth routes", () => {
       "signing-token",
       expect.objectContaining({ typedSignature: "Meera Shah", consentAccepted: true }),
       expect.objectContaining({ ipAddress: "203.0.113.10", userAgent: "Mozilla/5.0" })
+    );
+  });
+
+  it("delivers contract signer links through the workspace email sender", async () => {
+    const sentContract = {
+      id: "contract_1",
+      title: "General service agreement",
+      status: "sent",
+      templateId: "general_service",
+      linkedMode: "standalone",
+      content: "Agreement body",
+      frozenContent: "Agreement body",
+      contentHash: "content_hash",
+      recipientName: "Meera Shah",
+      recipientEmail: "meera@example.com",
+      linkedSnapshot: {},
+      signingTokenExpiresAt: "2026-07-08T10:00:00.000Z",
+      sentAt: "2026-07-01T10:00:00.000Z",
+      auditTrail: []
+    };
+    const store = createStore({
+      sendContract: vi.fn().mockResolvedValue({
+        contract: sentContract,
+        signingPath: "/contracts/sign/apoorvdesigns.signing-token",
+        expiresAt: "2026-07-08T10:00:00.000Z"
+      })
+    });
+    const sendWorkspaceEmail = vi.fn().mockResolvedValue(undefined);
+
+    const response = await routeGrowthRequest(
+      request("/v1/contracts/contract_1/send", { method: "POST" }),
+      env,
+      { ...authDependencies, store, sendWorkspaceEmail }
+    );
+
+    expect(response.status).toBe(200);
+    expect(sendWorkspaceEmail).toHaveBeenCalledWith(
+      env,
+      expect.objectContaining({
+        to: "meera@example.com",
+        subject: expect.stringContaining("General service agreement"),
+        html: expect.stringContaining("https://app.centralee.com/contracts/sign/apoorvdesigns.signing-token"),
+        text: expect.stringContaining("https://app.centralee.com/contracts/sign/apoorvdesigns.signing-token")
+      })
     );
   });
 
@@ -1612,6 +1698,65 @@ describe("growth routes", () => {
         linkedMode: "standalone",
         selectedPaymentMethodIds: ["pm_upi"],
         recipientSnapshot: expect.objectContaining({ name: "Meera Shah" })
+      })
+    );
+  });
+
+  it("delivers sent invoice notices through the workspace email sender", async () => {
+    const sentInvoice = {
+      id: "invoice_1",
+      invoiceNumber: "INV-0001",
+      status: "sent",
+      linkedMode: "standalone",
+      issueDate: "2026-06-29",
+      dueDate: "2026-07-06",
+      currency: "INR",
+      lineItems: [],
+      subtotal: 15000,
+      taxTotal: 0,
+      discountTotal: 0,
+      total: 15000,
+      selectedPaymentMethodIds: [],
+      recipientSnapshot: {
+        name: "Meera Shah",
+        companyName: "Sunline",
+        email: "meera@sunline.test"
+      },
+      senderSnapshot: {
+        name: "Apoorv",
+        companyName: "Studio Orbit",
+        email: "billing@orbit.test"
+      },
+      paymentMethodsSnapshot: [],
+      defaultsSnapshot: {
+        invoicePrefix: "INV",
+        defaultDueDays: 7,
+        taxRates: []
+      },
+      sentAt: "2026-07-01T10:00:00.000Z"
+    };
+    const store = createStore({
+      updateInvoice: vi.fn().mockResolvedValue(sentInvoice)
+    });
+    const sendWorkspaceEmail = vi.fn().mockResolvedValue(undefined);
+
+    const response = await routeGrowthRequest(
+      request("/v1/invoices/invoice_1", {
+        method: "PATCH",
+        body: JSON.stringify({ status: "sent" })
+      }),
+      env,
+      { ...authDependencies, store, sendWorkspaceEmail }
+    );
+
+    expect(response.status).toBe(200);
+    expect(sendWorkspaceEmail).toHaveBeenCalledWith(
+      env,
+      expect.objectContaining({
+        to: "meera@sunline.test",
+        subject: expect.stringContaining("INV-0001"),
+        html: expect.stringContaining("INR 15000"),
+        text: expect.stringContaining("INR 15000")
       })
     );
   });

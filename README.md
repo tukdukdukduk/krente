@@ -93,7 +93,8 @@ npx wrangler secret put ZEPTOMAIL_API_KEY -c apps/worker/wrangler.toml
 ```
 
 Use `auth@auth.centralee.com` as the verified Brevo sender for account and
-security email.
+security email only. Use ZeptoMail for workspace transactional email from
+`app@app.centralee.com`; the configured ZeptoMail host is `api.zeptomail.in`.
 
 ## Docs
 

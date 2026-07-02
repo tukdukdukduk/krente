@@ -1,0 +1,38 @@
+type ContractSendEmailInput = {
+  contractTitle: string;
+  recipientName?: string;
+  signingUrl: string;
+  expiresAt: string;
+};
+
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function getContractSendEmailTemplate(input: ContractSendEmailInput) {
+  const title = escapeHtml(input.contractTitle);
+  const recipient = escapeHtml(input.recipientName ?? "there");
+  const signingUrl = escapeHtml(input.signingUrl);
+  const expiresAt = escapeHtml(input.expiresAt);
+
+  return {
+    subject: `Sign ${input.contractTitle} on Centralee`,
+    html: [
+      `<p>Hi ${recipient},</p>`,
+      `<p>Your contract <strong>${title}</strong> is ready to review and sign.</p>`,
+      `<p><a href="${signingUrl}">Open secure signing link</a></p>`,
+      `<p>This signing link expires on ${expiresAt}.</p>`
+    ].join(""),
+    text: [
+      `Hi ${input.recipientName ?? "there"},`,
+      `Your contract "${input.contractTitle}" is ready to review and sign.`,
+      `Open secure signing link: ${input.signingUrl}`,
+      `This signing link expires on ${input.expiresAt}.`
+    ].join("\n")
+  };
+}

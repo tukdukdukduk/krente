@@ -6,6 +6,7 @@ export interface Env {
   FIREBASE_WEB_API_KEY: string;
   BREVO_API_KEY: string;
   ZEPTOMAIL_API_KEY: string;
+  ZEPTOMAIL_API_HOST?: string;
   AUTH_EMAIL_FROM: string;
   PUBLIC_APP_URL: string;
   WORKSPACE_EMAIL_FROM: string;

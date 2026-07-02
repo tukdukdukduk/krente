@@ -211,3 +211,47 @@ Remaining risks:
 - Google Calendar configuration was not present in `wrangler.toml` or the visible Worker secrets; meeting confirmation will return the existing provider error until calendar env is configured.
 - `deploy.sh` still contains an inline Cloudflare API token because that is the current repo deployment path the project uses.
 - The web build still emits the existing large main chunk warning.
+
+## Frontend Performance Addendum
+
+After backend closure, project page first paint still felt slow because the web app rendered the project table from empty state and waited for `/v1/clients` plus `/v1/projects` on every mount. Added a narrow workspace-scoped localStorage snapshot for the Projects page:
+
+- Snapshot key is scoped by `session.workspace.id` with user id fallback.
+- Stored payload is only the last successful Projects page clients/projects snapshot.
+- Cached data paints immediately; the page always refreshes from the API in the background.
+- Snapshot reads are schema-validated and expire after 24 hours.
+- Project create/edit/delete updates the snapshot so the next open stays snappy.
+- Logout/auth loss clears workspace snapshots as best-effort privacy cleanup.
+
+Verification:
+
+- Red project-page regression reproduced the old behavior: cached project data did not render while `/v1/projects` was pending.
+- Green project-page test run: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run test -w @centralee/web -- projects-page.test.tsx` passed with 4 tests.
+- Web typecheck: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run typecheck -w @centralee/web` passed.
+
+## ZeptoMail Routing Addendum
+
+User provided ZeptoMail production details for workspace transactional email:
+
+- Domain to add/authenticate in ZeptoMail: `app.centralee.com`.
+- Worker sender address: `app@app.centralee.com`.
+- ZeptoMail API host: `api.zeptomail.in`.
+- Agent alias was recorded as operational context only; the REST Email Sending API authenticates with the Send Mail token in the `Authorization` header.
+
+Routing decision:
+
+- Brevo remains only for auth/account/security email through `apps/worker/src/auth/brevo.ts`.
+- Workspace transactional email uses ZeptoMail through the shared `sendWorkspaceEmail` path.
+- Project meeting emails continue through ZeptoMail.
+- Contract signer links now send through ZeptoMail after the contract is persisted as sent.
+- Proposal `status: "sent"` updates now send the public proposal link through ZeptoMail when a contact email and public token are present.
+- Invoice `status: "sent"` updates now send invoice notices through ZeptoMail when a recipient email is present.
+- Workspace email side effects are best-effort after persistence; provider failures are logged without rolling back the authoritative Firestore state.
+
+Verification:
+
+- Red contract-send test reproduced the missing email side effect.
+- Red ZeptoMail test reproduced the old `.com` host instead of the configured India host.
+- Red proposal/invoice tests reproduced missing sent-email hooks.
+- Green pipeline suite: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run test -w @centralee/worker -- pipeline.test.ts` passed with 42 tests.
+- Green ZeptoMail host test: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run test -w @centralee/worker -- zeptomail.test.ts` passed.

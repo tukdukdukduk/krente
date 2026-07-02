@@ -3,6 +3,7 @@ import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { apiGet } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
+import { clearWorkspaceSnapshots } from "../lib/workspaceSnapshots";
 import {
   clearStoredSessionSnapshot,
   loadStoredSessionSnapshot,
@@ -46,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     clearStoredSessionSnapshot();
+    clearWorkspaceSnapshots();
     clearActivity();
     await signOut(firebaseAuth);
   }, []);
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(null);
       setSession(null);
       clearStoredSessionSnapshot();
+      clearWorkspaceSnapshots();
       return null;
     }
 
@@ -83,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
         setSession(null);
         clearStoredSessionSnapshot();
+        clearWorkspaceSnapshots();
         setIsLoading(false);
         return;
       }

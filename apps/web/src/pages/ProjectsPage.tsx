@@ -1,6 +1,14 @@
-import type { ClientSummary, CreateProjectTask, CreateProjectSubtask, Project } from "@centralee/shared";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  clientSummaryItemSchema,
+  projectSchema,
+  type ClientSummary,
+  type CreateProjectTask,
+  type CreateProjectSubtask,
+  type Project
+} from "@centralee/shared";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import {
   Dialog,
@@ -10,8 +18,18 @@ import {
   DialogTitle
 } from "../components/ui/dialog";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 
 type ComposerMode = "create" | "edit";
+
+export const PROJECTS_PAGE_SNAPSHOT_NAME = "projects-page-v1";
+
+const projectsPageSnapshotSchema = z.object({
+  clients: z.array(clientSummaryItemSchema),
+  projects: z.array(projectSchema)
+});
+
+type ProjectsPageSnapshot = z.infer<typeof projectsPageSnapshotSchema>;
 
 type ProjectDraft = {
   projectType: Project["kind"];
@@ -100,7 +118,7 @@ function projectTypeSummary(kind: Project["kind"]) {
 }
 
 export function ProjectsPage() {
-  const { token } = useAuth();
+  const { token, session } = useAuth();
   const [clients, setClients] = useState<ClientSummary["items"]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [error, setError] = useState("");
@@ -109,15 +127,41 @@ export function ProjectsPage() {
   const [composerMode, setComposerMode] = useState<ComposerMode>("create");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ProjectDraft>(emptyDraft);
+  const clientsRef = useRef(clients);
+  const projectsRef = useRef(projects);
+  const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
 
-  async function loadData(authToken: string) {
+  async function fetchData(authToken: string): Promise<ProjectsPageSnapshot> {
     const [clientSummary, nextProjects] = await Promise.all([
       apiGet<ClientSummary>("/v1/clients", authToken),
       apiGet<Project[]>("/v1/projects", authToken)
     ]);
 
-    setClients(clientSummary.items);
+    return {
+      clients: clientSummary.items,
+      projects: nextProjects
+    };
+  }
+
+  function applySnapshot(snapshot: ProjectsPageSnapshot) {
+    clientsRef.current = snapshot.clients;
+    projectsRef.current = snapshot.projects;
+    setClients(snapshot.clients);
+    setProjects(snapshot.projects);
+  }
+
+  function saveSnapshot(nextProjects: Project[], nextClients = clientsRef.current) {
+    saveWorkspaceSnapshot(snapshotScope, PROJECTS_PAGE_SNAPSHOT_NAME, {
+      clients: nextClients,
+      projects: nextProjects
+    });
+  }
+
+  function updateProjects(updater: (current: Project[]) => Project[]) {
+    const nextProjects = updater(projectsRef.current);
+    projectsRef.current = nextProjects;
     setProjects(nextProjects);
+    saveSnapshot(nextProjects);
   }
 
   useEffect(() => {
@@ -125,8 +169,32 @@ export function ProjectsPage() {
       return;
     }
 
-    loadData(token).catch((err) => setError(err instanceof Error ? err.message : "Could not load projects."));
-  }, [token]);
+    let isCurrent = true;
+
+    const cached = loadWorkspaceSnapshot(snapshotScope, PROJECTS_PAGE_SNAPSHOT_NAME, projectsPageSnapshotSchema);
+    if (cached) {
+      applySnapshot(cached);
+    }
+
+    fetchData(token)
+      .then((snapshot) => {
+        if (!isCurrent) {
+          return;
+        }
+
+        applySnapshot(snapshot);
+        saveWorkspaceSnapshot(snapshotScope, PROJECTS_PAGE_SNAPSHOT_NAME, snapshot);
+      })
+      .catch((err) => {
+        if (isCurrent) {
+          setError(err instanceof Error ? err.message : "Could not load projects.");
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [snapshotScope, token]);
 
   const totals = useMemo(() => {
     return {
@@ -239,10 +307,10 @@ export function ProjectsPage() {
     try {
       if (composerMode === "create") {
         const created = await apiPost<Project>("/v1/projects", payload, token);
-        setProjects((current) => [created, ...current]);
+        updateProjects((current) => [created, ...current]);
       } else if (activeProject) {
         const updated = await apiPatch<Project>(`/v1/projects/${activeProject.id}`, payload, token);
-        setProjects((current) => current.map((project) => (project.id === updated.id ? updated : project)));
+        updateProjects((current) => current.map((project) => (project.id === updated.id ? updated : project)));
       }
 
       handleComposerOpenChange(false);
@@ -261,7 +329,7 @@ export function ProjectsPage() {
 
     try {
       const archived = await apiDelete<Project>(`/v1/projects/${project.id}`, token);
-      setProjects((current) => current.filter((item) => item.id !== archived.id));
+      updateProjects((current) => current.filter((item) => item.id !== archived.id));
 
       if (activeProjectId === project.id) {
         handleComposerOpenChange(false);

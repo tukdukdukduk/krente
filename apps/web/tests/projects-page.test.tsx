@@ -4,7 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectsPage } from "../src/pages/ProjectsPage";
 
 vi.mock("../src/auth/AuthProvider", () => ({
-  useAuth: () => ({ token: "firebase-token" })
+  useAuth: () => ({
+    token: "firebase-token",
+    session: {
+      authenticated: true,
+      user: { uid: "uid_123", emailVerified: true },
+      profile: { onboardingStatus: "complete", username: "apoorvdesigns" },
+      workspace: { id: "apoorvdesigns", slug: "apoorvdesigns" },
+      nextRoute: "/dashboard"
+    }
+  })
 }));
 
 const apiGet = vi.fn();
@@ -35,8 +44,19 @@ const existingProject = {
   linkedInvoiceCount: 2
 };
 
+const cachedProject = {
+  ...existingProject,
+  id: "project_cached",
+  name: "Cached Launch",
+  clientId: "client_cached",
+  clientName: "Cached Client",
+  linkedContractCount: 0,
+  linkedInvoiceCount: 0
+};
+
 describe("ProjectsPage", () => {
   beforeEach(() => {
+    localStorage.clear();
     apiGet.mockReset();
     apiPost.mockReset();
     apiPatch.mockReset();
@@ -57,6 +77,66 @@ describe("ProjectsPage", () => {
 
       return Promise.reject(new Error(`Unexpected GET ${path}`));
     });
+  });
+
+  it("renders the cached workspace project immediately while refreshing in the background", async () => {
+    let resolveProjects: (projects: unknown[]) => void = () => undefined;
+    const projectRefresh = new Promise((resolve) => {
+      resolveProjects = resolve;
+    });
+
+    localStorage.setItem(
+      "centralee.workspace.snapshots.apoorvdesigns:projects-page-v1",
+      JSON.stringify({
+        cachedAt: Date.now(),
+        data: {
+          clients: [
+            {
+              id: "client_cached",
+              name: "Cached Client",
+              sourceName: "Referral",
+              sourceCostType: "free",
+              acquisitionCost: 0,
+              totalExpectedRevenue: 15000,
+              totalPaid: 0,
+              totalOutstanding: 15000,
+              quality: "active",
+              status: "active"
+            }
+          ],
+          projects: [cachedProject]
+        }
+      })
+    );
+
+    apiGet.mockImplementation((path: string) => {
+      if (path === "/v1/clients") {
+        return Promise.resolve({
+          items: [{ id: "client_1", name: "Client X" }],
+          totals: { totalClients: 1, totalExpectedRevenue: 40000, totalPaid: 0, totalOutstanding: 40000 },
+          revenueMix: []
+        });
+      }
+
+      if (path === "/v1/projects") {
+        return projectRefresh;
+      }
+
+      return Promise.reject(new Error(`Unexpected GET ${path}`));
+    });
+
+    render(
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Cached Launch")).toBeInTheDocument();
+    expect(apiGet).toHaveBeenCalledWith("/v1/projects", "firebase-token");
+
+    resolveProjects([existingProject]);
+
+    expect(await screen.findByText("Existing Retainer")).toBeInTheDocument();
   });
 
   it("renders the project workspace with add action and linked record indicators", async () => {

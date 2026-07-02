@@ -106,6 +106,15 @@ import {
   sendMeetingEmail as defaultSendMeetingEmail,
   type SendMeetingEmailInput
 } from "../meetings/zeptomail";
+import {
+  sendWorkspaceEmail as defaultSendWorkspaceEmail,
+  type SendWorkspaceEmailInput
+} from "../mail/zeptomail";
+import {
+  getInvoiceSendEmailTemplate,
+  getProposalSendEmailTemplate
+} from "../mail/workspaceEmailTemplates";
+import { getContractSendEmailTemplate } from "../contracts/emailTemplates";
 
 type ConfirmMeetingResult = {
   confirmed: MeetingNotification;
@@ -201,6 +210,7 @@ type GrowthRouteDependencies = {
   store?: GrowthStore;
   createCalendarMeeting?: (env: Env, input: CreateCalendarMeetingInput) => Promise<CreatedCalendarMeeting>;
   sendMeetingEmail?: (env: Env, input: SendMeetingEmailInput) => Promise<unknown>;
+  sendWorkspaceEmail?: (env: Env, input: SendWorkspaceEmailInput) => Promise<unknown>;
 };
 
 function bearerToken(request: Request) {
@@ -269,6 +279,10 @@ function projectPortalLink(env: Env, workspaceId: string, meeting: Pick<MeetingN
   return `${env.PUBLIC_APP_URL}/projects/${workspaceId}/${slug}`;
 }
 
+function appUrl(env: Env, path: string) {
+  return new URL(path, env.PUBLIC_APP_URL).toString();
+}
+
 async function deliverMeetingEmail(
   env: Env,
   sendMeetingEmail: (env: Env, input: SendMeetingEmailInput) => Promise<unknown>,
@@ -278,6 +292,19 @@ async function deliverMeetingEmail(
     await sendMeetingEmail(env, input);
   } catch (error) {
     console.error("[meetings/email] send failed:", error instanceof Error ? error.message : error);
+  }
+}
+
+async function deliverWorkspaceEmail(
+  env: Env,
+  sendWorkspaceEmail: (env: Env, input: SendWorkspaceEmailInput) => Promise<unknown>,
+  input: SendWorkspaceEmailInput,
+  logScope: string
+) {
+  try {
+    await sendWorkspaceEmail(env, input);
+  } catch (error) {
+    console.error(`[${logScope}/email] send failed:`, error instanceof Error ? error.message : error);
   }
 }
 
@@ -436,6 +463,7 @@ export async function routeGrowthRequest(
   const store = dependencies.store ?? createFirestoreGrowthStore(env);
   const createCalendarMeeting = dependencies.createCalendarMeeting ?? defaultCreateCalendarMeeting;
   const sendMeetingEmail = dependencies.sendMeetingEmail ?? defaultSendMeetingEmail;
+  const sendWorkspaceEmail = dependencies.sendWorkspaceEmail ?? defaultSendWorkspaceEmail;
   const context = await workspaceContext(request, env, verifyFirebaseToken, authStore);
 
   if (isResponse(context)) {
@@ -713,7 +741,30 @@ export async function routeGrowthRequest(
         return errorResponse("validation_error", "Check the invoice fields and try again.", 400);
       }
 
-      return jsonResponse(invoiceSchema.parse(await store.updateInvoice(workspaceId, parts[2], user.uid, parsed.data)));
+      const existingInvoice = parsed.data.status === "sent"
+        ? (await store.listInvoices(workspaceId)).find((invoice) => invoice.id === parts[2])
+        : null;
+      const invoice = invoiceSchema.parse(await store.updateInvoice(workspaceId, parts[2], user.uid, parsed.data));
+
+      if (parsed.data.status === "sent" && existingInvoice?.status !== "sent" && invoice.recipientSnapshot.email) {
+        const template = getInvoiceSendEmailTemplate({
+          invoiceNumber: invoice.invoiceNumber,
+          recipientName: invoice.recipientSnapshot.name,
+          senderName: invoice.senderSnapshot.companyName ?? invoice.senderSnapshot.name,
+          total: invoice.total,
+          currency: invoice.currency,
+          dueDate: invoice.dueDate
+        });
+
+        await deliverWorkspaceEmail(env, sendWorkspaceEmail, {
+          to: invoice.recipientSnapshot.email,
+          subject: template.subject,
+          html: template.html,
+          text: template.text
+        }, "invoices");
+      }
+
+      return jsonResponse(invoice);
     }
 
     if (parts[0] === "v1" && parts[1] === "contracts" && parts[2] && parts[3] === "send" && parts.length === 4) {
@@ -721,7 +772,26 @@ export async function routeGrowthRequest(
         return errorResponse("method_not_allowed", "Use POST to send contracts.", 405);
       }
 
-      return jsonResponse(contractSendResponseSchema.parse(await store.sendContract(workspaceId, parts[2], user.uid)));
+      const result = contractSendResponseSchema.parse(await store.sendContract(workspaceId, parts[2], user.uid));
+      const recipientEmail = result.contract.recipientEmail;
+
+      if (recipientEmail) {
+        const template = getContractSendEmailTemplate({
+          contractTitle: result.contract.title,
+          recipientName: result.contract.recipientName,
+          signingUrl: appUrl(env, result.signingPath),
+          expiresAt: result.expiresAt
+        });
+
+        await deliverWorkspaceEmail(env, sendWorkspaceEmail, {
+          to: recipientEmail,
+          subject: template.subject,
+          html: template.html,
+          text: template.text
+        }, "contracts");
+      }
+
+      return jsonResponse(result);
     }
 
     if (parts[0] === "v1" && parts[1] === "contracts" && parts[2] && parts.length === 3) {
@@ -953,7 +1023,29 @@ export async function routeGrowthRequest(
         return errorResponse("validation_error", "Check the proposal fields and try again.", 400);
       }
 
-      return jsonResponse(proposalSchema.parse(await store.updateProposal(workspaceId, parts[2], user.uid, parsed.data)));
+      const existingProposal = parsed.data.status === "sent"
+        ? (await store.listProposals(workspaceId)).find((proposal) => proposal.id === parts[2])
+        : null;
+      const proposal = proposalSchema.parse(await store.updateProposal(workspaceId, parts[2], user.uid, parsed.data));
+
+      if (parsed.data.status === "sent" && existingProposal?.status !== "sent" && proposal.contactEmail && proposal.publicToken) {
+        const template = getProposalSendEmailTemplate({
+          title: proposal.title,
+          contactName: proposal.contactName,
+          proposalUrl: appUrl(env, `/proposals/${workspaceId}/${proposal.id}/${proposal.publicToken}`),
+          value: proposal.value,
+          currency: proposal.currency
+        });
+
+        await deliverWorkspaceEmail(env, sendWorkspaceEmail, {
+          to: proposal.contactEmail,
+          subject: template.subject,
+          html: template.html,
+          text: template.text
+        }, "proposals");
+      }
+
+      return jsonResponse(proposal);
     }
 
     if (url.pathname === "/v1/leads") {
