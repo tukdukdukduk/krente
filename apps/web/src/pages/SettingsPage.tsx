@@ -110,23 +110,6 @@ export function SettingsPage() {
       taxRates: current.taxRates.filter((_, rateIndex) => rateIndex !== index)
     }));
   }
-
-  function updateMeetingAvailability(index: number, key: keyof InvoiceSettings["meetingAvailability"][number], value: string) {
-    setSettings((current) => ({
-      ...current,
-      meetingAvailability: current.meetingAvailability.map((window, windowIndex) =>
-        windowIndex === index ? { ...window, [key]: value } : window
-      )
-    }));
-  }
-
-  function removeAvailabilityWindow(index: number) {
-    setSettings((current) => ({
-      ...current,
-      meetingAvailability: current.meetingAvailability.filter((_, windowIndex) => windowIndex !== index)
-    }));
-  }
-
   function addPaymentMethod() {
     setSettings((current) => ({
       ...current,
@@ -156,18 +139,96 @@ export function SettingsPage() {
     }));
   }
 
-  function addAvailabilityWindow() {
+  const WEEKDAYS = [
+  { key: "monday", label: "Monday", short: "Mon" },
+  { key: "tuesday", label: "Tuesday", short: "Tue" },
+  { key: "wednesday", label: "Wednesday", short: "Wed" },
+  { key: "thursday", label: "Thursday", short: "Thu" },
+  { key: "friday", label: "Friday", short: "Fri" },
+  { key: "saturday", label: "Saturday", short: "Sat" },
+  { key: "sunday", label: "Sunday", short: "Sun" }
+] as const;
+
+  function toggleDayAvailability(dayKey: string) {
+    setSettings((current) => {
+      const exists = current.meetingAvailability.some((w) => w.day === dayKey);
+      if (exists) {
+        return {
+          ...current,
+          meetingAvailability: current.meetingAvailability.filter((w) => w.day !== dayKey)
+        };
+      } else {
+        return {
+          ...current,
+          meetingAvailability: [
+            ...current.meetingAvailability,
+            {
+              id: `avail_${crypto.randomUUID()}`,
+              day: dayKey as any,
+              startTime: "10:00",
+              endTime: "18:00"
+            }
+          ]
+        };
+      }
+    });
+  }
+
+  function applyWeekdaysPreset() {
+    const defaultDays = ["monday", "tuesday", "wednesday", "thursday", "friday"];
     setSettings((current) => ({
       ...current,
-      meetingAvailability: [
-        ...current.meetingAvailability,
-        {
-          id: `avail_${crypto.randomUUID()}`,
-          day: "monday",
-          startTime: "10:00",
-          endTime: "18:00"
-        }
-      ]
+      meetingAvailability: defaultDays.map((day) => {
+        const existing = current.meetingAvailability.find((w) => w.day === day);
+        return {
+          id: existing?.id ?? `avail_${crypto.randomUUID()}`,
+          day: day as any,
+          startTime: existing?.startTime ?? "10:00",
+          endTime: existing?.endTime ?? "18:00"
+        };
+      })
+    }));
+  }
+
+  function applyEverydayPreset() {
+    setSettings((current) => ({
+      ...current,
+      meetingAvailability: WEEKDAYS.map((wDay) => {
+        const existing = current.meetingAvailability.find((w) => w.day === wDay.key);
+        return {
+          id: existing?.id ?? `avail_${crypto.randomUUID()}`,
+          day: wDay.key as any,
+          startTime: existing?.startTime ?? "10:00",
+          endTime: existing?.endTime ?? "18:00"
+        };
+      })
+    }));
+  }
+
+  function clearAllAvailability() {
+    setSettings((current) => ({
+      ...current,
+      meetingAvailability: []
+    }));
+  }
+
+  function updateDayTime(dayKey: string, key: "startTime" | "endTime", value: string) {
+    setSettings((current) => ({
+      ...current,
+      meetingAvailability: current.meetingAvailability.map((w) =>
+        w.day === dayKey ? { ...w, [key]: value } : w
+      )
+    }));
+  }
+
+  function copyTimesToAll(startTime: string, endTime: string) {
+    setSettings((current) => ({
+      ...current,
+      meetingAvailability: current.meetingAvailability.map((w) => ({
+        ...w,
+        startTime,
+        endTime
+      }))
     }));
   }
 
@@ -598,22 +659,39 @@ export function SettingsPage() {
 
         {/* SECTION 4: CLIENT MEETING AVAILABILITY */}
         <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
-          <div className="flex items-center justify-between border-b border-border/60 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-4">
             <div>
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">
                 <Calendar className="h-5 w-5 text-purple-600" /> Client Meeting Booking Hub
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Configure weekly availability windows for client consultation requests.
+                Toggle active working days and set consultation hours for client booking requests.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={addAvailabilityWindow}
-              className="inline-flex items-center gap-1 rounded-xl bg-purple-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-purple-700"
-            >
-              <Plus className="h-4 w-4" /> Add Availability Window
-            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={applyWeekdaysPreset}
+                className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Mon – Fri
+              </button>
+              <button
+                type="button"
+                onClick={applyEverydayPreset}
+                className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Everyday
+              </button>
+              <button
+                type="button"
+                onClick={clearAllAvailability}
+                className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+              >
+                Clear
+              </button>
+            </div>
           </div>
 
           {!hasGoogleProvider && (
@@ -636,61 +714,91 @@ export function SettingsPage() {
             </label>
           </div>
 
-          <div className="space-y-3">
-            {settings.meetingAvailability.map((window, index) => (
-              <div key={window.id} className="grid gap-3 sm:grid-cols-3 items-center p-3.5 rounded-xl border border-border/60 bg-card text-xs">
-                <div>
-                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Day of Week</label>
-                  <select
-                    value={window.day}
-                    onChange={(e) => updateMeetingAvailability(index, "day", e.target.value)}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground capitalize"
+          {/* Weekday Checkbox Pills Selector */}
+          <div>
+            <label className="text-xs font-bold text-foreground mb-2 block">Available Working Days</label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+              {WEEKDAYS.map((wDay) => {
+                const isActive = settings.meetingAvailability.some((w) => w.day === wDay.key);
+                return (
+                  <button
+                    key={wDay.key}
+                    type="button"
+                    onClick={() => toggleDayAvailability(wDay.key)}
+                    className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-bold transition-all ${
+                      isActive
+                        ? "border-purple-500 bg-purple-500/10 text-purple-700 dark:text-purple-400 shadow-sm"
+                        : "border-border/60 bg-background text-muted-foreground hover:bg-muted/50"
+                    }`}
                   >
-                    <option value="monday">Monday</option>
-                    <option value="tuesday">Tuesday</option>
-                    <option value="wednesday">Wednesday</option>
-                    <option value="thursday">Thursday</option>
-                    <option value="friday">Friday</option>
-                    <option value="saturday">Saturday</option>
-                    <option value="sunday">Sunday</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Start Time</label>
-                  <input
-                    type="time"
-                    value={window.startTime}
-                    onChange={(e) => updateMeetingAvailability(index, "startTime", e.target.value)}
-                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="flex-1">
-                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">End Time</label>
+                    <span>{wDay.short}</span>
                     <input
-                      type="time"
-                      value={window.endTime}
-                      onChange={(e) => updateMeetingAvailability(index, "endTime", e.target.value)}
-                      className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                      type="checkbox"
+                      checked={isActive}
+                      onChange={() => {}}
+                      className="h-3.5 w-3.5 rounded border-input text-purple-600 pointer-events-none"
                     />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Per-Day Time Slot Cards */}
+          <div className="space-y-3 pt-2">
+            {WEEKDAYS.map((wDay) => {
+              const window = settings.meetingAvailability.find((w) => w.day === wDay.key);
+              if (!window) return null;
+
+              return (
+                <div key={wDay.key} className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl border border-border/60 bg-card gap-3 text-xs shadow-xs">
+                  <div className="flex items-center gap-2 font-bold text-foreground min-w-[120px]">
+                    <span className="h-2 w-2 rounded-full bg-purple-600" />
+                    <span>{wDay.label}</span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => removeAvailabilityWindow(index)}
-                    className="p-2 text-rose-600 hover:text-rose-700 mt-5"
-                    title="Remove window"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="flex-1">
+                      <label className="text-[10px] uppercase font-bold text-muted-foreground mb-1 block">Start Time</label>
+                      <input
+                        type="time"
+                        value={window.startTime}
+                        onChange={(e) => updateDayTime(wDay.key, "startTime", e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3 py-1.5 text-xs text-foreground font-mono"
+                      />
+                    </div>
+
+                    <span className="text-muted-foreground mt-4 font-bold">–</span>
+
+                    <div className="flex-1">
+                      <label className="text-[10px] uppercase font-bold text-muted-foreground mb-1 block">End Time</label>
+                      <input
+                        type="time"
+                        value={window.endTime}
+                        onChange={(e) => updateDayTime(wDay.key, "endTime", e.target.value)}
+                        className="w-full rounded-xl border border-input bg-background px-3 py-1.5 text-xs text-foreground font-mono"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => copyTimesToAll(window.startTime, window.endTime)}
+                      className="mt-4 px-2.5 py-1.5 rounded-xl border border-border bg-muted/30 text-[11px] font-semibold text-foreground hover:bg-muted transition-colors whitespace-nowrap"
+                      title="Apply these hours to all active days"
+                    >
+                      Copy to All
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {settings.meetingAvailability.length === 0 && (
-              <p className="text-xs text-muted-foreground py-2">No meeting availability windows defined.</p>
+              <div className="rounded-xl border border-dashed border-border/80 p-6 text-center text-muted-foreground">
+                <Clock className="h-8 w-8 mx-auto mb-2 text-muted-foreground/40" />
+                <p className="text-xs font-semibold">No availability windows selected</p>
+                <p className="text-[11px] text-muted-foreground">Click weekday pills above or use the 'Mon – Fri' quick button.</p>
+              </div>
             )}
           </div>
         </div>
