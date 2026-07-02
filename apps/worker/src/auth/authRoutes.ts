@@ -164,6 +164,20 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     return jsonResponse(sessionFrom(user, profile));
   }
 
+  if (url.pathname === "/v1/auth/dashboard-intro/complete") {
+    if (request.method !== "POST") {
+      return errorResponse("method_not_allowed", "Use POST to complete the dashboard intro.", 405);
+    }
+
+    try {
+      const profile = await store.markDashboardIntroSeen(user.uid);
+      return jsonResponse(sessionFrom(user, profile));
+    } catch (err) {
+      console.error("[auth/dashboard-intro/complete] store error:", err instanceof Error ? err.message : err);
+      return errorResponse("provider_error", "Could not update dashboard intro state.", 502);
+    }
+  }
+
   if (url.pathname === "/v1/auth/onboarding/profile" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     const parsed = onboardingProfileSchema.safeParse(body);

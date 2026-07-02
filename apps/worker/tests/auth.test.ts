@@ -36,6 +36,8 @@ function createStore(overrides = {}) {
     saveFreelancerType: vi.fn(),
     isUsernameAvailable: vi.fn(),
     saveUsername: vi.fn(),
+    completeAvatar: vi.fn(),
+    markDashboardIntroSeen: vi.fn(),
     completeOnboarding: vi.fn(),
     ...overrides
   } as unknown as AuthStore;
@@ -238,6 +240,44 @@ describe("auth routes", () => {
     expect(body.data).toMatchObject({
       profile: { onboardingStatus: "complete", username: "apoorvdesigns" },
       workspace: { id: "apoorvdesigns", slug: "apoorvdesigns" },
+      nextRoute: "/dashboard"
+    });
+  });
+
+  it("marks the dashboard intro as seen and returns the refreshed session", async () => {
+    const verifyFirebaseToken = vi.fn().mockResolvedValue({
+      uid: "uid_123",
+      email: "user@example.com",
+      emailVerified: true,
+      name: "Apoorv"
+    });
+    const store = createStore({
+      markDashboardIntroSeen: vi.fn().mockResolvedValue({
+        onboardingStatus: "complete",
+        username: "apoorvdesigns",
+        freelancerType: "web_developer",
+        dashboardIntroSeen: true
+      })
+    });
+
+    const response = await routeAuthRequest(
+      new Request("https://apifreelancer.centralee.com/v1/auth/dashboard-intro/complete", {
+        method: "POST",
+        headers: { authorization: "Bearer firebase-token" }
+      }),
+      env,
+      { verifyFirebaseToken, store }
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(200);
+    expect(store.markDashboardIntroSeen).toHaveBeenCalledWith("uid_123");
+    expect(body.data).toMatchObject({
+      profile: {
+        onboardingStatus: "complete",
+        username: "apoorvdesigns",
+        dashboardIntroSeen: true
+      },
       nextRoute: "/dashboard"
     });
   });

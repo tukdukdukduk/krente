@@ -2,8 +2,30 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardPage } from "../src/pages/DashboardPage";
 
+const refreshSession = vi.fn();
+const authState = {
+  token: "firebase-token",
+  session: {
+    user: {
+      uid: "uid_123",
+      email: "user@example.com",
+      name: "Apoorv"
+    },
+    profile: {
+      onboardingStatus: "complete",
+      username: "apoorvdesigns",
+      dashboardIntroSeen: false
+    },
+    workspace: {
+      id: "apoorvdesigns",
+      slug: "apoorvdesigns"
+    }
+  },
+  refreshSession
+};
+
 vi.mock("../src/auth/AuthProvider", () => ({
-  useAuth: () => ({ token: "firebase-token" })
+  useAuth: () => authState
 }));
 
 const apiGet = vi.fn();
@@ -21,6 +43,8 @@ describe("DashboardPage", () => {
     apiGet.mockReset();
     apiPost.mockReset();
     apiPatch.mockReset();
+    refreshSession.mockReset();
+    authState.session.profile.dashboardIntroSeen = false;
 
     apiGet.mockImplementation((path: string) => {
       if (path === "/v1/dashboard") {
@@ -129,7 +153,40 @@ describe("DashboardPage", () => {
     });
   });
 
+  it("shows the first-run dashboard intro and persists dismissal", async () => {
+    apiPost.mockImplementation((path: string) => {
+      if (path === "/v1/auth/dashboard-intro/complete") {
+        return Promise.resolve({ ok: true });
+      }
+
+      return Promise.reject(new Error(`Unexpected POST ${path}`));
+    });
+
+    render(<DashboardPage />);
+
+    expect(await screen.findByText("Welcome to your dashboard")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(screen.getByText("Revenue snapshot")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^next$/i }));
+    expect(screen.getByText("Task and reminder desk")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /start exploring/i }));
+
+    await waitFor(() => {
+      expect(apiPost).toHaveBeenCalledWith("/v1/auth/dashboard-intro/complete", {}, "firebase-token");
+    });
+    expect(refreshSession).toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(screen.queryByText("Welcome to your dashboard")).not.toBeInTheDocument();
+    });
+  });
+
   it("renders dashboard metrics, shows hovered date events, creates reminders, and marks reminders done", async () => {
+    authState.session.profile.dashboardIntroSeen = true;
+
     apiPost.mockResolvedValue({
       id: "reminder_2",
       title: "Send contract reminder",
