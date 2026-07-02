@@ -382,12 +382,11 @@ export function DocumentPdfModal({
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     {!removeBranding && (
-                      <div
-                        className="block h-8 w-8 rounded-xl bg-blue-600 text-white text-center font-bold text-sm shadow-sm"
-                        style={{ lineHeight: "32px" }}
-                      >
-                        C
-                      </div>
+                      <img
+                        src="/logo.png"
+                        alt="Centralee Logo"
+                        className="h-8 w-auto object-contain block shrink-0"
+                      />
                     )}
                     <span className="font-bold text-base text-slate-900 tracking-tight">
                       {settings?.businessName || data.senderSnapshot?.companyName || data.senderSnapshot?.name || "Centralee Executive Studio"}
@@ -706,9 +705,11 @@ export function DocumentPdfModal({
               {!removeBranding && (
                 <div className="border-t border-slate-200 pt-6 mt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div className="flex items-center gap-2.5">
-                    <div className="h-6 w-6 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                      C
-                    </div>
+                    <img
+                      src="/logo.png"
+                      alt="Centralee Logo"
+                      className="h-6 w-auto object-contain block shrink-0"
+                    />
                     <div className="text-left">
                       <span className="font-bold text-xs text-slate-900 tracking-tight block">
                         Centralee Executive Studio
