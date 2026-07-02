@@ -255,3 +255,21 @@ Verification:
 - Red proposal/invoice tests reproduced missing sent-email hooks.
 - Green pipeline suite: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run test -w @centralee/worker -- pipeline.test.ts` passed with 42 tests.
 - Green ZeptoMail host test: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run test -w @centralee/worker -- zeptomail.test.ts` passed.
+- Full Worker suite after ZeptoMail wiring: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run test -w @centralee/worker` passed with 8 files / 74 tests.
+- Worker typecheck after ZeptoMail wiring: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run typecheck -w @centralee/worker` passed.
+- Root verification before deploy:
+  - `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm test` passed.
+  - `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run typecheck` passed.
+  - `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH npm run build` passed with the existing large web chunk warning.
+  - `git diff --check` passed.
+
+Deployment:
+
+- Uploaded `ZEPTOMAIL_API_KEY` to the configured Worker secret store for `centralee-freelancer-api`.
+- Verified remote Worker secret names include `ZEPTOMAIL_API_KEY`.
+- Deployment command used: `PATH=/home/primal/.local/node-v24.14.1-linux-x64/bin:$PATH ./deploy.sh "chore: wire zeptomail workspace email"`.
+- Worker deployed: `centralee-freelancer-api`, version `765e625f-b368-4b65-aaed-e7ad411a3342`, URL `https://centralee-freelancer-api.humancentralee.workers.dev`.
+- Web Pages deployment preview: `https://e235b865.app-centralee.pages.dev`.
+- Landing Pages deployment preview: `https://66c6bceb.landing-centralee.pages.dev`.
+- Deploy script committed changes as `ad76bc8 chore: wire zeptomail workspace email`.
+- Deployed Worker health smoke check: `GET https://centralee-freelancer-api.humancentralee.workers.dev/health` returned HTTP 200 with `cache-control: no-store`.
