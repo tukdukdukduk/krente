@@ -35,6 +35,7 @@ describe("worker router", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(body.data).toEqual({ ok: true, service: "centralee-freelancer-api" });
     expect(body.requestId).toMatch(/^req_/);
   });
@@ -54,6 +55,30 @@ describe("worker router", () => {
 
   it("requires authorization for session lookup", async () => {
     const response = await routeRequest(new Request("https://apifreelancer.centralee.com/v1/auth/session"), testEnv);
+    const body = await readJson(response);
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(body.error?.code).toBe("missing_authorization");
+  });
+
+  it("does not expose Firestore debug routes", async () => {
+    const response = await routeRequest(new Request("https://apifreelancer.centralee.com/debug/firestore-ping"), testEnv);
+    const body = await readJson(response);
+
+    expect(response.status).toBe(404);
+    expect(body.error?.code).toBe("not_found");
+  });
+
+  it("routes upload signatures through authenticated backend handling", async () => {
+    const response = await routeRequest(
+      new Request("https://apifreelancer.centralee.com/v1/uploads/imagekit-signature", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ context: "avatar" })
+      }),
+      testEnv
+    );
     const body = await readJson(response);
 
     expect(response.status).toBe(401);
@@ -148,5 +173,16 @@ describe("worker router", () => {
 
     expect(response.status).toBe(404);
     expect(body.error?.code).toBe("not_found");
+  });
+
+  it("returns internal_error for unexpected route failures", async () => {
+    const response = await routeRequest(
+      new Request("https://apifreelancer.centralee.com/v1/public/projects/apoorvdesigns/orbit-site"),
+      testEnv
+    );
+    const body = await readJson(response);
+
+    expect(response.status).toBe(500);
+    expect(body.error?.code).toBe("internal_error");
   });
 });

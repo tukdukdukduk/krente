@@ -88,6 +88,8 @@ npx wrangler secret put BREVO_API_KEY -c apps/worker/wrangler.toml
 npx wrangler secret put FIREBASE_CLIENT_EMAIL -c apps/worker/wrangler.toml
 npx wrangler secret put FIREBASE_PRIVATE_KEY -c apps/worker/wrangler.toml
 npx wrangler secret put FIREBASE_WEB_API_KEY -c apps/worker/wrangler.toml
+npx wrangler secret put IMAGEKIT_PRIVATE_KEY -c apps/worker/wrangler.toml
+npx wrangler secret put ZEPTOMAIL_API_KEY -c apps/worker/wrangler.toml
 ```
 
 Use `auth@auth.centralee.com` as the verified Brevo sender for account and

@@ -818,8 +818,56 @@ describe("growth routes", () => {
     );
   });
 
+  it("rejects duplicate meeting confirmation before creating another calendar event", async () => {
+    const store = createStore({
+      listMeetings: vi.fn().mockResolvedValue([
+        {
+          id: "meeting_1",
+          projectId: "project_1",
+          projectName: "Orbit Site",
+          projectSlug: "orbit-site",
+          clientName: "Client X",
+          clientEmail: "client@example.com",
+          requestedStartAt: "2026-07-01T10:00:00.000Z",
+          requestedEndAt: "2026-07-01T11:00:00.000Z",
+          requestedTimezone: "Asia/Kolkata",
+          status: "confirmed",
+          googleMeetUrl: "https://meet.google.com/test-room"
+        }
+      ]),
+      confirmMeeting: vi.fn()
+    });
+    const createCalendarMeeting = vi.fn();
+
+    const response = await routeGrowthRequest(request("/v1/meetings/meeting_1/confirm", { method: "POST" }), env, {
+      ...authDependencies,
+      store,
+      createCalendarMeeting
+    });
+    const body = await readJson(response);
+
+    expect(response.status).toBe(400);
+    expect(body.error?.code).toBe("validation_error");
+    expect(createCalendarMeeting).not.toHaveBeenCalled();
+    expect(store.confirmMeeting).not.toHaveBeenCalled();
+  });
+
   it("emails the client when a freelancer declines a meeting", async () => {
     const store = createStore({
+      listMeetings: vi.fn().mockResolvedValue([
+        {
+          id: "meeting_1",
+          projectId: "project_1",
+          projectName: "Orbit Site",
+          projectSlug: "orbit-site",
+          clientName: "Client X",
+          clientEmail: "client@example.com",
+          requestedStartAt: "2026-07-01T10:00:00.000Z",
+          requestedEndAt: "2026-07-01T11:00:00.000Z",
+          requestedTimezone: "Asia/Kolkata",
+          status: "pending"
+        }
+      ]),
       declineMeeting: vi.fn().mockResolvedValue({
         id: "meeting_1",
         projectId: "project_1",
@@ -849,6 +897,56 @@ describe("growth routes", () => {
         to: "client@example.com"
       })
     );
+  });
+
+  it("returns not found for missing meeting declines", async () => {
+    const store = createStore({
+      listMeetings: vi.fn().mockResolvedValue([]),
+      declineMeeting: vi.fn()
+    });
+
+    const response = await routeGrowthRequest(request("/v1/meetings/missing/decline", { method: "POST" }), env, {
+      ...authDependencies,
+      store
+    });
+    const body = await readJson(response);
+
+    expect(response.status).toBe(404);
+    expect(body.error?.code).toBe("not_found");
+    expect(store.declineMeeting).not.toHaveBeenCalled();
+  });
+
+  it("rejects duplicate meeting declines", async () => {
+    const store = createStore({
+      listMeetings: vi.fn().mockResolvedValue([
+        {
+          id: "meeting_1",
+          projectId: "project_1",
+          projectName: "Orbit Site",
+          projectSlug: "orbit-site",
+          clientName: "Client X",
+          clientEmail: "client@example.com",
+          requestedStartAt: "2026-07-01T10:00:00.000Z",
+          requestedEndAt: "2026-07-01T11:00:00.000Z",
+          requestedTimezone: "Asia/Kolkata",
+          status: "declined"
+        }
+      ]),
+      declineMeeting: vi.fn()
+    });
+    const sendMeetingEmail = vi.fn();
+
+    const response = await routeGrowthRequest(request("/v1/meetings/meeting_1/decline", { method: "POST" }), env, {
+      ...authDependencies,
+      store,
+      sendMeetingEmail
+    });
+    const body = await readJson(response);
+
+    expect(response.status).toBe(400);
+    expect(body.error?.code).toBe("validation_error");
+    expect(store.declineMeeting).not.toHaveBeenCalled();
+    expect(sendMeetingEmail).not.toHaveBeenCalled();
   });
 
   it("creates lead sources with paid or unpaid acquisition metadata", async () => {

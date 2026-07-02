@@ -66,6 +66,29 @@ function sessionFrom(user: VerifiedFirebaseUser, profile: Awaited<ReturnType<Aut
   };
 }
 
+async function createImageKitSignature(env: Env) {
+  if (!env.IMAGEKIT_PRIVATE_KEY) {
+    throw new Error("ImageKit signing is not configured.");
+  }
+
+  const token = crypto.randomUUID();
+  const expire = Math.floor(Date.now() / 1000) + 60 * 30;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(env.IMAGEKIT_PRIVATE_KEY),
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"]
+  );
+  const signatureBuffer = await crypto.subtle.sign("HMAC", key, encoder.encode(token + expire));
+  const signature = Array.from(new Uint8Array(signatureBuffer))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+
+  return { token, expire, signature };
+}
+
 export async function routeAuthRequest(request: Request, env: Env, dependencies: AuthRouteDependencies = {}): Promise<Response> {
   const url = new URL(request.url);
   const createEmailActionLink = dependencies.createEmailActionLink ?? defaultCreateEmailActionLink;
@@ -195,6 +218,16 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
       return errorResponse("validation_error", "Choose a valid username.", 400);
     }
 
+    const existingProfile = await store.getProfile(user.uid);
+
+    if (existingProfile?.username) {
+      if (existingProfile.username === parsed.data.username) {
+        return jsonResponse(sessionFrom(user, existingProfile));
+      }
+
+      return errorResponse("username_unavailable", "Username cannot be changed after workspace creation.", 409);
+    }
+
     try {
       const profile = await store.saveUsername({ ...user, username: parsed.data.username });
       return jsonResponse(sessionFrom(user, profile));
@@ -231,25 +264,34 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     }
   }
 
-  if (url.pathname === "/v1/auth/imagekit-auth" && request.method === "GET") {
-    const token = crypto.randomUUID();
-    const expire = Math.floor(Date.now() / 1000) + 60 * 30; // 30 minutes
-    const privateKey = "private_C7tbra5z51Mrp4JRRRrOKWRv18E=";
-    
-    const encoder = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(privateKey),
-      { name: "HMAC", hash: "SHA-1" },
-      false,
-      ["sign"]
-    );
-    const signatureBuffer = await crypto.subtle.sign("HMAC", key, encoder.encode(token + expire));
-    const signature = Array.from(new Uint8Array(signatureBuffer))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
+  if (url.pathname === "/v1/auth/imagekit-auth" || url.pathname === "/v1/uploads/imagekit-signature") {
+    const expectedMethod = url.pathname === "/v1/auth/imagekit-auth" ? "GET" : "POST";
 
-    return jsonResponse({ token, expire, signature });
+    if (request.method !== expectedMethod) {
+      return errorResponse("method_not_allowed", `Use ${expectedMethod} for ImageKit upload signatures.`, 405);
+    }
+
+    try {
+      return jsonResponse(await createImageKitSignature(env));
+    } catch (err) {
+      console.error("[auth/imagekit-signature] config error:", err instanceof Error ? err.message : err);
+      return errorResponse("provider_error", "Image uploads are not configured right now.", 502);
+    }
+  }
+
+  const postOnlyAuthRoutes = new Set([
+    "/v1/auth/onboarding/profile",
+    "/v1/auth/onboarding/freelancer-type",
+    "/v1/auth/onboarding/username",
+    "/v1/auth/onboarding/complete"
+  ]);
+
+  if (postOnlyAuthRoutes.has(url.pathname)) {
+    return errorResponse("method_not_allowed", "Use POST for this auth route.", 405);
+  }
+
+  if (url.pathname.startsWith("/v1/auth/usernames/")) {
+    return errorResponse("method_not_allowed", "Use GET for username availability checks.", 405);
   }
 
   return errorResponse("not_found", "Auth route not found.", 404, { path: url.pathname });

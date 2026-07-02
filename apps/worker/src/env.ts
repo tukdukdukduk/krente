@@ -11,4 +11,5 @@ export interface Env {
   WORKSPACE_EMAIL_FROM: string;
   GOOGLE_CALENDAR_ID: string;
   GOOGLE_CALENDAR_DELEGATED_USER?: string;
+  IMAGEKIT_PRIVATE_KEY?: string;
 }

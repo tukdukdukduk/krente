@@ -7,6 +7,7 @@ export type ApiErrorCode =
   | "validation_error"
   | "username_unavailable"
   | "provider_error"
+  | "internal_error"
   | "not_implemented";
 
 export function createRequestId() {
@@ -29,6 +30,7 @@ export function jsonResponse<T>(data: T, init: ResponseInit = {}) {
       ...init,
       headers: {
         "content-type": "application/json",
+        "cache-control": "no-store",
         ...corsHeaders,
         ...init.headers
       }
@@ -52,6 +54,7 @@ export function errorResponse(code: ApiErrorCode, message: string, status: numbe
       status,
       headers: {
         "content-type": "application/json",
+        "cache-control": "no-store",
         ...corsHeaders
       }
     }

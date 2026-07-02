@@ -210,18 +210,32 @@ async function getDocument(env: Env, path: string) {
 }
 
 async function listDocuments(env: Env, path: string) {
-  const response = await firestoreFetch(env, `/${path}?pageSize=100`);
+  const documents: FirestoreDocument[] = [];
+  let pageToken: string | undefined;
 
-  if (response.status === 404) {
-    return [];
-  }
+  do {
+    const searchParams = new URLSearchParams({ pageSize: "100" });
 
-  if (!response.ok) {
-    throw new Error(`Firestore list ${path} failed with ${response.status}`);
-  }
+    if (pageToken) {
+      searchParams.set("pageToken", pageToken);
+    }
 
-  const body = (await response.json()) as { documents?: FirestoreDocument[] };
-  return body.documents ?? [];
+    const response = await firestoreFetch(env, `/${path}?${searchParams.toString()}`);
+
+    if (response.status === 404) {
+      return documents;
+    }
+
+    if (!response.ok) {
+      throw new Error(`Firestore list ${path} failed with ${response.status}`);
+    }
+
+    const body = (await response.json()) as { documents?: FirestoreDocument[]; nextPageToken?: string };
+    documents.push(...(body.documents ?? []));
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+
+  return documents;
 }
 
 async function commit(env: Env, writes: unknown[]) {
@@ -1828,12 +1842,14 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async getPublicProjectPortal(workspaceId, projectSlugValue) {
-      const [projects, settings, workspaceDocument] = await Promise.all([
-        this.listProjects(workspaceId),
+      const [projectDocuments, settings, workspaceDocument] = await Promise.all([
+        listDocuments(env, `workspaces/${workspaceId}/projects`),
         this.getInvoiceSettings(workspaceId),
         getWorkspaceDocument(env, workspaceId)
       ]);
-      const project = projects.find((item) => projectSlug(item.name) === projectSlugValue);
+      const project = projectDocuments
+        .map(projectFromDocument)
+        .find((item) => item.status !== "archived" && projectSlug(item.name) === projectSlugValue);
 
       if (!project) {
         return null;
@@ -1868,6 +1884,18 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         throw new Error("Proposal link not found.");
       }
 
+      if (proposal.status === "accepted") {
+        return proposal;
+      }
+
+      if (proposal.status === "declined") {
+        throw new Error("This proposal has already been declined.");
+      }
+
+      if (proposal.status === "archived") {
+        throw new Error("This proposal is no longer available.");
+      }
+
       return this.updateProposal(workspaceId, proposalId, "public_proposal", { status: "accepted" });
     },
 
@@ -1876,6 +1904,18 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
       if (!proposal) {
         throw new Error("Proposal link not found.");
+      }
+
+      if (proposal.status === "declined") {
+        return proposal;
+      }
+
+      if (proposal.status === "accepted") {
+        throw new Error("This proposal has already been accepted.");
+      }
+
+      if (proposal.status === "archived") {
+        throw new Error("This proposal is no longer available.");
       }
 
       return this.updateProposal(workspaceId, proposalId, "public_proposal", { status: "declined" });
@@ -2049,6 +2089,11 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     async confirmMeeting(workspaceId, meetingId, userId, googleMeetUrl) {
       const now = new Date().toISOString();
       const current = await requireMeeting(env, workspaceId, meetingId);
+
+      if (current.status !== "pending") {
+        throw new Error(`Meeting ${meetingId} is already ${current.status}`);
+      }
+
       const allMeetings = await this.listMeetings(workspaceId);
       const confirmedStart = new Date(current.requestedStartAt).getTime();
       const confirmedEnd = new Date(current.requestedEndAt).getTime();
@@ -2097,6 +2142,11 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
     async declineMeeting(workspaceId, meetingId, userId) {
       const now = new Date().toISOString();
+      const current = await requireMeeting(env, workspaceId, meetingId);
+
+      if (current.status !== "pending") {
+        throw new Error(`Meeting ${meetingId} is already ${current.status}`);
+      }
 
       await commit(env, [
         patchWrite(env, `workspaces/${workspaceId}/meetings/${meetingId}`, {

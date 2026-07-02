@@ -749,6 +749,12 @@ export async function routeGrowthRequest(
         return errorResponse("not_found", "Meeting not found.", 404);
       }
 
+      if (currentMeeting.status !== "pending") {
+        return errorResponse("validation_error", "Only pending meetings can be confirmed.", 400, {
+          status: currentMeeting.status
+        });
+      }
+
       const recipient = await store.getWorkspaceNotificationRecipient(workspaceId);
 
       if (!user.email) {
@@ -822,6 +828,18 @@ export async function routeGrowthRequest(
     if (parts[0] === "v1" && parts[1] === "meetings" && parts[2] && parts[3] === "decline" && parts.length === 4) {
       if (request.method !== "POST") {
         return errorResponse("method_not_allowed", "Use POST for meeting declines.", 405);
+      }
+
+      const currentMeeting = (await store.listMeetings(workspaceId)).find((meeting) => meeting.id === parts[2]);
+
+      if (!currentMeeting) {
+        return errorResponse("not_found", "Meeting not found.", 404);
+      }
+
+      if (currentMeeting.status !== "pending") {
+        return errorResponse("validation_error", "Only pending meetings can be declined.", 400, {
+          status: currentMeeting.status
+        });
       }
 
       const declinedMeeting = meetingNotificationSchema.parse(await store.declineMeeting(workspaceId, parts[2], user.uid));
