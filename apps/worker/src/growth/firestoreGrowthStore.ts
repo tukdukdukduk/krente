@@ -1806,6 +1806,38 @@ async function listAllLeadSources(env: Env, workspaceId: string) {
   return documents.map(sourceFromDocument);
 }
 
+type GrowthCacheEntry<T> = {
+  data: T;
+  expiresAt: number;
+};
+
+const GROWTH_CACHE_TTL_MS = 10_000;
+const growthCache = new Map<string, GrowthCacheEntry<unknown>>();
+
+function getGrowthCached<T>(key: string): T | undefined {
+  const entry = growthCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    growthCache.delete(key);
+    return undefined;
+  }
+  return entry.data as T;
+}
+
+function setGrowthCached<T>(key: string, data: T): T {
+  growthCache.set(key, { data, expiresAt: Date.now() + GROWTH_CACHE_TTL_MS });
+  return data;
+}
+
+function invalidateGrowthCache(workspaceId: string) {
+  const prefix = `${workspaceId}:`;
+  for (const key of growthCache.keys()) {
+    if (key.startsWith(prefix)) {
+      growthCache.delete(key);
+    }
+  }
+}
+
 export function createFirestoreGrowthStore(env: Env): GrowthStore {
   return {
     async getWorkspaceNotificationRecipient(workspaceId) {
@@ -2140,6 +2172,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async getDashboardSummary(workspaceId) {
+      const cacheKey = `${workspaceId}:dashboard`;
+      const cached = getGrowthCached<DashboardSummary>(cacheKey);
+      if (cached) return cached;
+
       const [clients, invoices, projects, pipeline, reminders, meetingDocuments] = await Promise.all([
         this.listClients(workspaceId),
         this.listInvoices(workspaceId),
@@ -2248,11 +2284,16 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async listInvoices(workspaceId) {
+      const cacheKey = `${workspaceId}:invoices`;
+      const cached = getGrowthCached<Invoice[]>(cacheKey);
+      if (cached) return cached;
+
       const documents = await listDocuments(env, `workspaces/${workspaceId}/invoices`);
-      return documents
+      const result = documents
         .map(invoiceFromDocument)
         .filter((invoice) => invoice.status !== "void")
         .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      return setGrowthCached(cacheKey, result);
     },
 
     async createInvoice(workspaceId, userId, input) {
@@ -2447,6 +2488,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async getMoneySummary(workspaceId) {
+      const cacheKey = `${workspaceId}:money`;
+      const cached = getGrowthCached<MoneySummary>(cacheKey);
+      if (cached) return cached;
+
       const [invoices, leads, pipeline, entries, accounts] = await Promise.all([
         this.listInvoices(workspaceId),
         this.listLeads(workspaceId),
@@ -2602,6 +2647,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async getCrmSummary(workspaceId) {
+      const cacheKey = `${workspaceId}:crm`;
+      const cached = getGrowthCached<CrmSummary>(cacheKey);
+      if (cached) return cached;
+
       const [clients, leads, pipeline, projects, invoices, contracts, moneyEntries, meetingDocuments] = await Promise.all([
         this.listClients(workspaceId),
         this.listLeads(workspaceId),
@@ -2728,12 +2777,17 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async listProjects(workspaceId) {
+      const cacheKey = `${workspaceId}:projects`;
+      const cached = getGrowthCached<Project[]>(cacheKey);
+      if (cached) return cached;
+
       const documents = await listDocuments(env, `workspaces/${workspaceId}/projects`);
 
-      return documents
+      const result = documents
         .map(projectFromDocument)
         .filter((project) => project.status !== "archived")
         .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      return setGrowthCached(cacheKey, result);
     },
 
     async createProject(workspaceId, userId, input) {
@@ -2764,6 +2818,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return requireProject(env, workspaceId, projectId);
     },
 
@@ -2838,6 +2893,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return requireProject(env, workspaceId, projectId);
     },
 
@@ -2870,6 +2926,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async listClients(workspaceId) {
+      const cacheKey = `${workspaceId}:clients`;
+      const cached = getGrowthCached<ClientSummary>(cacheKey);
+      if (cached) return cached;
+
       const documents = await listDocuments(env, `workspaces/${workspaceId}/clients`);
       const clients = documents
         .map(clientSummaryFromDocument)
@@ -3056,11 +3116,19 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async listSourceSpendSummary(workspaceId, month) {
+      const cacheKey = `${workspaceId}:spendSummary:${month}`;
+      const cached = getGrowthCached<SourceSpendSummary>(cacheKey);
+      if (cached) return cached;
+
       const sources = await listAllLeadSources(env, workspaceId);
+      const plansPerSource = await Promise.all(
+        sources.map((source) => this.listSourceSpendPlans(workspaceId, source.id))
+      );
       const items: SourceSpendSummary["items"] = [];
 
-      for (const source of sources) {
-        const plans = await this.listSourceSpendPlans(workspaceId, source.id);
+      for (let i = 0; i < sources.length; i++) {
+        const source = sources[i];
+        const plans = plansPerSource[i];
         const totalPlanned = plans.reduce((sum, plan) => sum + occurrenceCountForMonth(plan, month) * plan.amount, 0);
 
         if (totalPlanned > 0 || plans.length > 0) {
@@ -3073,15 +3141,20 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         }
       }
 
-      return {
+      const result: SourceSpendSummary = {
         month,
         currency: "INR",
         totalPlanned: items.reduce((sum, item) => sum + item.totalPlanned, 0),
         items: items.sort((a, b) => b.totalPlanned - a.totalPlanned)
       };
+      return setGrowthCached(cacheKey, result);
     },
 
     async getPipelineSourcePerformance(workspaceId): Promise<PipelineSourcePerformance> {
+      const cacheKey = `${workspaceId}:pipelinePerf`;
+      const cached = getGrowthCached<PipelineSourcePerformance>(cacheKey);
+      if (cached) return cached;
+
       const [sources, leads, projects, clientDocuments] = await Promise.all([
         this.listLeadSources(workspaceId),
         this.listPipeline(workspaceId),
@@ -3201,7 +3274,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         .filter((row) => row.roas !== null)
         .sort((left, right) => (right.roas ?? 0) - (left.roas ?? 0))[0];
 
-      return {
+      const result: PipelineSourcePerformance = {
         window: {
           label: "last_3_months",
           startMonth: months[0],
@@ -3225,22 +3298,33 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })),
         rows
       };
+      return setGrowthCached(cacheKey, result);
     },
 
     async listLeads(workspaceId) {
+      const cacheKey = `${workspaceId}:leads`;
+      const cached = getGrowthCached<Lead[]>(cacheKey);
+      if (cached) return cached;
+
       const documents = await listDocuments(env, `workspaces/${workspaceId}/leads`);
-      return documents
+      const result = documents
         .map(leadFromDocument)
         .filter((lead) => lead.leadStatus !== "archived")
         .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      return setGrowthCached(cacheKey, result);
     },
 
     async listProposals(workspaceId) {
+      const cacheKey = `${workspaceId}:proposals`;
+      const cached = getGrowthCached<Proposal[]>(cacheKey);
+      if (cached) return cached;
+
       const documents = await listDocuments(env, `workspaces/${workspaceId}/proposals`);
-      return documents
+      const result = documents
         .map(proposalFromDocument)
         .filter((proposal) => proposal.status !== "archived")
         .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+      return setGrowthCached(cacheKey, result);
     },
 
     async createProposal(workspaceId, userId, input) {
@@ -3404,12 +3488,17 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async listPipeline(workspaceId) {
+      const cacheKey = `${workspaceId}:pipeline`;
+      const cached = getGrowthCached<Lead[]>(cacheKey);
+      if (cached) return cached;
+
       const documents = await listDocuments(env, `workspaces/${workspaceId}/leads`);
 
-      return documents
+      const result = documents
         .map(leadFromDocument)
         .filter((lead) => lead.leadStatus !== "archived" && lead.pipelineStatus !== "not_started")
         .sort((a, b) => (b.enteredPipelineAt ?? "").localeCompare(a.enteredPipelineAt ?? ""));
+      return setGrowthCached(cacheKey, result);
     },
 
     async updatePipelineLead(workspaceId, leadId, userId, input) {
