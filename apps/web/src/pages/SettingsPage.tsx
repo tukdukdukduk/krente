@@ -2,6 +2,25 @@ import type { InvoiceSettings } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch } from "../lib/apiClient";
+import {
+  Building2,
+  CreditCard,
+  Receipt,
+  Calendar,
+  Sparkles,
+  Save,
+  Plus,
+  Trash2,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  ShieldCheck,
+  Globe,
+  Mail,
+  Phone,
+  MapPin,
+  HelpCircle
+} from "lucide-react";
 
 const emptySettings: InvoiceSettings = {
   businessName: "",
@@ -26,12 +45,14 @@ export function SettingsPage() {
   const [settings, setSettings] = useState<InvoiceSettings>(emptySettings);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const hasGoogleProvider = firebaseUser ? firebaseUser.providerData.some((provider) => provider.providerId === "google.com") : true;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const hasGoogleProvider = firebaseUser
+    ? firebaseUser.providerData.some((provider) => provider.providerId === "google.com")
+    : true;
 
   useEffect(() => {
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     apiGet<InvoiceSettings>("/v1/settings", token)
       .then((response) => {
@@ -67,6 +88,13 @@ export function SettingsPage() {
     }));
   }
 
+  function removePaymentMethod(index: number) {
+    setSettings((current) => ({
+      ...current,
+      paymentMethods: current.paymentMethods.filter((_, methodIndex) => methodIndex !== index)
+    }));
+  }
+
   function updateTaxRate(index: number, key: keyof InvoiceSettings["taxRates"][number], value: string | number) {
     setSettings((current) => ({
       ...current,
@@ -76,12 +104,26 @@ export function SettingsPage() {
     }));
   }
 
+  function removeTaxRate(index: number) {
+    setSettings((current) => ({
+      ...current,
+      taxRates: current.taxRates.filter((_, rateIndex) => rateIndex !== index)
+    }));
+  }
+
   function updateMeetingAvailability(index: number, key: keyof InvoiceSettings["meetingAvailability"][number], value: string) {
     setSettings((current) => ({
       ...current,
       meetingAvailability: current.meetingAvailability.map((window, windowIndex) =>
         windowIndex === index ? { ...window, [key]: value } : window
       )
+    }));
+  }
+
+  function removeAvailabilityWindow(index: number) {
+    setSettings((current) => ({
+      ...current,
+      meetingAvailability: current.meetingAvailability.filter((_, windowIndex) => windowIndex !== index)
     }));
   }
 
@@ -131,12 +173,11 @@ export function SettingsPage() {
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) {
-      return;
-    }
+    if (!token) return;
 
     setError("");
     setStatus("");
+    setIsSubmitting(true);
 
     try {
       const saved = await apiPatch<InvoiceSettings>("/v1/settings", settings, token);
@@ -147,224 +188,514 @@ export function SettingsPage() {
         taxRates: saved.taxRates ?? [],
         meetingAvailability: saved.meetingAvailability ?? []
       });
-      setStatus("Settings saved.");
+      setStatus("Settings saved successfully!");
+      setTimeout(() => setStatus(""), 4000);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save settings.");
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Settings</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          Manage reusable billing details, invoice defaults, tax labels, and the payment methods invoices can expose.
-        </p>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Payment methods</p>
-          <p className="mt-3 text-2xl font-semibold">{metrics.paymentMethods}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Tax defaults</p>
-          <p className="mt-3 text-2xl font-semibold">{metrics.taxRates}</p>
-        </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Default due days</p>
-          <p className="mt-3 text-2xl font-semibold">{settings.defaultDueDays}</p>
-        </div>
-      </div>
-
-      <form className="grid gap-4 rounded-md border border-line bg-white p-4" onSubmit={saveSettings}>
+    <section className="space-y-8 pb-16">
+      {/* Header & Main Save Trigger */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
         <div>
-          <h3 className="text-lg font-semibold">Billing profile</h3>
-          <p className="mt-1 text-sm text-neutral-500">
-            These values prefill invoices, but every invoice can still be edited before it is saved or sent.
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <Sparkles className="h-3 w-3" /> Workspace Studio
+            </span>
+          </div>
+          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">Settings & Workspace Studio</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Configure reusable billing profiles, invoice defaults, payment methods, tax labels, and client meeting availability.
           </p>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="grid gap-2 text-sm">
-            <span>Legal name</span>
-            <input aria-label="Legal name" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("legalName", event.target.value)} value={settings.legalName ?? ""} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Business name</span>
-            <input aria-label="Business name" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("businessName", event.target.value)} value={settings.businessName ?? ""} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Contact name</span>
-            <input aria-label="Contact name" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("contactName", event.target.value)} value={settings.contactName ?? ""} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Billing email</span>
-            <input aria-label="Billing email" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("email", event.target.value)} type="email" value={settings.email ?? ""} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Phone</span>
-            <input aria-label="Phone" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("phone", event.target.value)} value={settings.phone ?? ""} />
-          </label>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            form="settings-form"
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            {isSubmitting ? "Saving..." : "Save Settings"}
+          </button>
         </div>
+      </div>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            aria-label="I work alone"
-            checked={settings.worksSolo}
-            onChange={(event) => updateField("worksSolo", event.target.checked)}
-            type="checkbox"
-          />
-          <span>I work alone</span>
-        </label>
-
-        <label className="grid gap-2 text-sm">
-          <span>Address</span>
-          <textarea aria-label="Address" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("address", event.target.value)} value={settings.address ?? ""} />
-        </label>
-
-        <div className="grid gap-3 md:grid-cols-4">
-          <label className="grid gap-2 text-sm">
-            <span>Currency</span>
-            <input aria-label="Currency" className="rounded border border-line px-3 py-2" maxLength={3} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} value={settings.currency} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Invoice prefix</span>
-            <input aria-label="Invoice prefix" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("invoicePrefix", event.target.value)} value={settings.invoicePrefix} />
-          </label>
-          <label className="grid gap-2 text-sm">
-            <span>Default due days</span>
-            <input aria-label="Default due days" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => updateField("defaultDueDays", Number(event.target.value) || 0)} type="number" value={settings.defaultDueDays} />
-          </label>
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
+          </button>
         </div>
+      ) : null}
 
-        <label className="grid gap-2 text-sm">
-          <span>Default notes</span>
-          <textarea aria-label="Default notes" className="rounded border border-line px-3 py-2" onChange={(event) => updateField("defaultNotes", event.target.value)} value={settings.defaultNotes ?? ""} />
-        </label>
+      {status ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700 flex items-center justify-between animate-in fade-in">
+          <span className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" /> {status}
+          </span>
+          <button onClick={() => setStatus("")} className="text-emerald-500 hover:text-emerald-700">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
 
-        <div className="grid gap-3 rounded border border-line p-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h4 className="font-medium">Payment methods</h4>
-              <p className="text-sm text-neutral-500">These methods are available for selection on each invoice.</p>
+      {/* 4 Primary Executive KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Payment Methods</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
+              <CreditCard className="h-4 w-4" />
             </div>
-            <button className="rounded border border-line px-3 py-2 text-sm" onClick={addPaymentMethod} type="button">
-              Add payment method
-            </button>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-foreground">{metrics.paymentMethods}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Active collection channels</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Tax Defaults</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600">
+              <Receipt className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-foreground">{metrics.taxRates}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Configured tax rates</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Default Due Days</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600">
+              <Clock className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold tracking-tight text-foreground">{settings.defaultDueDays} Days</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Invoice payment terms</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Google Integration</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className={`text-sm font-extrabold px-2.5 py-0.5 rounded-full ${hasGoogleProvider ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"}`}>
+              {hasGoogleProvider ? "Google Meet Ready" : "Setup Required"}
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Client scheduling sync</p>
+        </div>
+      </div>
+
+      <form id="settings-form" className="space-y-8" onSubmit={saveSettings}>
+        {/* SECTION 1: BILLING & BUSINESS PROFILE */}
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+          <div className="flex items-center justify-between border-b border-border/60 pb-4">
+            <div>
+              <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                <Building2 className="h-5 w-5 text-primary" /> Billing & Business Profile
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Primary business entity information prefilled on invoices and legal contracts.
+              </p>
+            </div>
           </div>
 
-          {settings.paymentMethods.map((method, index) => (
-            <div className="grid gap-3 md:grid-cols-3" key={method.id}>
-              <label className="grid gap-2 text-sm">
-                <span>Payment method label</span>
-                <input aria-label="Payment method label" className="rounded border border-line px-3 py-2" onChange={(event) => updatePaymentMethod(index, "label", event.target.value)} value={method.label} />
-              </label>
-              <label className="grid gap-2 text-sm">
-                <span>Payment method type</span>
-                <select aria-label="Payment method type" className="rounded border border-line px-3 py-2" onChange={(event) => updatePaymentMethod(index, "type", event.target.value)} value={method.type}>
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="upi">UPI</option>
-                  <option value="paypal">PayPal</option>
-                  <option value="card">Card</option>
-                  <option value="cash">Cash</option>
-                  <option value="other">Other</option>
-                </select>
-              </label>
-              <label className="grid gap-2 text-sm">
-                <span>Payment method details</span>
-                <input aria-label="Payment method details" className="rounded border border-line px-3 py-2" onChange={(event) => updatePaymentMethod(index, "details", event.target.value)} value={method.details} />
-              </label>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid gap-3 rounded border border-line p-3">
-          <div className="flex items-center justify-between gap-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <h4 className="font-medium">Tax defaults</h4>
-              <p className="text-sm text-neutral-500">Reusable labels and rates that invoices can snapshot at creation time.</p>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Legal Business Name</label>
+              <input
+                value={settings.legalName ?? ""}
+                onChange={(e) => updateField("legalName", e.target.value)}
+                placeholder="e.g. Acme Legal Solutions Pvt Ltd"
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
             </div>
-            <button className="rounded border border-line px-3 py-2 text-sm" onClick={addTaxRate} type="button">
-              Add tax rate
-            </button>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Brand / Trading Name</label>
+              <input
+                value={settings.businessName ?? ""}
+                onChange={(e) => updateField("businessName", e.target.value)}
+                placeholder="e.g. Acme Studio"
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Contact Name</label>
+              <input
+                value={settings.contactName ?? ""}
+                onChange={(e) => updateField("contactName", e.target.value)}
+                placeholder="e.g. Alex Rivera"
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Billing Email</label>
+              <input
+                type="email"
+                value={settings.email ?? ""}
+                onChange={(e) => updateField("email", e.target.value)}
+                placeholder="e.g. billing@acme.com"
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Phone Number</label>
+              <input
+                value={settings.phone ?? ""}
+                onChange={(e) => updateField("phone", e.target.value)}
+                placeholder="e.g. +91 9876543210"
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div className="flex items-center pt-5">
+              <label className="flex items-center gap-2.5 text-xs font-semibold text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.worksSolo}
+                  onChange={(e) => updateField("worksSolo", e.target.checked)}
+                  className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+                />
+                <span>Independent Solo Operator / Freelancer</span>
+              </label>
+            </div>
           </div>
 
-          {settings.taxRates.map((rate, index) => (
-            <div className="grid gap-3 md:grid-cols-2" key={rate.id}>
-              <label className="grid gap-2 text-sm">
-                <span>Tax label</span>
-                <input aria-label="Tax label" className="rounded border border-line px-3 py-2" onChange={(event) => updateTaxRate(index, "label", event.target.value)} value={rate.label} />
-              </label>
-              <label className="grid gap-2 text-sm">
-                <span>Tax rate</span>
-                <input aria-label="Tax rate" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => updateTaxRate(index, "rate", Number(event.target.value) || 0)} type="number" value={rate.rate} />
-              </label>
-            </div>
-          ))}
-        </div>
-
-        <div className="grid gap-3 rounded border border-line p-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h4 className="font-medium">Meeting availability</h4>
-              <p className="text-sm text-neutral-500">Choose when clients can request meetings from the project portal.</p>
-            </div>
-            <button className="rounded border border-line px-3 py-2 text-sm" onClick={addAvailabilityWindow} type="button">
-              Add availability window
-            </button>
-          </div>
-
-          {!hasGoogleProvider ? (
-            <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              Add a Google login to enable meetings and automatic Google Meet scheduling.
-            </p>
-          ) : null}
-
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              aria-label="Enable meeting booking"
-              checked={settings.meetingBookingEnabled}
-              disabled={!hasGoogleProvider}
-              onChange={(event) => updateField("meetingBookingEnabled", event.target.checked)}
-              type="checkbox"
+          <div>
+            <label className="text-xs font-semibold text-foreground mb-1 block">Registered Business Address</label>
+            <textarea
+              rows={2}
+              value={settings.address ?? ""}
+              onChange={(e) => updateField("address", e.target.value)}
+              placeholder="Full physical office address, tax registration, and city"
+              className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
-            <span>Enable meeting booking</span>
-          </label>
-
-          {settings.meetingAvailability.map((window, index) => (
-            <div className="grid gap-3 md:grid-cols-3" key={window.id}>
-              <label className="grid gap-2 text-sm">
-                <span>Meeting day</span>
-                <select aria-label="Meeting day" className="rounded border border-line px-3 py-2" onChange={(event) => updateMeetingAvailability(index, "day", event.target.value)} value={window.day}>
-                  <option value="monday">Monday</option>
-                  <option value="tuesday">Tuesday</option>
-                  <option value="wednesday">Wednesday</option>
-                  <option value="thursday">Thursday</option>
-                  <option value="friday">Friday</option>
-                  <option value="saturday">Saturday</option>
-                  <option value="sunday">Sunday</option>
-                </select>
-              </label>
-              <label className="grid gap-2 text-sm">
-                <span>Start time</span>
-                <input aria-label="Start time" className="rounded border border-line px-3 py-2" onChange={(event) => updateMeetingAvailability(index, "startTime", event.target.value)} type="time" value={window.startTime} />
-              </label>
-              <label className="grid gap-2 text-sm">
-                <span>End time</span>
-                <input aria-label="End time" className="rounded border border-line px-3 py-2" onChange={(event) => updateMeetingAvailability(index, "endTime", event.target.value)} type="time" value={window.endTime} />
-              </label>
-            </div>
-          ))}
+          </div>
         </div>
 
-        {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        {status ? <p className="text-sm text-green-700">{status}</p> : null}
+        {/* SECTION 2: INVOICE & TAX DEFAULTS */}
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+          <div className="flex items-center justify-between border-b border-border/60 pb-4">
+            <div>
+              <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                <Receipt className="h-5 w-5 text-blue-600" /> Invoice Defaults & Tax Rates
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Standard terms, invoice prefixes, tax rates, and default note presets.
+              </p>
+            </div>
+          </div>
 
-        <div className="flex justify-end">
-          <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-white" type="submit">
-            Save settings
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Default Currency</label>
+              <input
+                maxLength={3}
+                value={settings.currency}
+                onChange={(e) => updateField("currency", e.target.value.toUpperCase())}
+                placeholder="INR"
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs font-mono uppercase text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Invoice Prefix</label>
+              <input
+                value={settings.invoicePrefix}
+                onChange={(e) => updateField("invoicePrefix", e.target.value)}
+                placeholder="INV"
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs font-mono uppercase text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-foreground mb-1 block">Default Due Days</label>
+              <input
+                type="number"
+                min="0"
+                value={settings.defaultDueDays}
+                onChange={(e) => updateField("defaultDueDays", Number(e.target.value) || 0)}
+                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-foreground mb-1 block">Default Terms & Payment Notes</label>
+            <textarea
+              rows={2}
+              value={settings.defaultNotes ?? ""}
+              onChange={(e) => updateField("defaultNotes", e.target.value)}
+              placeholder="e.g. Payment due within 7 days. Late payments subject to 2% monthly interest fee."
+              className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+
+          {/* Tax Rates Sub-List */}
+          <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-xs text-foreground flex items-center gap-1.5">
+                <Receipt className="h-4 w-4 text-blue-600" /> Configured Tax Rates ({settings.taxRates.length})
+              </h4>
+              <button
+                type="button"
+                onClick={addTaxRate}
+                className="inline-flex items-center gap-1 rounded-lg bg-background border border-border px-3 py-1 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                <Plus className="h-3.5 w-3.5" /> Add Tax Rate
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {settings.taxRates.map((rate, index) => (
+                <div key={rate.id} className="grid gap-3 sm:grid-cols-2 items-center p-3 rounded-xl border border-border/60 bg-card text-xs">
+                  <div>
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Tax Label</label>
+                    <input
+                      value={rate.label}
+                      onChange={(e) => updateTaxRate(index, "label", e.target.value)}
+                      placeholder="e.g. GST (18%) or VAT"
+                      className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1">
+                      <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Tax Rate (%)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={rate.rate}
+                        onChange={(e) => updateTaxRate(index, "rate", Number(e.target.value) || 0)}
+                        className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground"
+                      />
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => removeTaxRate(index)}
+                      className="p-2 text-rose-600 hover:text-rose-700 mt-5"
+                      title="Remove tax rate"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {settings.taxRates.length === 0 && (
+                <p className="text-xs text-muted-foreground py-2">No custom tax rates configured.</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* SECTION 3: PAYMENT METHODS */}
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+          <div className="flex items-center justify-between border-b border-border/60 pb-4">
+            <div>
+              <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                <CreditCard className="h-5 w-5 text-emerald-600" /> Payment Collection Channels
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Bank account details, UPI IDs, PayPal links, or card processing instructions exposed on invoices.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={addPaymentMethod}
+              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
+            >
+              <Plus className="h-4 w-4" /> Add Payment Method
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {settings.paymentMethods.map((method, index) => (
+              <div key={method.id} className="grid gap-3 sm:grid-cols-3 items-start p-4 rounded-xl border border-border/60 bg-muted/20 text-xs">
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Method Label</label>
+                  <input
+                    value={method.label}
+                    onChange={(e) => updatePaymentMethod(index, "label", e.target.value)}
+                    placeholder="e.g. HDFC Bank Account or UPI"
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Method Type</label>
+                  <select
+                    value={method.type}
+                    onChange={(e) => updatePaymentMethod(index, "type", e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground capitalize"
+                  >
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="upi">UPI ID</option>
+                    <option value="paypal">PayPal</option>
+                    <option value="card">Card Payment</option>
+                    <option value="cash">Cash</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Payment Instructions / Details</label>
+                    <input
+                      value={method.details}
+                      onChange={(e) => updatePaymentMethod(index, "details", e.target.value)}
+                      placeholder="Account No, IFSC code, or VPA link"
+                      className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => removePaymentMethod(index)}
+                    className="p-2 text-rose-600 hover:text-rose-700 mt-5"
+                    title="Remove payment method"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {settings.paymentMethods.length === 0 && (
+              <p className="text-xs text-muted-foreground py-2">No payment methods added. Invoices will use default notes.</p>
+            )}
+          </div>
+        </div>
+
+        {/* SECTION 4: CLIENT MEETING AVAILABILITY */}
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+          <div className="flex items-center justify-between border-b border-border/60 pb-4">
+            <div>
+              <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                <Calendar className="h-5 w-5 text-purple-600" /> Client Meeting Booking Hub
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Configure weekly availability windows for client consultation requests.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={addAvailabilityWindow}
+              className="inline-flex items-center gap-1 rounded-xl bg-purple-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-purple-700"
+            >
+              <Plus className="h-4 w-4" /> Add Availability Window
+            </button>
+          </div>
+
+          {!hasGoogleProvider && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-800 flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>Connect a Google login to automatically schedule Google Meet video calls.</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between p-3 rounded-xl border border-border/60 bg-muted/20">
+            <label className="flex items-center gap-3 text-xs font-bold text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.meetingBookingEnabled}
+                disabled={!hasGoogleProvider}
+                onChange={(e) => updateField("meetingBookingEnabled", e.target.checked)}
+                className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
+              />
+              <span>Enable Client Meeting Requests in Project Portal</span>
+            </label>
+          </div>
+
+          <div className="space-y-3">
+            {settings.meetingAvailability.map((window, index) => (
+              <div key={window.id} className="grid gap-3 sm:grid-cols-3 items-center p-3.5 rounded-xl border border-border/60 bg-card text-xs">
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Day of Week</label>
+                  <select
+                    value={window.day}
+                    onChange={(e) => updateMeetingAvailability(index, "day", e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground capitalize"
+                  >
+                    <option value="monday">Monday</option>
+                    <option value="tuesday">Tuesday</option>
+                    <option value="wednesday">Wednesday</option>
+                    <option value="thursday">Thursday</option>
+                    <option value="friday">Friday</option>
+                    <option value="saturday">Saturday</option>
+                    <option value="sunday">Sunday</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Start Time</label>
+                  <input
+                    type="time"
+                    value={window.startTime}
+                    onChange={(e) => updateMeetingAvailability(index, "startTime", e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">End Time</label>
+                    <input
+                      type="time"
+                      value={window.endTime}
+                      onChange={(e) => updateMeetingAvailability(index, "endTime", e.target.value)}
+                      className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => removeAvailabilityWindow(index)}
+                    className="p-2 text-rose-600 hover:text-rose-700 mt-5"
+                    title="Remove window"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {settings.meetingAvailability.length === 0 && (
+              <p className="text-xs text-muted-foreground py-2">No meeting availability windows defined.</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-4">
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground shadow-lg hover:bg-primary/90 transition-all duration-200 active:scale-95 disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            {isSubmitting ? "Saving Settings..." : "Save Workspace Settings"}
           </button>
         </div>
       </form>
