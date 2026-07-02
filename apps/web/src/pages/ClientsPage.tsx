@@ -354,7 +354,7 @@ export function ClientsPage() {
   return (
     <section className="space-y-8 pb-12">
       {/* Header & Primary Action */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="clients-header">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
@@ -369,6 +369,7 @@ export function ClientsPage() {
 
         <div className="flex items-center gap-2 shrink-0">
           <button
+            data-tour="clients-create"
             onClick={openComposer}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
             type="button"
@@ -448,7 +449,7 @@ export function ClientsPage() {
       {/* Main Grid: Data Table & Revenue Mix Donut */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(18rem,0.9fr)]">
         {/* Main Data Table */}
-        <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden flex flex-col justify-between">
+        <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden flex flex-col justify-between" data-tour="clients-directory">
           <div>
             {/* Toolbar */}
             <div className="p-5 border-b border-border/60 space-y-4">
@@ -641,7 +642,7 @@ export function ClientsPage() {
         </div>
 
         {/* Revenue Mix Analytics Card */}
-        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4 h-fit">
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4 h-fit" data-tour="clients-analytics">
           <div>
             <h3 className="text-base font-bold text-foreground flex items-center gap-2">
               <PieChartIcon className="h-4 w-4 text-primary" /> Revenue Contribution Mix

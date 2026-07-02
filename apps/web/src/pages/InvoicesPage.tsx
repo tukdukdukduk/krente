@@ -409,7 +409,7 @@ export function InvoicesPage() {
   return (
     <section className="space-y-6">
       {/* EXECUTIVE HEADER */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-5" data-tour="invoices-header">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-blue-600 uppercase">
             <Receipt className="h-3.5 w-3.5" /> Billing & Revenue Operations
@@ -421,6 +421,7 @@ export function InvoicesPage() {
         </div>
 
         <button
+          data-tour="invoices-create"
           onClick={() => {
             setError("");
             setIsCreateModalOpen(true);
@@ -493,7 +494,7 @@ export function InvoicesPage() {
       </div>
 
       {/* SEARCH & STATUS FILTER TOOLBAR */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" data-tour="invoices-toolbar">
         {/* Status Filter Pills */}
         <div className="flex flex-wrap items-center gap-1.5">
           {[
@@ -533,7 +534,7 @@ export function InvoicesPage() {
       </div>
 
       {/* INVOICES DATA TABLE */}
-      <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden">
+      <div className="rounded-2xl border border-border/80 bg-card shadow-xs overflow-hidden" data-tour="invoices-table">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="border-b border-border/60 bg-muted/30 font-semibold text-muted-foreground">

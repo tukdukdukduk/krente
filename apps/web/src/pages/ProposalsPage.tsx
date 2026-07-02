@@ -385,7 +385,7 @@ export function ProposalsPage() {
   return (
     <section className="space-y-8 pb-12">
       {/* Header & Primary Action Button */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="proposals-header">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
@@ -399,6 +399,7 @@ export function ProposalsPage() {
         </div>
 
         <button
+          data-tour="proposals-create"
           onClick={() => {
             resetForm();
             setIsWizardOpen(true);
@@ -481,7 +482,7 @@ export function ProposalsPage() {
       </div>
 
       {/* Bonsai-Style Template Carousel Quick Start */}
-      <div className="space-y-3">
+      <div className="space-y-3" data-tour="proposals-templates">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
@@ -553,7 +554,7 @@ export function ProposalsPage() {
       ) : null}
 
       {/* Main Content Table Card */}
-      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden" data-tour="proposals-table">
         {/* Table Toolbar */}
         <div className="p-5 border-b border-border/60 space-y-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

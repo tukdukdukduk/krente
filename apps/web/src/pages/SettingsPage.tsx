@@ -274,7 +274,7 @@ export function SettingsPage() {
   return (
     <section className="space-y-8 pb-16">
       {/* Header & Main Save Trigger */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="settings-header">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
@@ -289,6 +289,7 @@ export function SettingsPage() {
 
         <div className="flex items-center gap-2 shrink-0">
           <button
+            data-tour="settings-save"
             form="settings-form"
             type="submit"
             disabled={isSubmitting}
@@ -379,7 +380,7 @@ export function SettingsPage() {
 
       <form id="settings-form" className="space-y-8" onSubmit={saveSettings}>
         {/* SECTION 1: BILLING & BUSINESS PROFILE */}
-        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5" data-tour="settings-profile">
           <div className="flex items-center justify-between border-b border-border/60 pb-4">
             <div>
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">
@@ -737,7 +738,7 @@ export function SettingsPage() {
         </div>
 
         {/* SECTION 4: CLIENT MEETING AVAILABILITY */}
-        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5" data-tour="settings-booking">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-4">
             <div>
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">

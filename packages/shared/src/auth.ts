@@ -104,7 +104,6 @@ export const authSessionSchema = z.object({
       onboardingStatus: z.enum(["needs_profile", "needs_freelancer_type", "needs_username", "needs_avatar", "complete"]),
       freelancerType: freelancerTypeSchema.optional(),
       username: z.string().nullable(),
-      dashboardIntroSeen: z.boolean().optional(),
       name: z.string().optional(),
       gender: z.string().optional(),
       dob: z.string().optional(),

@@ -259,7 +259,7 @@ export function PaymentsPage() {
   return (
     <section className="space-y-8 pb-12">
       {/* Header & Quick Action Launcher */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="payments-header">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
@@ -274,6 +274,7 @@ export function PaymentsPage() {
 
         <div className="flex items-center gap-2 shrink-0">
           <button
+            data-tour="payments-create"
             onClick={() => setIsEntryModalOpen(true)}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
             type="button"
@@ -354,7 +355,7 @@ export function PaymentsPage() {
       </div>
 
       {/* ECOSYSTEM FINANCIAL INTELLIGENCE PANEL */}
-      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
+      <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4" data-tour="payments-radar">
         <div className="flex items-center justify-between border-b border-border/60 pb-3">
           <div className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-primary" />
@@ -508,7 +509,7 @@ export function PaymentsPage() {
       {/* Main Transaction Ledger Table & General Ledger Side Panel */}
       <div className="grid gap-8 lg:grid-cols-3">
         {/* Transaction Ledger Table (Span 2) */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="lg:col-span-2 space-y-4" data-tour="payments-ledger">
           <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
             {/* Toolbar */}
             <div className="p-5 border-b border-border/60 space-y-4">

@@ -358,7 +358,7 @@ export function ContractsPage() {
   return (
     <section className="space-y-8 pb-12">
       {/* Header & Primary Action */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="contracts-header">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
@@ -373,6 +373,7 @@ export function ContractsPage() {
 
         <div className="flex items-center gap-2 shrink-0">
           <button
+            data-tour="contracts-create"
             onClick={openComposer}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
             type="button"
@@ -393,7 +394,7 @@ export function ContractsPage() {
       ) : null}
 
       {/* 4 Executive KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="contracts-metrics">
         <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Agreements</span>
@@ -452,7 +453,7 @@ export function ContractsPage() {
       </div>
 
       {/* Main Contracts Table & Search Toolbar */}
-      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden" data-tour="contracts-table">
         {/* Table Toolbar */}
         <div className="p-5 border-b border-border/60 space-y-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

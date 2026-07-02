@@ -1,12 +1,14 @@
 import { appRoutes } from "@centralee/config";
-import { Navigate, NavLink, Outlet } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
 import { LogOut, Settings } from "lucide-react";
 import { Button } from "../ui/button";
 import { motion } from "framer-motion";
+import { PageTour } from "../tour/PageTour";
 
 export function AppLayout() {
   const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return <main className="grid min-h-screen place-items-center bg-background text-foreground">Loading workspace...</main>;
@@ -84,7 +86,9 @@ export function AppLayout() {
           </motion.div>
         </div>
       </main>
+      {session?.user.uid && appRoutes.some((route) => route.path === location.pathname) ? (
+        <PageTour route={location.pathname as (typeof appRoutes)[number]["path"]} userId={session.user.uid} />
+      ) : null}
     </div>
   );
 }
-

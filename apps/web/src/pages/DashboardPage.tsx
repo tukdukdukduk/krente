@@ -22,7 +22,6 @@ import {
   CheckCircle2,
   XCircle,
   ExternalLink,
-  Sparkles,
   FolderKanban,
   ShieldCheck,
   FileText,
@@ -128,39 +127,6 @@ const quickActions = [
   }
 ] as const;
 
-const dashboardIntroSteps = [
-  {
-    eyebrow: "Command center",
-    title: "Welcome to your dashboard",
-    description: "This page is your daily operating surface. It brings together urgent business signals, upcoming work, and the fastest paths into the rest of the workspace.",
-    bullets: ["Start here each day to see what needs attention first.", "Use the top actions to jump straight into calendar, task, or reminder workflows."]
-  },
-  {
-    eyebrow: "Navigation",
-    title: "Quick actions move you into the right workflow",
-    description: "The shortcut cards under the header are the fastest route into projects, invoices, pipeline, and contracts. Treat them as your high-frequency launchers.",
-    bullets: ["Projects for delivery work and deadlines.", "Invoices for billing follow-up and collections.", "Pipeline and contracts for active sales and approvals."]
-  },
-  {
-    eyebrow: "Revenue snapshot",
-    title: "Metrics tell you what changed",
-    description: "The stats row is for fast scanning, not deep analysis. It shows client load, invoice pressure, pipeline value, meeting volume, and what is due this week.",
-    bullets: ["Check overdue revenue first when you need to protect cash flow.", "Use due-this-week and upcoming meetings to plan your day."]
-  },
-  {
-    eyebrow: "Priority feed",
-    title: "Urgent and upcoming panels show what happens next",
-    description: "The middle section splits immediate action from chronological planning. Urgent items surface risks, while the agenda keeps upcoming commitments in order.",
-    bullets: ["Urgent Attention Radar highlights overdue and high-priority items.", "Upcoming Chronological Agenda shows the next events across projects, invoices, reminders, and meetings."]
-  },
-  {
-    eyebrow: "Task and reminder desk",
-    title: "Tasks, reminders, and calendar keep work moving",
-    description: "The lower modules are for lightweight execution. Tasks help you track work, reminders feed the dashboard timeline, and the calendar gives date-level inspection.",
-    bullets: ["Use reminders when something should appear on the dashboard timeline.", "Use tasks for personal execution checklists inside the workspace."]
-  }
-] as const;
-
 function formatINR(value: number) {
   return `₹${value.toLocaleString("en-IN")}`;
 }
@@ -250,7 +216,7 @@ function withDerivedSlices(summary: DashboardSummary): DashboardSummary {
 }
 
 export function DashboardPage() {
-  const { token, session, refreshSession } = useAuth();
+  const { token, session } = useAuth();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   type DashboardPriority = DashboardEvent["priority"];
 
@@ -260,11 +226,6 @@ export function DashboardPage() {
   const [taskFilter, setTaskFilter] = useState<"all" | "pending" | "completed">("all");
   const [error, setError] = useState("");
   const [hoveredDate, setHoveredDate] = useState("");
-  const [isIntroOpen, setIsIntroOpen] = useState(false);
-  const [introStepIndex, setIntroStepIndex] = useState(0);
-  const [isCompletingIntro, setIsCompletingIntro] = useState(false);
-  const [introDismissedLocally, setIntroDismissedLocally] = useState(false);
-  
   // Modals
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
@@ -282,20 +243,6 @@ export function DashboardPage() {
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskPriority, setTaskPriority] = useState<"high" | "medium" | "low">("medium");
   const [taskCategory, setTaskCategory] = useState("Project");
-
-  useEffect(() => {
-    setIntroDismissedLocally(false);
-  }, [session?.user.uid]);
-
-  useEffect(() => {
-    if (session?.profile?.dashboardIntroSeen === false && !introDismissedLocally) {
-      setIsIntroOpen(true);
-      setIntroStepIndex(0);
-      return;
-    }
-
-    setIsIntroOpen(false);
-  }, [introDismissedLocally, session?.profile?.dashboardIntroSeen]);
 
   useEffect(() => {
     if (!token) return;
@@ -467,26 +414,6 @@ export function DashboardPage() {
     }
   }
 
-  async function completeDashboardIntro() {
-    if (!token) return;
-
-    setError("");
-    setIsCompletingIntro(true);
-
-    try {
-      setIntroDismissedLocally(true);
-      setIsIntroOpen(false);
-      await apiPost("/v1/auth/dashboard-intro/complete", {}, token);
-      await refreshSession();
-    } catch (err) {
-      setIntroDismissedLocally(false);
-      setIsIntroOpen(true);
-      setError(err instanceof Error ? err.message : "Could not save dashboard intro progress.");
-    } finally {
-      setIsCompletingIntro(false);
-    }
-  }
-
   function getEventBadgeColor(type: string) {
     switch (type) {
       case "invoice":
@@ -504,13 +431,10 @@ export function DashboardPage() {
     }
   }
 
-  const introStep = dashboardIntroSteps[introStepIndex];
-  const isLastIntroStep = introStepIndex === dashboardIntroSteps.length - 1;
-
   return (
     <section className="space-y-8 pb-12">
       {/* Header & Quick Action Launcher */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="dashboard-header">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
@@ -526,7 +450,7 @@ export function DashboardPage() {
         </div>
 
         {/* Action Controls & Calendar Trigger */}
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap" data-tour="dashboard-actions">
           {/* Calendar Trigger Button */}
           <button
             onClick={() => setIsCalendarModalOpen(true)}
@@ -572,7 +496,7 @@ export function DashboardPage() {
       ) : null}
 
       {/* 4 Navigation Shortcut Launchers */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="dashboard-shortcuts">
         {quickActions.map((action) => {
           const Icon = action.icon;
           return (
@@ -595,7 +519,7 @@ export function DashboardPage() {
       </div>
 
       {/* 6 Executive Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" data-tour="dashboard-metrics">
         <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Active Clients</span>
           <div className="mt-2 flex items-baseline justify-between">
@@ -702,7 +626,7 @@ export function DashboardPage() {
       )}
 
       {/* Operational Radar Grid (Urgent Items vs Upcoming Agenda) */}
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 lg:grid-cols-2" data-tour="dashboard-feed">
         {/* Urgent Items Radar */}
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
@@ -789,7 +713,7 @@ export function DashboardPage() {
       </div>
 
       {/* DUAL MODULE: TASKS & REMINDERS (SIDE BY SIDE) */}
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 lg:grid-cols-2" data-tour="dashboard-workspace">
         {/* TASKS MODULE */}
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
@@ -945,94 +869,6 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
-
-      {/* OPERATIONAL CALENDAR DIALOG MODAL */}
-      <Dialog open={isIntroOpen}>
-        <DialogContent className="sm:max-w-2xl rounded-3xl border-border bg-card p-0 shadow-2xl" showCloseButton={false}>
-          <div className="border-b border-border/60 bg-gradient-to-br from-primary/10 via-background to-amber-50/80 p-6">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-[0.28em] text-primary">{introStep.eyebrow}</span>
-                <DialogTitle className="mt-2 text-2xl font-extrabold text-foreground">{introStep.title}</DialogTitle>
-                <DialogDescription className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-                  {introStep.description}
-                </DialogDescription>
-              </div>
-              <div className="rounded-2xl border border-primary/20 bg-background/80 px-3 py-2 text-right shadow-sm">
-                <div className="text-[10px] font-bold uppercase tracking-[0.24em] text-muted-foreground">Step</div>
-                <div className="mt-1 text-lg font-extrabold text-foreground">
-                  {introStepIndex + 1}
-                  <span className="text-sm text-muted-foreground">/{dashboardIntroSteps.length}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-6 p-6">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {introStep.bullets.map((bullet) => (
-                <div key={bullet} className="rounded-2xl border border-border/70 bg-muted/30 p-4 text-sm text-foreground">
-                  <div className="flex items-start gap-3">
-                    <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                    <p className="leading-6">{bullet}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2">
-              {dashboardIntroSteps.map((step, index) => (
-                <span
-                  key={step.title}
-                  className={`h-2.5 rounded-full transition-all ${index === introStepIndex ? "w-8 bg-primary" : "w-2.5 bg-border"}`}
-                />
-              ))}
-            </div>
-
-            <div className="flex flex-col-reverse gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <button
-                type="button"
-                onClick={() => void completeDashboardIntro()}
-                disabled={isCompletingIntro}
-                className="text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Skip tour
-              </button>
-
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={() => setIntroStepIndex((current) => Math.max(current - 1, 0))}
-                  disabled={introStepIndex === 0 || isCompletingIntro}
-                  className="inline-flex items-center justify-center rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Back
-                </button>
-
-                {isLastIntroStep ? (
-                  <button
-                    type="button"
-                    onClick={() => void completeDashboardIntro()}
-                    disabled={isCompletingIntro}
-                    className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isCompletingIntro ? "Saving..." : "Start exploring"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIntroStepIndex((current) => Math.min(current + 1, dashboardIntroSteps.length - 1))}
-                    disabled={isCompletingIntro}
-                    className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Next
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* OPERATIONAL CALENDAR DIALOG MODAL */}
       <Dialog open={isCalendarModalOpen} onOpenChange={setIsCalendarModalOpen}>

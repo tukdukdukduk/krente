@@ -10,7 +10,6 @@ export type AuthProfile = {
   dob?: string;
   freelancerType?: FreelancerType;
   username: string | null;
-  dashboardIntroSeen?: boolean;
   avatarUrl?: string;
 };
 
@@ -27,7 +26,6 @@ export type AuthStore = {
     username: string;
   }): Promise<AuthProfile>;
   completeAvatar(uid: string, avatarUrl?: string): Promise<AuthProfile>;
-  markDashboardIntroSeen(uid: string): Promise<AuthProfile>;
 };
 
 type FirestoreValue =
@@ -75,28 +73,19 @@ function readNumber(fields: Record<string, FirestoreValue> | undefined, key: str
   return value && "integerValue" in value ? Number(value.integerValue) : undefined;
 }
 
-function readBoolean(fields: Record<string, FirestoreValue> | undefined, key: string) {
-  const value = fields?.[key];
-  return value && "booleanValue" in value ? value.booleanValue : undefined;
-}
-
 function profileFromDocument(document: FirestoreDocument | null): AuthProfile | null {
   if (!document?.fields) {
     return null;
   }
 
-  const onboardingStatus =
-    (readString(document.fields, "onboardingStatus") as AuthProfile["onboardingStatus"] | undefined) ?? "needs_profile";
-  const dashboardIntroSeen = readBoolean(document.fields, "dashboardIntroSeen");
-
   return {
-    onboardingStatus,
+    onboardingStatus:
+      (readString(document.fields, "onboardingStatus") as AuthProfile["onboardingStatus"] | undefined) ?? "needs_profile",
     name: readString(document.fields, "name"),
     gender: readString(document.fields, "gender"),
     dob: readString(document.fields, "dob"),
     freelancerType: readString(document.fields, "freelancerType") as FreelancerType | undefined,
     username: readString(document.fields, "username") ?? null,
-    dashboardIntroSeen: dashboardIntroSeen ?? (onboardingStatus === "complete"),
     avatarUrl: readString(document.fields, "avatarUrl")
   };
 }
@@ -239,7 +228,6 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
           freelancerType: stringValue(existing?.freelancerType),
           onboardingStatus: { stringValue: onboardingStatus },
           username: stringValue(existing?.username),
-          dashboardIntroSeen: { booleanValue: existing?.dashboardIntroSeen ?? false },
           avatarUrl: stringValue(existing?.avatarUrl)
         })
       ]);
@@ -252,7 +240,6 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         freelancerType: existing?.freelancerType,
         username: existing?.username ?? null,
         onboardingStatus,
-        dashboardIntroSeen: existing?.dashboardIntroSeen ?? false,
         avatarUrl: existing?.avatarUrl
       };
 
@@ -271,7 +258,6 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
           freelancerType: { stringValue: freelancerType },
           onboardingStatus: { stringValue: "needs_username" },
           username: stringValue(existing?.username),
-          dashboardIntroSeen: { booleanValue: existing?.dashboardIntroSeen ?? false },
           avatarUrl: stringValue(existing?.avatarUrl)
         })
       ]);
@@ -284,7 +270,6 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         freelancerType,
         username: existing?.username ?? null,
         onboardingStatus: "needs_username",
-        dashboardIntroSeen: existing?.dashboardIntroSeen ?? false,
         avatarUrl: existing?.avatarUrl
       };
 
@@ -325,7 +310,6 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
           username: { stringValue: input.username },
           workspaceId: { stringValue: input.username },
           onboardingStatus: { stringValue: "needs_avatar" },
-          dashboardIntroSeen: { booleanValue: existing?.dashboardIntroSeen ?? false },
           updatedAt: { stringValue: now },
           avatarUrl: stringValue(existing.avatarUrl)
         }),
@@ -356,7 +340,6 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         freelancerType,
         username: input.username,
         onboardingStatus: "needs_avatar",
-        dashboardIntroSeen: existing?.dashboardIntroSeen ?? false,
         avatarUrl: existing?.avatarUrl
       };
 
@@ -371,8 +354,7 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       }
 
       const fields: Record<string, FirestoreValue> = {
-        onboardingStatus: { stringValue: "complete" },
-        dashboardIntroSeen: { booleanValue: false }
+        onboardingStatus: { stringValue: "complete" }
       };
       if (avatarUrl) {
         fields.avatarUrl = { stringValue: avatarUrl };
@@ -390,32 +372,11 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
         freelancerType: existing.freelancerType,
         username: existing.username,
         onboardingStatus: "complete",
-        dashboardIntroSeen: false,
         avatarUrl: avatarUrl ?? existing.avatarUrl
       };
 
       writeCachedProfile(env, uid, profile);
       setFirebaseCustomClaims(env, uid, { username: existing.username, onboardingStatus: "complete" });
-      return profile;
-    },
-
-    async markDashboardIntroSeen(uid) {
-      const existing = await this.getProfile(uid);
-
-      await commit(env, [patchWrite(env, `users/${uid}`, { dashboardIntroSeen: { booleanValue: true } })]);
-
-      const profile: AuthProfile = {
-        onboardingStatus: existing?.onboardingStatus ?? "needs_profile",
-        name: existing?.name,
-        gender: existing?.gender,
-        dob: existing?.dob,
-        freelancerType: existing?.freelancerType,
-        username: existing?.username ?? null,
-        dashboardIntroSeen: true,
-        avatarUrl: existing?.avatarUrl
-      };
-
-      writeCachedProfile(env, uid, profile);
       return profile;
     }
   };

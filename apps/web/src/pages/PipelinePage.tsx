@@ -414,7 +414,7 @@ export function PipelinePage() {
   return (
     <section className="space-y-8 pb-12">
       {/* Header & Quick Action Launcher */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="pipeline-header">
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
@@ -429,6 +429,7 @@ export function PipelinePage() {
 
         <div className="flex items-center gap-2 shrink-0">
           <button
+            data-tour="pipeline-create"
             onClick={openCreateEditor}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
             type="button"
@@ -510,7 +511,7 @@ export function PipelinePage() {
       </div>
 
       {/* Spend & Revenue Distribution Donut Grid */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2" data-tour="pipeline-charts">
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
             <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
@@ -539,7 +540,7 @@ export function PipelinePage() {
       </div>
 
       {/* Main Channel Performance Matrix Table */}
-      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden" data-tour="pipeline-matrix">
         <div className="p-5 border-b border-border/60 flex items-center justify-between">
           <div>
             <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
