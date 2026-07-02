@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { blockNonNumericKeystrokes } from "../lib/inputValidation";
 import {
   Dialog,
   DialogContent,
@@ -698,10 +699,18 @@ export function PipelinePage() {
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="text-[11px] font-semibold text-muted-foreground mb-1 block">Amount (₹)</label>
+                      <label className="text-[11px] font-semibold text-muted-foreground mb-1 flex items-center justify-between">
+                        <span>Amount (₹)</span>
+                        {createSpendAmount && !isNaN(parseFloat(createSpendAmount)) && parseFloat(createSpendAmount) > 0 ? (
+                          <span className="text-[10px] font-mono font-bold text-emerald-600">
+                            ₹{parseFloat(createSpendAmount).toLocaleString("en-IN")}
+                          </span>
+                        ) : null}
+                      </label>
                       <input
                         type="number"
                         min="0"
+                        onKeyDown={blockNonNumericKeystrokes}
                         value={createSpendAmount}
                         onChange={(e) => setCreateSpendAmount(e.target.value)}
                         className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { blockNonNumericKeystrokes } from "../lib/inputValidation";
 import {
   Dialog,
   DialogContent,
@@ -692,10 +693,18 @@ export function PaymentsPage() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold text-foreground mb-1 block">Amount (₹) *</label>
+                <label className="text-xs font-semibold text-foreground mb-1 flex items-center justify-between">
+                  <span>Amount (₹) *</span>
+                  {amount && !isNaN(parseFloat(amount)) && parseFloat(amount) > 0 ? (
+                    <span className="text-[11px] font-mono font-bold text-emerald-600">
+                      ₹{parseFloat(amount).toLocaleString("en-IN")}
+                    </span>
+                  ) : null}
+                </label>
                 <input
                   type="number"
                   min="0"
+                  onKeyDown={blockNonNumericKeystrokes}
                   required
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}

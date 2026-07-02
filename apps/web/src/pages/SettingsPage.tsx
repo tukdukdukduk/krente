@@ -3,6 +3,15 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch } from "../lib/apiClient";
 import {
+  COUNTRY_CODES,
+  isValidEmail,
+  isValidPhoneNumber,
+  isValidUpiId,
+  isValidPaypal,
+  isValidName,
+  blockNonNumericKeystrokes
+} from "../lib/inputValidation";
+import {
   Building2,
   CreditCard,
   Receipt,
@@ -15,11 +24,7 @@ import {
   XCircle,
   Clock,
   ShieldCheck,
-  Globe,
-  Mail,
-  Phone,
-  MapPin,
-  HelpCircle
+  AlertCircle
 } from "lucide-react";
 
 const emptySettings: InvoiceSettings = {
@@ -46,6 +51,7 @@ export function SettingsPage() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [phoneCountryCode, setPhoneCountryCode] = useState("+91");
 
   const hasGoogleProvider = firebaseUser
     ? firebaseUser.providerData.some((provider) => provider.providerId === "google.com")
@@ -394,6 +400,11 @@ export function SettingsPage() {
                 placeholder="e.g. Acme Legal Solutions Pvt Ltd"
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
+              {settings.legalName && /^\d+$/.test(settings.legalName.trim()) && (
+                <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" /> Name cannot be purely numeric
+                </p>
+              )}
             </div>
 
             <div>
@@ -404,6 +415,11 @@ export function SettingsPage() {
                 placeholder="e.g. Acme Studio"
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
+              {settings.businessName && /^\d+$/.test(settings.businessName.trim()) && (
+                <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" /> Name cannot be purely numeric
+                </p>
+              )}
             </div>
 
             <div>
@@ -414,6 +430,11 @@ export function SettingsPage() {
                 placeholder="e.g. Alex Rivera"
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
+              {settings.contactName && /^\d+$/.test(settings.contactName.trim()) && (
+                <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" /> Name cannot be purely numeric
+                </p>
+              )}
             </div>
 
             <div>
@@ -423,18 +444,50 @@ export function SettingsPage() {
                 value={settings.email ?? ""}
                 onChange={(e) => updateField("email", e.target.value)}
                 placeholder="e.g. billing@acme.com"
-                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 ${
+                  settings.email && !isValidEmail(settings.email)
+                    ? "border-rose-300 focus:ring-rose-500/20"
+                    : "border-input focus:ring-primary/20"
+                }`}
               />
+              {settings.email && !isValidEmail(settings.email) && (
+                <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" /> Invalid email format (e.g. user@domain.com)
+                </p>
+              )}
             </div>
 
             <div>
               <label className="text-xs font-semibold text-foreground mb-1 block">Phone Number</label>
-              <input
-                value={settings.phone ?? ""}
-                onChange={(e) => updateField("phone", e.target.value)}
-                placeholder="e.g. +91 9876543210"
-                className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
+              <div className="flex gap-2">
+                <select
+                  value={phoneCountryCode}
+                  onChange={(e) => setPhoneCountryCode(e.target.value)}
+                  className="rounded-xl border border-input bg-background px-2 py-2.5 text-xs font-semibold text-foreground focus:outline-none"
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={`${c.country}-${c.code}`} value={c.code}>
+                      {c.flag} {c.code}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="tel"
+                  value={settings.phone ?? ""}
+                  onChange={(e) => updateField("phone", e.target.value.replace(/[^\d\s-]/g, ""))}
+                  placeholder="9876543210"
+                  className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 ${
+                    settings.phone && !isValidPhoneNumber(settings.phone)
+                      ? "border-rose-300 focus:ring-rose-500/20"
+                      : "border-input focus:ring-primary/20"
+                  }`}
+                />
+              </div>
+              {settings.phone && !isValidPhoneNumber(settings.phone) && (
+                <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                  <AlertCircle className="h-3 w-3" /> Valid phone required (7-15 digits)
+                </p>
+              )}
             </div>
 
             <div className="flex items-center pt-5">
@@ -502,8 +555,9 @@ export function SettingsPage() {
               <input
                 type="number"
                 min="0"
+                onKeyDown={blockNonNumericKeystrokes}
                 value={settings.defaultDueDays}
-                onChange={(e) => updateField("defaultDueDays", Number(e.target.value) || 0)}
+                onChange={(e) => updateField("defaultDueDays", Math.max(0, Number(e.target.value) || 0))}
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
@@ -554,8 +608,9 @@ export function SettingsPage() {
                       <input
                         type="number"
                         min="0"
+                        onKeyDown={blockNonNumericKeystrokes}
                         value={rate.rate}
-                        onChange={(e) => updateTaxRate(index, "rate", Number(e.target.value) || 0)}
+                        onChange={(e) => updateTaxRate(index, "rate", Math.max(0, Number(e.target.value) || 0))}
                         className="w-full rounded-lg border border-input bg-background px-3 py-1.5 text-xs text-foreground"
                       />
                     </div>
@@ -634,9 +689,33 @@ export function SettingsPage() {
                     <input
                       value={method.details}
                       onChange={(e) => updatePaymentMethod(index, "details", e.target.value)}
-                      placeholder="Account No, IFSC code, or VPA link"
-                      className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
+                      placeholder={
+                        method.type === "upi"
+                          ? "e.g. username@upi or 9876543210@paytm"
+                          : method.type === "paypal"
+                          ? "e.g. paypal.me/username or user@paypal.com"
+                          : method.type === "bank_transfer"
+                          ? "e.g. A/C: 1234567890, IFSC: HDFC0001234"
+                          : "Account No, payment link, or instructions"
+                      }
+                      className={`w-full rounded-xl border bg-background px-3 py-2 text-xs text-foreground ${
+                        method.type === "upi" && method.details && !isValidUpiId(method.details)
+                          ? "border-rose-300 focus:ring-rose-500/20"
+                          : method.type === "paypal" && method.details && !isValidPaypal(method.details)
+                          ? "border-rose-300 focus:ring-rose-500/20"
+                          : "border-input"
+                      }`}
                     />
+                    {method.type === "upi" && method.details && !isValidUpiId(method.details) && (
+                      <p className="text-[10px] text-rose-600 mt-1 flex items-center gap-1">
+                        <AlertCircle className="h-3 w-3" /> Standard UPI format: handle@bank (e.g. alex@okaxis)
+                      </p>
+                    )}
+                    {method.type === "paypal" && method.details && !isValidPaypal(method.details) && (
+                      <p className="text-[10px] text-rose-600 mt-1 flex items-center gap-1">
+                        <AlertCircle className="h-3 w-3" /> PayPal format: paypal.me/handle or email@domain.com
+                      </p>
+                    )}
                   </div>
 
                   <button
