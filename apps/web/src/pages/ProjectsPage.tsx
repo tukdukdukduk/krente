@@ -19,6 +19,31 @@ import {
 } from "../components/ui/dialog";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import {
+  FolderKanban,
+  DollarSign,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Search,
+  XCircle,
+  FileText,
+  Receipt,
+  Calendar,
+  Edit3,
+  Trash2,
+  Users,
+  Sparkles,
+  Layers,
+  ListTodo,
+  UserCheck,
+  Building2,
+  Tag,
+  ArrowRight,
+  ShieldCheck,
+  Zap,
+  Check
+} from "lucide-react";
 
 type ComposerMode = "create" | "edit";
 
@@ -66,10 +91,6 @@ function emptyDraft(): ProjectDraft {
   };
 }
 
-function badgeLabel(count: number, singular: string, plural: string) {
-  return `${count} linked ${count === 1 ? singular : plural}`;
-}
-
 function taskDraftFromProject(project: Project): CreateProjectTask[] {
   return project.tasks.map((task) => ({
     title: task.title,
@@ -100,21 +121,21 @@ function draftFromProject(project: Project): ProjectDraft {
   };
 }
 
-function LinkBadge({ count, label }: { count: number; label: string }) {
-  return (
-    <span
-      aria-label={label}
-      className="inline-flex items-center rounded-full border border-line bg-neutral-50 px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-600"
-    >
-      {count}
-    </span>
-  );
+function getAvatarColor(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const h = Math.abs(hash) % 360;
+  return `hsl(${h}, 65%, 45%)`;
 }
 
-function projectTypeSummary(kind: Project["kind"]) {
-  return kind === "client_linked"
-    ? "Tie delivery, value, and linked client records together from the start."
-    : "Track internal or pre-sale work before it belongs to a client record.";
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase();
 }
 
 export function ProjectsPage() {
@@ -127,6 +148,11 @@ export function ProjectsPage() {
   const [composerMode, setComposerMode] = useState<ComposerMode>("create");
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ProjectDraft>(emptyDraft);
+
+  // Search & Status Filter states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeTab, setActiveTab] = useState<string>("all");
+
   const clientsRef = useRef(clients);
   const projectsRef = useRef(projects);
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
@@ -210,6 +236,26 @@ export function ProjectsPage() {
     [activeProjectId, projects]
   );
 
+  // Filtered Projects List
+  const filteredProjects = useMemo(() => {
+    return projects.filter((p) => {
+      const term = searchTerm.toLowerCase().trim();
+      const matchesSearch =
+        !term ||
+        p.name.toLowerCase().includes(term) ||
+        (p.clientName && p.clientName.toLowerCase().includes(term)) ||
+        (p.description && p.description.toLowerCase().includes(term));
+
+      if (!matchesSearch) return false;
+
+      if (activeTab === "active") return p.status === "active";
+      if (activeTab === "on_hold") return p.status === "on_hold";
+      if (activeTab === "completed") return p.status === "completed";
+      if (activeTab === "standalone") return p.kind === "standalone";
+      return true;
+    });
+  }, [projects, searchTerm, activeTab]);
+
   function resetComposer() {
     setDraft(emptyDraft());
     setComposerMode("create");
@@ -220,7 +266,6 @@ export function ProjectsPage() {
 
   function handleComposerOpenChange(nextOpen: boolean) {
     setIsComposerOpen(nextOpen);
-
     if (!nextOpen) {
       resetComposer();
     }
@@ -283,6 +328,12 @@ export function ProjectsPage() {
     });
   }
 
+  function removeDraftTask(index: number) {
+    updateDraft({
+      draftTasks: draft.draftTasks.filter((_, idx) => idx !== index)
+    });
+  }
+
   async function saveProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token) {
@@ -325,6 +376,10 @@ export function ProjectsPage() {
       return;
     }
 
+    if (!window.confirm(`Are you sure you want to delete "${project.name}"?`)) {
+      return;
+    }
+
     setError("");
 
     try {
@@ -339,357 +394,600 @@ export function ProjectsPage() {
     }
   }
 
+  function formatMoney(amount: number, curr = "INR") {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: curr,
+      maximumFractionDigits: 0
+    }).format(amount);
+  }
+
   return (
-    <section className="space-y-8">
-      <div className="rounded-md border border-line bg-white p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
-            <h2 className="mt-2 text-3xl font-semibold">Projects</h2>
-            <p className="mt-3 text-neutral-600">
-              Add project value once and let project revenue flow into pipeline reporting automatically. Linked contracts and invoices stay visible from the project list so delivery and money are not split across pages.
-            </p>
+    <section className="space-y-8 pb-12">
+      {/* Header & Primary Actions */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <FolderKanban className="h-3 w-3" /> Project Delivery Engine
+            </span>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <button
-              className="inline-flex items-center justify-center rounded-md bg-neutral-900 px-4 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-              onClick={openCreateComposer}
-              type="button"
-            >
-              Add project
-            </button>
-            <Link
-              className="inline-flex items-center justify-center rounded-md border border-line bg-white px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-neutral-50"
-              to="/pipeline"
-            >
-              Open pipeline
-            </Link>
-          </div>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Projects</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Track active client deliveries, booked project revenue, task schedules, and linked contract & invoice documents in one unified hub.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={openCreateComposer}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
+            type="button"
+          >
+            <Plus className="h-4 w-4" />
+            Add Project
+          </button>
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Booked revenue</p>
-          <p className="mt-3 text-2xl font-semibold">INR {totals.bookedRevenue}</p>
+      {error ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
+          </button>
         </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Active projects</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.active}</p>
+      ) : null}
+
+      {/* 4 Executive KPI Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Booked Revenue</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
+              <DollarSign className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(totals.bookedRevenue)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Total project worth</p>
         </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Linked contracts</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.linkedContracts}</p>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active Deliveries</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 group-hover:scale-110 transition-transform">
+              <FolderKanban className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.active}</span>
+            <span className="text-xs text-muted-foreground">in-progress</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Active & On-Hold projects</p>
         </div>
-        <div className="rounded-md border border-line bg-white p-4">
-          <p className="text-sm text-neutral-500">Linked invoices</p>
-          <p className="mt-3 text-2xl font-semibold">{totals.linkedInvoices}</p>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Linked Contracts</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 group-hover:scale-110 transition-transform">
+              <FileText className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.linkedContracts}</span>
+            <span className="text-xs text-muted-foreground">attached</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Legal contracts linked</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Linked Invoices</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
+              <Receipt className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.linkedInvoices}</span>
+            <span className="text-xs text-muted-foreground">issued</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Billing invoices tied</p>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-neutral-500">
-            <tr>
-              <th className="p-3">Project</th>
-              <th className="p-3">Client</th>
-              <th className="p-3">Worth</th>
-              <th className="p-3">Deadline</th>
-              <th className="p-3">Delivery</th>
-              <th className="p-3">Links</th>
-              <th className="p-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {projects.map((project) => (
-              <tr className="border-b border-line last:border-0" key={project.id}>
-                <td className="p-3">
-                  <div className="font-medium">{project.name}</div>
-                  <div className="text-neutral-500">{project.status.replace(/_/g, " ")}</div>
-                </td>
-                <td className="p-3">{project.clientName ?? "Standalone"}</td>
-                <td className="p-3">{project.currency} {project.worth}</td>
-                <td className="p-3">{project.dueDate ?? "No deadline"}</td>
-                <td className="p-3">
-                  <div>{project.estimatedHours}h planned</div>
-                  <div className="text-neutral-500">
-                    {project.tasks.length} task{project.tasks.length === 1 ? "" : "s"}
-                  </div>
-                </td>
-                <td className="p-3">
-                  <div className="flex flex-wrap gap-2">
-                    {project.linkedContractCount > 0 ? (
-                      <LinkBadge
-                        count={project.linkedContractCount}
-                        label={badgeLabel(project.linkedContractCount, "contract", "contracts")}
-                      />
-                    ) : null}
-                    {project.linkedInvoiceCount > 0 ? (
-                      <LinkBadge
-                        count={project.linkedInvoiceCount}
-                        label={badgeLabel(project.linkedInvoiceCount, "invoice", "invoices")}
-                      />
-                    ) : null}
-                    {project.linkedContractCount === 0 && project.linkedInvoiceCount === 0 ? (
-                      <span className="text-neutral-500">No linked docs</span>
-                    ) : null}
-                  </div>
-                </td>
-                <td className="p-3">
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className="rounded border border-line px-3 py-2 font-medium text-ink transition-colors hover:bg-neutral-50"
-                      onClick={() => openEditComposer(project)}
-                      type="button"
-                    >
-                      Edit {project.name}
-                    </button>
-                    <button
-                      className="rounded border border-red-200 px-3 py-2 font-medium text-red-700 transition-colors hover:bg-red-50"
-                      onClick={() => archiveProject(project)}
-                      type="button"
-                    >
-                      Delete {project.name}
-                    </button>
-                  </div>
-                </td>
-              </tr>
+      {/* Main Content Card: Data Table & Toolbar */}
+      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+        {/* Table Toolbar */}
+        <div className="p-5 border-b border-border/60 space-y-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {/* Live Search */}
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search projects by title, client name..."
+                className="w-full rounded-xl border border-input bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              />
+              {searchTerm && (
+                <button onClick={() => setSearchTerm("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  <XCircle className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="text-xs text-muted-foreground font-medium">
+              Showing <span className="font-semibold text-foreground">{filteredProjects.length}</span> of {projects.length} projects
+            </div>
+          </div>
+
+          {/* Filter Status Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {[
+              { id: "all", label: `All Projects (${projects.length})` },
+              { id: "active", label: `Active (${projects.filter((p) => p.status === "active").length})` },
+              { id: "on_hold", label: `On Hold (${projects.filter((p) => p.status === "on_hold").length})` },
+              { id: "completed", label: `Completed (${projects.filter((p) => p.status === "completed").length})` },
+              { id: "standalone", label: `Standalone (${projects.filter((p) => p.kind === "standalone").length})` }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all shrink-0 ${
+                  activeTab === tab.id
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
             ))}
-            {projects.length === 0 ? (
+          </div>
+        </div>
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className="bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
               <tr>
-                <td className="p-0" colSpan={7}>
-                  <div className="flex flex-col gap-3 px-4 py-8 text-sm text-neutral-600">
-                    <div>
-                      <p className="font-medium text-ink">No projects yet.</p>
-                      <p className="mt-1">Add a project to capture booked revenue, delivery scope, and linked contract or invoice activity in one place.</p>
-                    </div>
-                    <div>
+                <th className="px-5 py-3.5">Project Name & Status</th>
+                <th className="px-5 py-3.5">Client Account</th>
+                <th className="px-5 py-3.5">Worth</th>
+                <th className="px-5 py-3.5">Deadline</th>
+                <th className="px-5 py-3.5">Delivery Scope</th>
+                <th className="px-5 py-3.5">Linked Documents</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {filteredProjects.map((project) => {
+                const clientName = project.clientName ?? "Standalone Project";
+                const avatarBg = project.clientName ? getAvatarColor(project.clientName) : "hsl(215, 20%, 50%)";
+                const initials = project.clientName ? getInitials(project.clientName) : "SA";
+
+                return (
+                  <tr key={project.id} className="group hover:bg-muted/30 transition-colors">
+                    {/* Project Name & Status */}
+                    <td className="px-5 py-4">
+                      <div className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                        {project.name}
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            project.status === "completed"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40"
+                              : project.status === "on_hold"
+                              ? "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40"
+                              : "bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40"
+                          }`}
+                        >
+                          {project.status === "completed" && <CheckCircle2 className="h-3 w-3" />}
+                          {project.status === "active" && <Clock className="h-3 w-3" />}
+                          {project.status.replace(/_/g, " ").toUpperCase()}
+                        </span>
+
+                        <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                          {project.kind === "client_linked" ? "Client Linked" : "Standalone"}
+                        </span>
+                      </div>
+                    </td>
+
+                    {/* Client Account */}
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-bold text-white text-[10px]"
+                          style={{ backgroundColor: avatarBg }}
+                        >
+                          {initials}
+                        </div>
+                        <span className="text-xs font-semibold text-foreground">{clientName}</span>
+                      </div>
+                    </td>
+
+                    {/* Worth */}
+                    <td className="px-5 py-4 font-mono font-bold text-foreground">
+                      {formatMoney(project.worth, project.currency)}
+                    </td>
+
+                    {/* Deadline */}
+                    <td className="px-5 py-4">
+                      {project.dueDate ? (
+                        <div className="flex items-center gap-1.5 text-xs text-foreground font-medium">
+                          <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>{new Date(project.dueDate).toLocaleDateString()}</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground/60 italic">No deadline</span>
+                      )}
+                    </td>
+
+                    {/* Delivery Scope */}
+                    <td className="px-5 py-4">
+                      <div className="space-y-0.5 text-xs">
+                        <span className="font-semibold text-foreground">{project.estimatedHours}h planned</span>
+                        <div className="text-[11px] text-muted-foreground">
+                          {project.tasks.length} task{project.tasks.length === 1 ? "" : "s"} scheduled
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Linked Documents */}
+                    <td className="px-5 py-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {project.linkedContractCount > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 px-2 py-0.5 rounded-md">
+                            <FileText className="h-3 w-3" /> {project.linkedContractCount} Contract{project.linkedContractCount > 1 ? "s" : ""}
+                          </span>
+                        )}
+                        {project.linkedInvoiceCount > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 px-2 py-0.5 rounded-md">
+                            <Receipt className="h-3 w-3" /> {project.linkedInvoiceCount} Invoice{project.linkedInvoiceCount > 1 ? "s" : ""}
+                          </span>
+                        )}
+                        {project.linkedContractCount === 0 && project.linkedInvoiceCount === 0 && (
+                          <span className="text-xs text-muted-foreground/60 italic">No docs linked</span>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Actions */}
+                    <td className="px-5 py-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => openEditComposer(project)}
+                          aria-label={`Edit ${project.name}`}
+                          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
+                          title="Edit Project Details & Tasks"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => archiveProject(project)}
+                          aria-label={`Delete ${project.name}`}
+                          className="p-1.5 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                          title="Delete Project"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredProjects.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <FolderKanban className="h-8 w-8 text-muted-foreground/50" />
+                      <p className="text-sm font-semibold">No projects found</p>
+                      <p className="text-xs max-w-xs text-muted-foreground">
+                        {searchTerm || activeTab !== "all"
+                          ? "Try adjusting your search query or filter tabs."
+                          : "Click 'Add Project' to create your first project delivery."}
+                      </p>
                       <button
-                        className="rounded border border-line px-3 py-2 font-medium text-ink transition-colors hover:bg-neutral-50"
                         onClick={openCreateComposer}
-                        type="button"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
                       >
-                        Add first project
+                        <Plus className="h-3.5 w-3.5" /> Add First Project
                       </button>
                     </div>
-                  </div>
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
+      {/* CREATE / EDIT PROJECT STUDIO MODAL */}
       <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl rounded-2xl border-border bg-card p-6 shadow-xl">
           <DialogHeader>
-            <DialogTitle>{composerMode === "create" ? "Add project" : "Edit project"}</DialogTitle>
-            <DialogDescription>
-              Capture the project once. Pipeline revenue updates from the saved project value, and linked records stay attached to the project automatically.
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-primary" />
+                {composerMode === "create" ? "Project Studio Builder" : `Edit Project: ${activeProject?.name}`}
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Configure project setup, worth, deadline, and delivery scope tasks.
             </DialogDescription>
           </DialogHeader>
 
-          <form className="grid gap-4" onSubmit={saveProject}>
-            <div className="grid gap-3 rounded border border-line p-4 md:grid-cols-2">
+          <form className="space-y-6 mt-3" onSubmit={saveProject}>
+            {/* Project Type Toggle */}
+            <div className="grid gap-3 sm:grid-cols-2">
               <button
-                aria-pressed={draft.projectType === "client_linked"}
-                className={`rounded border px-4 py-3 text-left text-sm font-semibold transition-colors ${draft.projectType === "client_linked" ? "border-accent bg-accent/5 text-accent" : "border-line text-ink hover:bg-neutral-50"}`}
-                onClick={() => updateDraft({ projectType: "client_linked" })}
                 type="button"
+                aria-pressed={draft.projectType === "client_linked"}
+                onClick={() => updateDraft({ projectType: "client_linked" })}
+                className={`rounded-xl border p-3.5 text-left transition-all ${
+                  draft.projectType === "client_linked"
+                    ? "border-primary bg-primary/5 text-primary font-bold shadow-xs"
+                    : "border-border/80 text-foreground hover:bg-muted/50"
+                }`}
               >
-                Client linked
-                <div className="mt-1 text-xs font-normal text-neutral-500">
-                  {projectTypeSummary("client_linked")}
+                <div className="flex items-center gap-2 text-sm">
+                  <UserCheck className="h-4 w-4" /> Client Linked Delivery
+                </div>
+                <div className="mt-1 text-[11px] font-normal text-muted-foreground">
+                  Attach project directly to a client account for automated contract & invoice tracking.
                 </div>
               </button>
+
               <button
-                aria-pressed={draft.projectType === "standalone"}
-                className={`rounded border px-4 py-3 text-left text-sm font-semibold transition-colors ${draft.projectType === "standalone" ? "border-accent bg-accent/5 text-accent" : "border-line text-ink hover:bg-neutral-50"}`}
-                onClick={() => updateDraft({ projectType: "standalone", clientId: "" })}
                 type="button"
+                aria-pressed={draft.projectType === "standalone"}
+                onClick={() => updateDraft({ projectType: "standalone", clientId: "" })}
+                className={`rounded-xl border p-3.5 text-left transition-all ${
+                  draft.projectType === "standalone"
+                    ? "border-primary bg-primary/5 text-primary font-bold shadow-xs"
+                    : "border-border/80 text-foreground hover:bg-muted/50"
+                }`}
               >
-                Standalone
-                <div className="mt-1 text-xs font-normal text-neutral-500">
-                  {projectTypeSummary("standalone")}
+                <div className="flex items-center gap-2 text-sm">
+                  <Layers className="h-4 w-4 text-indigo-500" /> Standalone Work
+                </div>
+                <div className="mt-1 text-[11px] font-normal text-muted-foreground">
+                  Track internal or pre-sale project work before assigning a client account.
                 </div>
               </button>
             </div>
 
-            <div className="grid gap-3 rounded border border-line p-4">
-              <div>
-                <h3 className="text-base font-semibold">Project setup</h3>
-                <p className="mt-1 text-sm text-neutral-500">
-                  Use this one surface for the client, money, timeline, and delivery notes.
-                </p>
-              </div>
+            {/* Basic Project Setup */}
+            <div className="space-y-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                <FolderKanban className="h-4 w-4 text-primary" /> Basic Project Information
+              </h4>
 
-              {draft.projectType === "client_linked" ? (
-                <label className="grid gap-2 text-sm">
-                  <span>Client</span>
+              {draft.projectType === "client_linked" && (
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Target Client Account *</label>
                   <select
-                    aria-label="Client"
-                    className="rounded border border-line px-3 py-2"
-                    onChange={(event) => updateDraft({ clientId: event.target.value })}
                     required
                     value={draft.clientId}
+                    onChange={(e) => updateDraft({ clientId: e.target.value })}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   >
-                    <option value="">Choose client</option>
-                    {clients.map((client) => (
-                      <option key={client.id} value={client.id}>
-                        {client.name}
+                    <option value="">Choose client...</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.companyName ? `(${c.companyName})` : ""}
                       </option>
                     ))}
                   </select>
-                </label>
-              ) : null}
+                </div>
+              )}
 
-              <div className="grid gap-3 md:grid-cols-3">
-                <label className="grid gap-2 text-sm">
-                  <span>Project name</span>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="sm:col-span-1">
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Project Name *</label>
                   <input
-                    aria-label="Project name"
-                    className="rounded border border-line px-3 py-2"
-                    onChange={(event) => updateDraft({ projectName: event.target.value })}
                     required
                     value={draft.projectName}
+                    onChange={(e) => updateDraft({ projectName: e.target.value })}
+                    placeholder="e.g. Mobile App Redesign"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
-                </label>
-                <label className="grid gap-2 text-sm">
-                  <span>Project worth</span>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Project Worth (INR) *</label>
                   <input
-                    aria-label="Project worth"
-                    className="rounded border border-line px-3 py-2"
-                    min="0"
-                    onChange={(event) => updateDraft({ projectWorth: event.target.value })}
-                    required
                     type="number"
+                    min="0"
+                    required
                     value={draft.projectWorth}
+                    onChange={(e) => updateDraft({ projectWorth: e.target.value })}
+                    placeholder="e.g. 120000"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
-                </label>
-                <label className="grid gap-2 text-sm">
-                  <span>Project deadline</span>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Target Deadline</label>
                   <input
-                    aria-label="Project deadline"
-                    className="rounded border border-line px-3 py-2"
-                    onChange={(event) => updateDraft({ projectDeadline: event.target.value })}
                     type="date"
                     value={draft.projectDeadline}
+                    onChange={(e) => updateDraft({ projectDeadline: e.target.value })}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
-                </label>
+                </div>
               </div>
 
-              <label className="grid gap-2 text-sm">
-                <span>Estimated hours</span>
-                <input
-                  aria-label="Estimated hours"
-                  className="rounded border border-line px-3 py-2"
-                  min="0"
-                  onChange={(event) => updateDraft({ estimatedHours: event.target.value })}
-                  required
-                  type="number"
-                  value={draft.estimatedHours}
-                />
-              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Total Estimated Hours *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={draft.estimatedHours}
+                    onChange={(e) => updateDraft({ estimatedHours: e.target.value })}
+                    placeholder="e.g. 80"
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
 
-              <label className="grid gap-2 text-sm">
-                <span>Description</span>
+                {composerMode === "edit" && (
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Project Status</label>
+                    <select
+                      value={draft.status}
+                      onChange={(e) => updateDraft({ status: e.target.value as any })}
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    >
+                      <option value="active">Active Delivery</option>
+                      <option value="on_hold">On Hold</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Description & Delivery Notes</label>
                 <textarea
-                  aria-label="Description"
-                  className="rounded border border-line px-3 py-2"
-                  onChange={(event) => updateDraft({ description: event.target.value })}
+                  rows={3}
                   value={draft.description}
+                  onChange={(e) => updateDraft({ description: e.target.value })}
+                  placeholder="Summarize project goals, scope, and key deliverables..."
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none text-xs"
                 />
-              </label>
+              </div>
             </div>
 
-            <div className="grid gap-3 rounded border border-line p-3">
-              <div>
-                <h4 className="font-medium">Delivery plan</h4>
-                <p className="mt-1 text-sm text-neutral-500">
-                  Break the project down here so the scope lives beside the money, not in another tool.
-                </p>
+            {/* Delivery Scope & Task Breakdown Builder */}
+            <div className="space-y-4 pt-3 border-t border-border/60">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                <ListTodo className="h-4 w-4 text-emerald-600" /> Delivery Scope & Tasks Builder
+              </h4>
+
+              <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <input
+                      type="text"
+                      placeholder="Task Title (e.g. Database Architecture & Schema)"
+                      value={draft.taskTitle}
+                      onChange={(e) => updateDraft({ taskTitle: e.target.value })}
+                      className="w-full rounded-xl border border-input bg-background px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Est. Hours"
+                      value={draft.taskHours}
+                      onChange={(e) => updateDraft({ taskHours: e.target.value })}
+                      className="w-full rounded-xl border border-input bg-background px-3 py-1.5 text-sm font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <input
+                      type="text"
+                      placeholder="Subtask Title (e.g. User Auth Table)"
+                      value={draft.subtaskTitle}
+                      onChange={(e) => updateDraft({ subtaskTitle: e.target.value })}
+                      className="w-full rounded-xl border border-input bg-background px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="Hours"
+                      value={draft.subtaskHours}
+                      onChange={(e) => updateDraft({ subtaskHours: e.target.value })}
+                      className="w-full rounded-xl border border-input bg-background px-3 py-1.5 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={addSubtask}
+                      className="text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2.5 py-1 rounded-lg shrink-0"
+                    >
+                      + Subtask
+                    </button>
+                  </div>
+                </div>
+
+                {draft.draftSubtasks.length > 0 && (
+                  <div className="text-xs text-muted-foreground flex flex-wrap gap-1 items-center">
+                    <span className="font-semibold text-foreground">Pending subtasks:</span>
+                    {draft.draftSubtasks.map((st, i) => (
+                      <span key={i} className="bg-muted px-2 py-0.5 rounded-md text-[11px]">
+                        {st.title} ({st.estimatedHours}h)
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={addTask}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 shadow-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Task to Schedule
+                  </button>
+                </div>
               </div>
 
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="grid gap-2 text-sm">
-                  <span>Task title</span>
-                  <input
-                    aria-label="Task title"
-                    className="rounded border border-line px-3 py-2"
-                    onChange={(event) => updateDraft({ taskTitle: event.target.value })}
-                    value={draft.taskTitle}
-                  />
-                </label>
-                <label className="grid gap-2 text-sm">
-                  <span>Task hours</span>
-                  <input
-                    aria-label="Task hours"
-                    className="rounded border border-line px-3 py-2"
-                    min="0"
-                    onChange={(event) => updateDraft({ taskHours: event.target.value })}
-                    type="number"
-                    value={draft.taskHours}
-                  />
-                </label>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="grid gap-2 text-sm">
-                  <span>Subtask title</span>
-                  <input
-                    aria-label="Subtask title"
-                    className="rounded border border-line px-3 py-2"
-                    onChange={(event) => updateDraft({ subtaskTitle: event.target.value })}
-                    value={draft.subtaskTitle}
-                  />
-                </label>
-                <label className="grid gap-2 text-sm">
-                  <span>Subtask hours</span>
-                  <input
-                    aria-label="Subtask hours"
-                    className="rounded border border-line px-3 py-2"
-                    min="0"
-                    onChange={(event) => updateDraft({ subtaskHours: event.target.value })}
-                    type="number"
-                    value={draft.subtaskHours}
-                  />
-                </label>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button className="rounded border border-line px-3 py-2" onClick={addSubtask} type="button">
-                  Add subtask
-                </button>
-                <button className="rounded border border-line px-3 py-2" onClick={addTask} type="button">
-                  Add task
-                </button>
-              </div>
-              {draft.draftSubtasks.length > 0 ? (
-                <p className="text-sm text-neutral-500">
-                  Pending subtasks: {draft.draftSubtasks.map((subtask) => subtask.title).join(", ")}
-                </p>
-              ) : null}
-              {draft.draftTasks.length > 0 ? (
-                <div className="space-y-2 text-sm">
-                  {draft.draftTasks.map((task) => (
-                    <div className="rounded border border-line px-3 py-2" key={`${task.title}-${task.estimatedHours}`}>
-                      <div className="font-medium">{task.title}</div>
-                      <div className="text-neutral-500">
-                        {task.estimatedHours}h / {task.subtasks.length} subtask{task.subtasks.length === 1 ? "" : "s"}
+              {/* Tasks Preview */}
+              {draft.draftTasks.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-semibold text-muted-foreground block">
+                    Scheduled Tasks ({draft.draftTasks.length}):
+                  </span>
+                  {draft.draftTasks.map((t, idx) => (
+                    <div key={idx} className="p-3 rounded-xl border border-border bg-card flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-bold text-foreground">{t.title}</span>
+                        <div className="text-[11px] text-muted-foreground">
+                          {t.estimatedHours}h planned · {t.subtasks.length} subtasks
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => removeDraftTask(idx)}
+                        className="p-1 text-rose-500 hover:bg-rose-50 rounded-lg"
+                      >
+                        <XCircle className="h-4 w-4" />
+                      </button>
                     </div>
                   ))}
                 </div>
-              ) : null}
+              )}
             </div>
 
-            <button
-              className="rounded bg-neutral-900 px-4 py-2 text-white disabled:opacity-60"
-              disabled={isSaving}
-              type="submit"
-            >
-              {composerMode === "create" ? "Create project" : "Save project"}
-            </button>
+            <div className="flex justify-end gap-2 pt-4 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setIsComposerOpen(false)}
+                className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {isSaving ? "Saving..." : composerMode === "create" ? "Create Project Delivery" : "Save Changes"}
+              </button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>
