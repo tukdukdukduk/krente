@@ -2,17 +2,41 @@ import type { Lead, LeadSource } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
-
-const LEAD_STATUS_OPTIONS: Array<{ value: Lead["leadStatus"]; label: string }> = [
-  { value: "new", label: "New" },
-  { value: "contacted", label: "Contacted" },
-  { value: "qualified", label: "Qualified" },
-  { value: "proposal_sent", label: "Proposal sent" },
-  { value: "closed", label: "Closed" },
-  { value: "lost", label: "Lost" }
-];
-
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
+import {
+  Plus,
+  Search,
+  Users,
+  TrendingUp,
+  DollarSign,
+  Layers,
+  ArrowUpRight,
+  Edit3,
+  Trash2,
+  Filter,
+  CheckCircle2,
+  X,
+  Sparkles,
+  Phone,
+  Mail,
+  UserCheck
+} from "lucide-react";
+
+const LEAD_STATUS_OPTIONS: Array<{ value: Lead["leadStatus"]; label: string; color: string; bg: string; border: string }> = [
+  { value: "new", label: "New", color: "text-blue-700", bg: "bg-blue-50 dark:bg-blue-950/40", border: "border-blue-200 dark:border-blue-800" },
+  { value: "contacted", label: "Contacted", color: "text-amber-700", bg: "bg-amber-50 dark:bg-amber-950/40", border: "border-amber-200 dark:border-amber-800" },
+  { value: "qualified", label: "Qualified", color: "text-purple-700", bg: "bg-purple-50 dark:bg-purple-950/40", border: "border-purple-200 dark:border-purple-800" },
+  { value: "proposal_sent", label: "Proposal sent", color: "text-indigo-700", bg: "bg-indigo-50 dark:bg-indigo-950/40", border: "border-indigo-200 dark:border-indigo-800" },
+  { value: "closed", label: "Closed", color: "text-emerald-700", bg: "bg-emerald-50 dark:bg-emerald-950/40", border: "border-emerald-200 dark:border-emerald-800" },
+  { value: "lost", label: "Lost", color: "text-rose-700", bg: "bg-rose-50 dark:bg-rose-950/40", border: "border-rose-200 dark:border-rose-800" }
+];
 
 const LEADS_PAGE_SNAPSHOT_NAME = "leads-page-v1";
 
@@ -22,6 +46,13 @@ export function LeadsPage() {
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [leadError, setLeadError] = useState("");
+
+  // Dialog & Filtering states
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [activeStatusFilter, setActiveStatusFilter] = useState<string>("all");
+
+  // Form states for Add Lead
   const [leadTitle, setLeadTitle] = useState("");
   const [contactName, setContactName] = useState("");
   const [email, setEmail] = useState("");
@@ -32,7 +63,9 @@ export function LeadsPage() {
   const [leadValue, setLeadValue] = useState("");
   const [notes, setNotes] = useState("");
   const [leadStatus, setLeadStatus] = useState<Lead["leadStatus"]>("new");
-  const [editingLeadId, setEditingLeadId] = useState("");
+
+  // Form states for Edit Lead Modal
+  const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [editingContactName, setEditingContactName] = useState("");
   const [editingEmail, setEditingEmail] = useState("");
@@ -73,7 +106,12 @@ export function LeadsPage() {
     const cached = loadWorkspaceSnapshot<{ sources: LeadSource[]; leads: Lead[] }>(
       snapshotScope,
       LEADS_PAGE_SNAPSHOT_NAME,
-      { safeParse: (input: unknown) => (input && typeof input === "object" && "leads" in input ? { success: true, data: input as { sources: LeadSource[]; leads: Lead[] } } : { success: false }) }
+      {
+        safeParse: (input: unknown) =>
+          input && typeof input === "object" && "leads" in input
+            ? { success: true, data: input as { sources: LeadSource[]; leads: Lead[] } }
+            : { success: false }
+      }
     );
     if (cached) {
       setSources(cached.sources);
@@ -83,6 +121,77 @@ export function LeadsPage() {
     // 2. Silent background revalidation
     loadData(token).catch((err) => setLeadError(err instanceof Error ? err.message : "Could not load leads."));
   }, [snapshotScope, token]);
+
+  // Analytics & Aggregations
+  const analytics = useMemo(() => {
+    const totalLeads = leads.length;
+    const totalPipelineValue = leads.reduce((acc, l) => acc + (l.value || 0), 0);
+    const closedWonCount = leads.filter((l) => l.leadStatus === "closed").length;
+    const conversionRate = totalLeads > 0 ? ((closedWonCount / totalLeads) * 100).toFixed(1) : "0.0";
+
+    // Source breakdown & top source
+    const sourceCounts: Record<string, { count: number; value: number }> = {};
+    leads.forEach((l) => {
+      const srcName = l.sourceName || "Direct / Custom";
+      if (!sourceCounts[srcName]) {
+        sourceCounts[srcName] = { count: 0, value: 0 };
+      }
+      sourceCounts[srcName].count += 1;
+      sourceCounts[srcName].value += l.value || 0;
+    });
+
+    let topSource = "None";
+    let maxCount = 0;
+    Object.entries(sourceCounts).forEach(([name, data]) => {
+      if (data.count > maxCount) {
+        maxCount = data.count;
+        topSource = name;
+      }
+    });
+
+    // Funnel stage breakdown
+    const funnelStages = LEAD_STATUS_OPTIONS.map((opt) => {
+      const stageLeads = leads.filter((l) => l.leadStatus === opt.value);
+      const stageValue = stageLeads.reduce((acc, l) => acc + (l.value || 0), 0);
+      const pct = totalLeads > 0 ? Math.round((stageLeads.length / totalLeads) * 100) : 0;
+      return {
+        ...opt,
+        count: stageLeads.length,
+        totalStageValue: stageValue,
+        percentage: pct
+      };
+    });
+
+    // Source list sorted by value
+    const sourceStatsList = Object.entries(sourceCounts)
+      .map(([name, data]) => ({ name, ...data }))
+      .sort((a, b) => b.value - a.value);
+
+    return {
+      totalLeads,
+      totalPipelineValue,
+      conversionRate,
+      topSource,
+      funnelStages,
+      sourceStatsList
+    };
+  }, [leads]);
+
+  // Filtered Leads
+  const filteredLeads = useMemo(() => {
+    return leads.filter((l) => {
+      const matchesStatus = activeStatusFilter === "all" || l.leadStatus === activeStatusFilter;
+      const term = searchTerm.toLowerCase().trim();
+      const matchesSearch =
+        !term ||
+        l.title.toLowerCase().includes(term) ||
+        (l.contactName && l.contactName.toLowerCase().includes(term)) ||
+        (l.email && l.email.toLowerCase().includes(term)) ||
+        (l.phone && l.phone.toLowerCase().includes(term)) ||
+        (l.sourceName && l.sourceName.toLowerCase().includes(term));
+      return matchesStatus && matchesSearch;
+    });
+  }, [leads, activeStatusFilter, searchTerm]);
 
   async function createLead(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,6 +229,7 @@ export function LeadsPage() {
       setLeadValue("");
       setNotes("");
       setLeadStatus("new");
+      setIsAddDialogOpen(false);
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Could not create lead.");
     }
@@ -130,12 +240,16 @@ export function LeadsPage() {
       return;
     }
 
-    const promoted = await apiPost<Lead>(`/v1/leads/${leadId}/pipeline`, {}, token);
-    setLeads((current) => current.map((lead) => (lead.id === leadId ? promoted : lead)));
+    try {
+      const promoted = await apiPost<Lead>(`/v1/leads/${leadId}/pipeline`, {}, token);
+      setLeads((current) => current.map((lead) => (lead.id === leadId ? promoted : lead)));
+    } catch (err) {
+      setLeadError(err instanceof Error ? err.message : "Could not push lead to pipeline.");
+    }
   }
 
-  function startEditingLead(lead: Lead) {
-    setEditingLeadId(lead.id);
+  function openEditModal(lead: Lead) {
+    setEditingLead(lead);
     setEditingTitle(lead.title);
     setEditingContactName(lead.contactName ?? "");
     setEditingEmail(lead.email ?? "");
@@ -145,19 +259,9 @@ export function LeadsPage() {
     setEditingNotes(lead.notes ?? "");
   }
 
-  function stopEditingLead() {
-    setEditingLeadId("");
-    setEditingTitle("");
-    setEditingContactName("");
-    setEditingEmail("");
-    setEditingPhone("");
-    setEditingLeadStatus("new");
-    setEditingLeadValue("");
-    setEditingNotes("");
-  }
-
-  async function saveLead(leadId: string) {
-    if (!token) {
+  async function saveLead(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token || !editingLead) {
       return;
     }
 
@@ -165,7 +269,7 @@ export function LeadsPage() {
 
     try {
       const updated = await apiPatch<Lead>(
-        `/v1/leads/${leadId}`,
+        `/v1/leads/${editingLead.id}`,
         {
           title: editingTitle,
           contactName: editingContactName || undefined,
@@ -178,8 +282,8 @@ export function LeadsPage() {
         token
       );
 
-      setLeads((current) => current.map((lead) => (lead.id === leadId ? updated : lead)));
-      stopEditingLead();
+      setLeads((current) => current.map((lead) => (lead.id === editingLead.id ? updated : lead)));
+      setEditingLead(null);
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Could not update lead.");
     }
@@ -195,10 +299,6 @@ export function LeadsPage() {
     try {
       const updated = await apiPatch<Lead>(`/v1/leads/${leadId}`, { leadStatus: nextStatus }, token);
       setLeads((current) => current.map((lead) => (lead.id === leadId ? updated : lead)));
-
-      if (editingLeadId === leadId) {
-        setEditingLeadStatus(updated.leadStatus);
-      }
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Could not update lead status.");
     }
@@ -214,202 +314,699 @@ export function LeadsPage() {
     try {
       await apiDelete(`/v1/leads/${leadId}`, token);
       setLeads((current) => current.filter((lead) => lead.id !== leadId));
-      if (editingLeadId === leadId) {
-        stopEditingLead();
+      if (editingLead?.id === leadId) {
+        setEditingLead(null);
       }
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Could not delete lead.");
     }
   }
 
+  function formatMoney(amount: number) {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 0
+    }).format(amount);
+  }
+
   return (
-    <section className="space-y-8">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">Centralee</p>
-        <h2 className="mt-2 text-3xl font-semibold">Leads</h2>
-        <p className="mt-3 max-w-3xl text-neutral-600">
-          Capture raw leads. Set up reusable acquisition sources from the Pipeline page, then push qualified leads into the pipeline manually.
-        </p>
+    <section className="space-y-8 pb-12">
+      {/* Page Header & Primary Action */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <Sparkles className="h-3 w-3" /> Growth Engine
+            </span>
+          </div>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Leads Hub</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Track, qualify, and nurture acquisition leads. Measure conversion velocity and transition won deals straight into your active pipeline.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setIsAddDialogOpen(true)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0"
+          type="button"
+        >
+          <Plus className="h-4 w-4" />
+          Add New Lead
+        </button>
       </div>
 
-      <form className="grid gap-3 rounded-md border border-line bg-white p-4 md:grid-cols-3" onSubmit={createLead}>
-        <input className="rounded border border-line px-3 py-2" onChange={(event) => setLeadTitle(event.target.value)} placeholder="Lead title" required value={leadTitle} />
-        <input className="rounded border border-line px-3 py-2" onChange={(event) => setContactName(event.target.value)} placeholder="Contact name" value={contactName} />
-        <input className="rounded border border-line px-3 py-2" onChange={(event) => setEmail(event.target.value)} placeholder="Email" type="email" value={email} />
-        <input className="rounded border border-line px-3 py-2" onChange={(event) => setPhone(event.target.value)} placeholder="Phone" value={phone} />
-        <select className="rounded border border-line px-3 py-2" onChange={(event) => setSelectedSourceId(event.target.value)} value={selectedSourceId}>
-          <option value="">Custom source</option>
-          {sources.map((source) => (
-            <option key={source.id} value={source.id}>
-              {source.name} ({source.costType})
-            </option>
-          ))}
-        </select>
-        {!selectedSource ? (
-          <>
-            <input className="rounded border border-line px-3 py-2" onChange={(event) => setCustomSourceName(event.target.value)} placeholder="Custom source name" required value={customSourceName} />
-            <select className="rounded border border-line px-3 py-2" onChange={(event) => setCustomSourceCostType(event.target.value)} value={customSourceCostType}>
-              <option value="free">Free</option>
-              <option value="paid">Paid</option>
-              <option value="mixed">Mixed</option>
-            </select>
-          </>
-        ) : null}
-        <input className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setLeadValue(event.target.value)} placeholder="Estimated value" type="number" value={leadValue} />
-        <select className="rounded border border-line px-3 py-2" onChange={(event) => setLeadStatus(event.target.value as Lead["leadStatus"])} value={leadStatus}>
-          {LEAD_STATUS_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <textarea className="rounded border border-line px-3 py-2 md:col-span-3" onChange={(event) => setNotes(event.target.value)} placeholder="Notes" value={notes} />
-        <button className="rounded bg-neutral-900 px-4 py-2 text-white md:col-span-3" type="submit">
-          Add lead
-        </button>
-        {leadError ? <p className="text-sm text-red-600 md:col-span-3">{leadError}</p> : null}
-      </form>
+      {leadError ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{leadError}</span>
+          <button onClick={() => setLeadError("")} className="text-rose-500 hover:text-rose-700">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
 
-      <div className="overflow-x-auto rounded-md border border-line bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-line text-neutral-500">
-            <tr>
-              <th className="p-3">Lead</th>
-              <th className="p-3">Source</th>
-              <th className="p-3">Value</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Pipeline</th>
-              <th className="p-3">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leads.map((lead) => {
-              const isEditing = editingLeadId === lead.id;
+      {/* KPI Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Leads</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+              <Users className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{analytics.totalLeads}</span>
+            <span className="text-xs text-muted-foreground">in database</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            <span className="font-semibold text-emerald-600">{analytics.funnelStages.find((f) => f.value === "closed")?.count || 0} won</span> ·{" "}
+            {analytics.funnelStages.find((f) => f.value === "lost")?.count || 0} lost
+          </p>
+        </div>
 
-              return (
-                <tr className="border-b border-line last:border-0" key={lead.id}>
-                  <td className="p-3">
-                    {isEditing ? (
-                      <div className="space-y-2">
-                        <input
-                          aria-label={`Lead title ${lead.id}`}
-                          className="w-full rounded border border-line px-3 py-2"
-                          onChange={(event) => setEditingTitle(event.target.value)}
-                          value={editingTitle}
-                        />
-                        <input
-                          aria-label={`Lead contact ${lead.id}`}
-                          className="w-full rounded border border-line px-3 py-2"
-                          onChange={(event) => setEditingContactName(event.target.value)}
-                          value={editingContactName}
-                        />
-                        <input
-                          aria-label={`Lead email ${lead.id}`}
-                          className="w-full rounded border border-line px-3 py-2"
-                          onChange={(event) => setEditingEmail(event.target.value)}
-                          type="email"
-                          value={editingEmail}
-                        />
-                        <input
-                          aria-label={`Lead phone ${lead.id}`}
-                          className="w-full rounded border border-line px-3 py-2"
-                          onChange={(event) => setEditingPhone(event.target.value)}
-                          value={editingPhone}
-                        />
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pipeline Value</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
+              <DollarSign className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(analytics.totalPipelineValue)}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Total estimated potential revenue</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Win Rate</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 group-hover:scale-110 transition-transform">
+              <TrendingUp className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold tracking-tight text-foreground">{analytics.conversionRate}%</span>
+            <span className="text-xs font-medium text-emerald-600">closed deals</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Lead-to-closed-deal velocity</p>
+        </div>
+
+        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Top Channel</span>
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
+              <Layers className="h-4 w-4" />
+            </div>
+          </div>
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-xl font-bold tracking-tight text-foreground truncate">{analytics.topSource}</span>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Highest volume acquisition channel</p>
+        </div>
+      </div>
+
+      {/* Visual Charts & Analytics Section */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Lead Status Funnel Breakdown Chart */}
+        <div className="lg:col-span-7 rounded-2xl border border-border/80 bg-card p-6 shadow-sm">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
+                <Filter className="h-4 w-4 text-primary" /> Lead Pipeline Funnel
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">Distribution of leads across lifecycle stages</p>
+            </div>
+            <span className="text-xs font-semibold text-muted-foreground bg-muted px-2.5 py-1 rounded-full">
+              {analytics.totalLeads} Total Leads
+            </span>
+          </div>
+
+          <div className="space-y-4">
+            {analytics.funnelStages.map((stage) => (
+              <div key={stage.value} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-medium">
+                  <span className="flex items-center gap-2 text-foreground">
+                    <span className={`h-2.5 w-2.5 rounded-full ${stage.bg.replace("bg-", "bg-").replace("/40", "")}`} />
+                    <span className="font-semibold">{stage.label}</span>
+                  </span>
+                  <span className="text-muted-foreground font-mono">
+                    {stage.count} leads ({stage.percentage}%) · <span className="text-foreground font-semibold">{formatMoney(stage.totalStageValue)}</span>
+                  </span>
+                </div>
+                <div className="h-3 w-full rounded-full bg-muted/60 overflow-hidden p-0.5">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      stage.value === "closed"
+                        ? "bg-emerald-500"
+                        : stage.value === "lost"
+                        ? "bg-rose-500"
+                        : stage.value === "proposal_sent"
+                        ? "bg-indigo-500"
+                        : stage.value === "qualified"
+                        ? "bg-purple-500"
+                        : stage.value === "contacted"
+                        ? "bg-amber-500"
+                        : "bg-blue-500"
+                    }`}
+                    style={{ width: `${Math.max(stage.percentage, stage.count > 0 ? 4 : 0)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Value by Source Breakdown */}
+        <div className="lg:col-span-5 rounded-2xl border border-border/80 bg-card p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-6">
+              <div>
+                <h3 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-amber-500" /> Revenue by Source
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">Estimated pipeline value by acquisition source</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {analytics.sourceStatsList.length > 0 ? (
+                analytics.sourceStatsList.map((src) => {
+                  const pct = analytics.totalPipelineValue > 0 ? Math.round((src.value / analytics.totalPipelineValue) * 100) : 0;
+                  return (
+                    <div key={src.name} className="p-3 rounded-xl border border-border/50 bg-muted/30 hover:bg-muted/60 transition-colors">
+                      <div className="flex items-center justify-between text-xs font-semibold">
+                        <span className="text-foreground truncate">{src.name}</span>
+                        <span className="text-foreground font-mono">{formatMoney(src.value)}</span>
                       </div>
-                    ) : (
-                      <>
-                        <div className="font-medium">{lead.title}</div>
-                        <div className="text-neutral-500">{lead.contactName ?? lead.email ?? lead.phone}</div>
-                      </>
-                    )}
-                  </td>
-                  <td className="p-3">{lead.sourceName} ({lead.sourceCostType})</td>
-                  <td className="p-3">
-                    {isEditing ? (
-                      <input
-                        aria-label={`Lead value ${lead.id}`}
-                        className="w-28 rounded border border-line px-3 py-2"
-                        min="0"
-                        onChange={(event) => setEditingLeadValue(event.target.value)}
-                        type="number"
-                        value={editingLeadValue}
-                      />
-                    ) : (
-                      <>{lead.currency} {lead.value}</>
-                    )}
-                  </td>
-                  <td className="p-3">
-                    {isEditing ? (
+                      <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>{src.count} lead{src.count === 1 ? "" : "s"}</span>
+                        <span>{pct}% of pipeline</span>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="text-xs text-muted-foreground py-8 text-center">No lead sources recorded yet.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
+            <span>Configure custom channels in Pipeline</span>
+            <span className="font-semibold text-primary">Live Sync</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Card: Leads List & Controls */}
+      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden">
+        {/* Table Toolbar: Search & Filter Tabs */}
+        <div className="p-5 border-b border-border/60 space-y-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {/* Search Input */}
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search leads by title, contact, email..."
+                className="w-full rounded-xl border border-input bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+              />
+              {searchTerm && (
+                <button onClick={() => setSearchTerm("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="text-xs text-muted-foreground font-medium">
+              Showing <span className="font-semibold text-foreground">{filteredLeads.length}</span> of {leads.length} leads
+            </div>
+          </div>
+
+          {/* Status Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <button
+              onClick={() => setActiveStatusFilter("all")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all shrink-0 ${
+                activeStatusFilter === "all"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              All Stages ({leads.length})
+            </button>
+
+            {LEAD_STATUS_OPTIONS.map((statusOpt) => {
+              const count = leads.filter((l) => l.leadStatus === statusOpt.value).length;
+              const isActive = activeStatusFilter === statusOpt.value;
+              return (
+                <button
+                  key={statusOpt.value}
+                  onClick={() => setActiveStatusFilter(statusOpt.value)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all shrink-0 flex items-center gap-1.5 ${
+                    isActive
+                      ? `${statusOpt.bg} ${statusOpt.color} border ${statusOpt.border} font-bold shadow-xs`
+                      : "bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  <span>{statusOpt.label}</span>
+                  <span className="rounded-full bg-background/80 px-1.5 py-0.2 text-[10px]">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm border-collapse">
+            <thead className="bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+              <tr>
+                <th className="px-5 py-3.5">Lead Opportunity</th>
+                <th className="px-5 py-3.5">Contact Info</th>
+                <th className="px-5 py-3.5">Source Channel</th>
+                <th className="px-5 py-3.5">Est. Value</th>
+                <th className="px-5 py-3.5">Status Stage</th>
+                <th className="px-5 py-3.5">Pipeline Status</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {filteredLeads.map((lead) => {
+                const statusMeta = LEAD_STATUS_OPTIONS.find((s) => s.value === lead.leadStatus) || LEAD_STATUS_OPTIONS[0];
+
+                return (
+                  <tr key={lead.id} className="group hover:bg-muted/30 transition-colors">
+                    {/* Title & Notes */}
+                    <td className="px-5 py-4">
+                      <div className="font-semibold text-foreground group-hover:text-primary transition-colors">{lead.title}</div>
+                      {lead.notes ? (
+                        <div className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{lead.notes}</div>
+                      ) : (
+                        <div className="text-[11px] text-muted-foreground/60 italic mt-0.5">No notes attached</div>
+                      )}
+                    </td>
+
+                    {/* Contact Info */}
+                    <td className="px-5 py-4">
+                      <div className="space-y-0.5">
+                        <div className="font-medium text-foreground text-xs flex items-center gap-1.5">
+                          <UserCheck className="h-3 w-3 text-muted-foreground" />
+                          {lead.contactName || "Unassigned"}
+                        </div>
+                        {lead.email && (
+                          <a href={`mailto:${lead.email}`} className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-1">
+                            <Mail className="h-3 w-3" /> {lead.email}
+                          </a>
+                        )}
+                        {lead.phone && (
+                          <a href={`tel:${lead.phone}`} className="text-[11px] text-muted-foreground hover:text-primary flex items-center gap-1">
+                            <Phone className="h-3 w-3" /> {lead.phone}
+                          </a>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Source */}
+                    <td className="px-5 py-4">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-muted/50 px-2.5 py-1 text-xs font-medium text-foreground">
+                        {lead.sourceName || "Custom Direct"}
+                        <span className="text-[10px] text-muted-foreground uppercase">({lead.sourceCostType || "free"})</span>
+                      </span>
+                    </td>
+
+                    {/* Value */}
+                    <td className="px-5 py-4 font-mono font-bold text-foreground">
+                      {formatMoney(lead.value || 0)}
+                    </td>
+
+                    {/* Status Dropdown */}
+                    <td className="px-5 py-4">
                       <select
-                        aria-label={`Lead status ${lead.id}`}
-                        className="rounded border border-line px-3 py-2"
-                        onChange={(event) => setEditingLeadStatus(event.target.value as Lead["leadStatus"])}
-                        value={editingLeadStatus}
-                      >
-                        {LEAD_STATUS_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <select
-                        aria-label={`Lead quick status ${lead.id}`}
-                        className="rounded border border-line px-3 py-2"
-                        onChange={(event) => updateLeadStatus(lead.id, event.target.value as Lead["leadStatus"])}
+                        aria-label={`Update status for ${lead.title}`}
                         value={lead.leadStatus}
+                        onChange={(e) => updateLeadStatus(lead.id, e.target.value as Lead["leadStatus"])}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-primary/20 ${statusMeta.bg} ${statusMeta.color} ${statusMeta.border}`}
                       >
-                        {LEAD_STATUS_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
+                        {LEAD_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
                           </option>
                         ))}
                       </select>
-                    )}
-                  </td>
-                  <td className="p-3">{lead.pipelineStatus === "not_started" ? "Not in pipeline" : lead.pipelineStage}</td>
-                  <td className="p-3">
-                    <div className="flex flex-wrap gap-2">
+                    </td>
+
+                    {/* Pipeline Stage */}
+                    <td className="px-5 py-4">
                       {lead.pipelineStatus === "not_started" ? (
-                        <button className="rounded border border-line px-3 py-1" onClick={() => pushToPipeline(lead.id)} type="button">
-                          Push to pipeline
+                        <button
+                          onClick={() => pushToPipeline(lead.id)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 bg-primary/10 hover:bg-primary/20 px-2.5 py-1 rounded-lg transition-all"
+                          type="button"
+                        >
+                          Push to pipeline <ArrowUpRight className="h-3.5 w-3.5" />
                         </button>
                       ) : (
-                        <span className="text-neutral-500">Pushed</span>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> {lead.pipelineStage || "In Pipeline"}
+                        </span>
                       )}
-                      {isEditing ? (
-                        <>
-                          <button className="rounded border border-line px-3 py-1" onClick={() => saveLead(lead.id)} type="button">
-                            Save {lead.title}
-                          </button>
-                          <button className="rounded border border-line px-3 py-1" onClick={stopEditingLead} type="button">
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <button className="rounded border border-line px-3 py-1" onClick={() => startEditingLead(lead)} type="button">
-                          Edit {lead.title}
+                    </td>
+
+                    {/* Actions */}
+                    <td className="px-5 py-4 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openEditModal(lead)}
+                          aria-label={`Edit lead ${lead.title}`}
+                          className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
+                          title="Edit Lead Details"
+                        >
+                          <Edit3 className="h-4 w-4" />
                         </button>
-                      )}
-                      <button className="rounded border border-line px-3 py-1 text-red-600" onClick={() => deleteLead(lead.id)} type="button">
-                        Delete {isEditing ? editingTitle || lead.title : lead.title}
-                      </button>
+                        <button
+                          onClick={() => deleteLead(lead.id)}
+                          aria-label={`Delete lead ${lead.title}`}
+                          className="p-1.5 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                          title="Delete Lead"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredLeads.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
+                    <div className="flex flex-col items-center justify-center space-y-2">
+                      <Users className="h-8 w-8 text-muted-foreground/50" />
+                      <p className="text-sm font-semibold">No leads found</p>
+                      <p className="text-xs max-w-xs text-muted-foreground">
+                        {searchTerm || activeStatusFilter !== "all"
+                          ? "Try adjusting your filters or search terms."
+                          : "Click '+ Add New Lead' to create your first lead opportunity."}
+                      </p>
                     </div>
                   </td>
                 </tr>
-              );
-            })}
-            {leads.length === 0 ? (
-              <tr>
-                <td className="p-4 text-neutral-500" colSpan={6}>
-                  No leads yet.
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
+
+      {/* CREATE LEAD MODAL DIALOG */}
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+              <Plus className="h-5 w-5 text-primary" /> Create New Lead Opportunity
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Enter commercial details and contact information to track a new client prospect.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={createLead} className="space-y-4 mt-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-foreground mb-1 block">Lead Opportunity Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={leadTitle}
+                  onChange={(e) => setLeadTitle(e.target.value)}
+                  placeholder="e.g. Acme Corp Web Redesign"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Contact Name</label>
+                <input
+                  type="text"
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  placeholder="e.g. Sarah Jenkins"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Contact Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="e.g. sarah@acme.com"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Phone Number</label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="e.g. +91 9876543210"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Estimated Value (₹)</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={leadValue}
+                  onChange={(e) => setLeadValue(e.target.value)}
+                  placeholder="e.g. 150000"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Acquisition Channel / Source</label>
+                <select
+                  aria-label="Acquisition Channel / Source"
+                  value={selectedSourceId}
+                  onChange={(e) => setSelectedSourceId(e.target.value)}
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                >
+                  <option value="">Custom / Direct Channel</option>
+                  {sources.map((src) => (
+                    <option key={src.id} value={src.id}>
+                      {src.name} ({src.costType})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {!selectedSource && (
+                <>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Custom Source Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={customSourceName}
+                      onChange={(e) => setCustomSourceName(e.target.value)}
+                      placeholder="e.g. LinkedIn Referral"
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Cost Type</label>
+                    <select
+                      aria-label="Cost Type"
+                      value={customSourceCostType}
+                      onChange={(e) => setCustomSourceCostType(e.target.value)}
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                    >
+                      <option value="free">Free Channel</option>
+                      <option value="paid">Paid Channel</option>
+                      <option value="mixed">Mixed</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-foreground mb-1 block">Initial Status Stage</label>
+                <select
+                  aria-label="Initial Status Stage"
+                  value={leadStatus}
+                  onChange={(e) => setLeadStatus(e.target.value as Lead["leadStatus"])}
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                >
+                  {LEAD_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold text-foreground mb-1 block">Opportunity Notes</label>
+                <textarea
+                  rows={3}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Add specific requirements, budget details, or scope notes..."
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-4 border-t border-border/60">
+              <button
+                type="button"
+                onClick={() => setIsAddDialogOpen(false)}
+                className="rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm"
+              >
+                Create Lead
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* EDIT LEAD MODAL DIALOG */}
+      <Dialog open={Boolean(editingLead)} onOpenChange={(open) => !open && setEditingLead(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+              <Edit3 className="h-5 w-5 text-primary" /> Edit Lead Opportunity
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              Update lead title, status, commercial value, or contact info.
+            </DialogDescription>
+          </DialogHeader>
+
+          {editingLead && (
+            <form onSubmit={saveLead} className="space-y-4 mt-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Lead Opportunity Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingTitle}
+                    onChange={(e) => setEditingTitle(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Contact Name</label>
+                  <input
+                    type="text"
+                    value={editingContactName}
+                    onChange={(e) => setEditingContactName(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Contact Email</label>
+                  <input
+                    type="email"
+                    value={editingEmail}
+                    onChange={(e) => setEditingEmail(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Phone Number</label>
+                  <input
+                    type="tel"
+                    value={editingPhone}
+                    onChange={(e) => setEditingPhone(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Estimated Value (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editingLeadValue}
+                    onChange={(e) => setEditingLeadValue(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Status Stage</label>
+                  <select
+                    aria-label="Status Stage"
+                    value={editingLeadStatus}
+                    onChange={(e) => setEditingLeadStatus(e.target.value as Lead["leadStatus"])}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                  >
+                    {LEAD_STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Opportunity Notes</label>
+                  <textarea
+                    rows={3}
+                    value={editingNotes}
+                    onChange={(e) => setEditingNotes(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-between items-center pt-4 border-t border-border/60">
+                <button
+                  type="button"
+                  onClick={() => editingLead && deleteLead(editingLead.id)}
+                  className="text-xs font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete Lead
+                </button>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingLead(null)}
+                    className="rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
