@@ -83,7 +83,7 @@ describe("ClientsPage", () => {
     expect(screen.getByText("Project X, Retainer")).toBeInTheDocument();
   });
 
-  it("creates a client from the inline composer", async () => {
+  it("creates a client from the add-client dialog", async () => {
     apiPost.mockResolvedValue({
       id: "client_3",
       name: "Client Z",
@@ -108,6 +108,7 @@ describe("ClientsPage", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Add client" }));
+    expect(await screen.findByText("Create a client directly from CRM, or use pipeline conversion when you need the tracked lead history attached automatically.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Client name"), { target: { value: "Client Z" } });
     fireEvent.change(screen.getByLabelText("Company name"), { target: { value: "Studio Z" } });
     fireEvent.change(screen.getByLabelText("Client email"), { target: { value: "hello@studioz.test" } });

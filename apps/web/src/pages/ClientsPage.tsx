@@ -2,6 +2,13 @@ import type { ClientSummary, CreateClient } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
 import { apiGet, apiPost } from "../lib/apiClient";
 
 const chartColors = ["#165c4a", "#d89122", "#3d6fb6", "#8b5a2b", "#7d6a55", "#222222"];
@@ -175,54 +182,6 @@ export function ClientsPage() {
           </div>
         </div>
 
-        {isComposerOpen ? (
-          <form className="mt-5 grid gap-3 border-t border-line pt-5 md:grid-cols-2 xl:grid-cols-4" onSubmit={createClient}>
-            <label className="grid gap-2 text-sm">
-              <span>Client name</span>
-              <input aria-label="Client name" className="rounded border border-line px-3 py-2" onChange={(event) => setName(event.target.value)} required value={name} />
-            </label>
-            <label className="grid gap-2 text-sm">
-              <span>Company</span>
-              <input aria-label="Company name" className="rounded border border-line px-3 py-2" onChange={(event) => setCompanyName(event.target.value)} value={companyName} />
-            </label>
-            <label className="grid gap-2 text-sm">
-              <span>Email</span>
-              <input aria-label="Client email" className="rounded border border-line px-3 py-2" onChange={(event) => setEmail(event.target.value)} type="email" value={email} />
-            </label>
-            <label className="grid gap-2 text-sm">
-              <span>Phone</span>
-              <input aria-label="Client phone" className="rounded border border-line px-3 py-2" onChange={(event) => setPhone(event.target.value)} value={phone} />
-            </label>
-            <label className="grid gap-2 text-sm">
-              <span>Source</span>
-              <input aria-label="Client source" className="rounded border border-line px-3 py-2" onChange={(event) => setSourceName(event.target.value)} required value={sourceName} />
-            </label>
-            <label className="grid gap-2 text-sm">
-              <span>Source cost type</span>
-              <select aria-label="Client source cost type" className="rounded border border-line px-3 py-2" onChange={(event) => setSourceCostType(event.target.value as CreateClient["sourceCostType"])} value={sourceCostType}>
-                <option value="free">Free</option>
-                <option value="paid">Paid</option>
-                <option value="mixed">Mixed</option>
-              </select>
-            </label>
-            <label className="grid gap-2 text-sm">
-              <span>Acquisition cost</span>
-              <input aria-label="Client acquisition cost" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setAcquisitionCost(event.target.value)} type="number" value={acquisitionCost} />
-            </label>
-            <label className="grid gap-2 text-sm">
-              <span>Expected revenue</span>
-              <input aria-label="Client expected revenue" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setExpectedRevenue(event.target.value)} type="number" value={expectedRevenue} />
-            </label>
-            <div className="flex flex-wrap items-center gap-3 md:col-span-2 xl:col-span-4">
-              <button className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60" disabled={isSaving} type="submit">
-                {isSaving ? "Saving..." : "Save client"}
-              </button>
-              <p className="text-sm text-neutral-500">
-                Use pipeline conversion when the client came from a tracked lead and you want revenue attribution to stay intact.
-              </p>
-            </div>
-          </form>
-        ) : null}
       </div>
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -314,6 +273,64 @@ export function ClientsPage() {
       </div>
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
+
+      <Dialog onOpenChange={setIsComposerOpen} open={isComposerOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Add client</DialogTitle>
+            <DialogDescription>
+              Create a client directly from CRM, or use pipeline conversion when you need the tracked lead history attached automatically.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form className="grid gap-3 md:grid-cols-2" onSubmit={createClient}>
+            <label className="grid gap-2 text-sm">
+              <span>Client name</span>
+              <input aria-label="Client name" className="rounded border border-line px-3 py-2" onChange={(event) => setName(event.target.value)} required value={name} />
+            </label>
+            <label className="grid gap-2 text-sm">
+              <span>Company</span>
+              <input aria-label="Company name" className="rounded border border-line px-3 py-2" onChange={(event) => setCompanyName(event.target.value)} value={companyName} />
+            </label>
+            <label className="grid gap-2 text-sm">
+              <span>Email</span>
+              <input aria-label="Client email" className="rounded border border-line px-3 py-2" onChange={(event) => setEmail(event.target.value)} type="email" value={email} />
+            </label>
+            <label className="grid gap-2 text-sm">
+              <span>Phone</span>
+              <input aria-label="Client phone" className="rounded border border-line px-3 py-2" onChange={(event) => setPhone(event.target.value)} value={phone} />
+            </label>
+            <label className="grid gap-2 text-sm">
+              <span>Source</span>
+              <input aria-label="Client source" className="rounded border border-line px-3 py-2" onChange={(event) => setSourceName(event.target.value)} required value={sourceName} />
+            </label>
+            <label className="grid gap-2 text-sm">
+              <span>Source cost type</span>
+              <select aria-label="Client source cost type" className="rounded border border-line px-3 py-2" onChange={(event) => setSourceCostType(event.target.value as CreateClient["sourceCostType"])} value={sourceCostType}>
+                <option value="free">Free</option>
+                <option value="paid">Paid</option>
+                <option value="mixed">Mixed</option>
+              </select>
+            </label>
+            <label className="grid gap-2 text-sm">
+              <span>Acquisition cost</span>
+              <input aria-label="Client acquisition cost" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setAcquisitionCost(event.target.value)} type="number" value={acquisitionCost} />
+            </label>
+            <label className="grid gap-2 text-sm">
+              <span>Expected revenue</span>
+              <input aria-label="Client expected revenue" className="rounded border border-line px-3 py-2" min="0" onChange={(event) => setExpectedRevenue(event.target.value)} type="number" value={expectedRevenue} />
+            </label>
+            <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+              <button className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60" disabled={isSaving} type="submit">
+                {isSaving ? "Saving..." : "Save client"}
+              </button>
+              <p className="text-sm text-neutral-500">
+                Use pipeline conversion when the client came from a tracked lead and you want revenue attribution to stay intact.
+              </p>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
