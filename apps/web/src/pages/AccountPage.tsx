@@ -8,6 +8,7 @@ import imageCompression from "browser-image-compression";
 import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2, ShieldCheck, Mail } from "lucide-react";
 import { freelancerTypeLabels, freelancerTypes, type FreelancerType } from "@centralee/shared";
 import { linkGoogleAccount, unlinkGoogleAccount, switchGoogleAccount, requestEmailChange } from "../auth/authActions";
+import { Button } from "../components/ui/button";
 
 const genderOptions = [
   { value: "male", label: "Male" },
@@ -251,15 +252,16 @@ export function AccountPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
+          <Button
             form="profile-form"
             type="submit"
             disabled={isSubmitting}
+            isLoading={isSubmitting}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 disabled:opacity-50"
           >
-            <Save className="h-4 w-4" />
-            {isSubmitting ? "Saving..." : "Save Profile"}
-          </button>
+            {!isSubmitting && <Save className="h-4 w-4" />}
+            Save Profile
+          </Button>
         </div>
       </div>
 

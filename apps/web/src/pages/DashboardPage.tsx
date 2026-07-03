@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { apiGet, apiPatch, apiPost, apiDelete } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
   Dialog,
@@ -41,7 +41,9 @@ import {
   Square,
   ListTodo,
   Filter,
-  Eye
+  Eye,
+  Pencil,
+  Trash2
 } from "lucide-react";
 
 const DASHBOARD_PAGE_SNAPSHOT_NAME = "dashboard-page-v3";
@@ -213,12 +215,14 @@ export function DashboardPage() {
   const [reminderNotes, setReminderNotes] = useState("");
   const [reminderPriority, setReminderPriority] = useState<DashboardPriority>("medium");
   const [isCreatingReminder, setIsCreatingReminder] = useState(false);
+  const [editingReminderId, setEditingReminderId] = useState<string | null>(null);
 
   // New Task Form State
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDueDate, setTaskDueDate] = useState("");
   const [taskPriority, setTaskPriority] = useState<"high" | "medium" | "low">("medium");
   const [taskCategory, setTaskCategory] = useState("Project");
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -279,34 +283,83 @@ export function DashboardPage() {
     setIsCreatingReminder(true);
 
     try {
-      const created = await apiPost<DashboardReminder>(
-        "/v1/dashboard/reminders",
-        {
-          title: reminderTitle,
-          date: reminderDate,
-          notes: reminderNotes || undefined,
-          priority: reminderPriority
-        },
-        token
-      );
-      const nextEvent = reminderEvent(created);
+      const payload = {
+        title: reminderTitle,
+        date: reminderDate,
+        notes: reminderNotes || undefined,
+        priority: reminderPriority
+      };
 
-      setDashboard((current) =>
-        withDerivedSlices({
-          ...current,
-          manualReminders: [...current.manualReminders, created],
-          calendarEvents: [...current.calendarEvents, nextEvent]
-        })
-      );
+      if (editingReminderId) {
+        const updated = await apiPatch<DashboardReminder>(
+          `/v1/dashboard/reminders/${editingReminderId}`,
+          payload,
+          token
+        );
+        const nextEvent = reminderEvent(updated);
+        setDashboard((current) =>
+          withDerivedSlices({
+            ...current,
+            manualReminders: current.manualReminders.map((r) => (r.id === editingReminderId ? updated : r)),
+            calendarEvents: current.calendarEvents.map((e) =>
+              e.sourceId === editingReminderId && e.type === "manual_reminder" ? nextEvent : e
+            )
+          })
+        );
+      } else {
+        const created = await apiPost<DashboardReminder>(
+          "/v1/dashboard/reminders",
+          payload,
+          token
+        );
+        const nextEvent = reminderEvent(created);
+        setDashboard((current) =>
+          withDerivedSlices({
+            ...current,
+            manualReminders: [...current.manualReminders, created],
+            calendarEvents: [...current.calendarEvents, nextEvent]
+          })
+        );
+      }
+      
       setReminderTitle("");
       setReminderDate("");
       setReminderNotes("");
       setReminderPriority("medium");
+      setEditingReminderId(null);
       setIsReminderModalOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create reminder.");
+      setError(err instanceof Error ? err.message : "Could not save reminder.");
     } finally {
       setIsCreatingReminder(false);
+    }
+  }
+
+  function openReminderEditor(reminder: DashboardReminder) {
+    setEditingReminderId(reminder.id);
+    setReminderTitle(reminder.title);
+    setReminderDate(reminder.date);
+    setReminderNotes(reminder.notes || "");
+    setReminderPriority(reminder.priority);
+    setIsReminderModalOpen(true);
+  }
+
+  async function deleteReminder(reminderId: string, event?: React.MouseEvent) {
+    event?.stopPropagation();
+    if (!token) return;
+    try {
+      await apiDelete(`/v1/dashboard/reminders/${reminderId}`, token);
+      setDashboard((current) =>
+        withDerivedSlices({
+          ...current,
+          manualReminders: current.manualReminders.filter((r) => r.id !== reminderId),
+          calendarEvents: current.calendarEvents.filter(
+            (e) => !(e.sourceId === reminderId && e.type === "manual_reminder")
+          )
+        })
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete reminder.");
     }
   }
 
@@ -314,16 +367,28 @@ export function DashboardPage() {
     e.preventDefault();
     if (!taskTitle) return;
 
-    const newTask: DashboardTask = {
-      id: `task_${Date.now()}`,
-      title: taskTitle,
-      dueDate: taskDueDate || new Date().toISOString().slice(0, 10),
-      priority: taskPriority,
-      completed: false,
-      category: taskCategory
-    };
+    let nextTasks = [...tasks];
+    
+    if (editingTaskId) {
+      nextTasks = nextTasks.map(t => t.id === editingTaskId ? {
+        ...t,
+        title: taskTitle,
+        dueDate: taskDueDate || new Date().toISOString().slice(0, 10),
+        priority: taskPriority,
+        category: taskCategory
+      } : t);
+    } else {
+      const newTask: DashboardTask = {
+        id: `task_${Date.now()}`,
+        title: taskTitle,
+        dueDate: taskDueDate || new Date().toISOString().slice(0, 10),
+        priority: taskPriority,
+        completed: false,
+        category: taskCategory
+      };
+      nextTasks = [newTask, ...tasks];
+    }
 
-    const nextTasks = [newTask, ...tasks];
     setTasks(nextTasks);
     saveWorkspaceSnapshot(snapshotScope, DASHBOARD_PAGE_SNAPSHOT_NAME, {
       dashboard,
@@ -334,7 +399,30 @@ export function DashboardPage() {
     setTaskTitle("");
     setTaskDueDate("");
     setTaskPriority("medium");
+    setTaskCategory("");
+    setEditingTaskId(null);
     setIsTaskModalOpen(false);
+  }
+
+  function openTaskEditor(task: DashboardTask, event?: React.MouseEvent) {
+    event?.stopPropagation();
+    setEditingTaskId(task.id);
+    setTaskTitle(task.title);
+    setTaskDueDate(task.dueDate);
+    setTaskPriority(task.priority);
+    setTaskCategory(task.category || "");
+    setIsTaskModalOpen(true);
+  }
+
+  function deleteTask(taskId: string, event?: React.MouseEvent) {
+    event?.stopPropagation();
+    const nextTasks = tasks.filter((t) => t.id !== taskId);
+    setTasks(nextTasks);
+    saveWorkspaceSnapshot(snapshotScope, DASHBOARD_PAGE_SNAPSHOT_NAME, {
+      dashboard,
+      notifications: meetingRequests,
+      tasks: nextTasks
+    });
   }
 
   function toggleTaskComplete(taskId: string) {
@@ -961,7 +1049,7 @@ export function DashboardPage() {
         <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-              <CheckSquare className="h-5 w-5 text-purple-600" /> Create Workspace Task
+              <CheckSquare className="h-5 w-5 text-purple-600" /> {editingTaskId ? "Edit Workspace Task" : "Create Workspace Task"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Add an action item or project deliverable to your daily task checklist.
@@ -1032,8 +1120,7 @@ export function DashboardPage() {
                 type="submit"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-purple-600 px-5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-purple-700"
               >
-                <Plus className="h-4 w-4" />
-                Add Task
+                {editingTaskId ? "Save Changes" : <><Plus className="h-4 w-4" /> Add Task</>}
               </button>
             </div>
           </form>
@@ -1045,7 +1132,7 @@ export function DashboardPage() {
         <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-              <Bell className="h-5 w-5 text-primary" /> Create Workspace Reminder
+              <Bell className="h-5 w-5 text-primary" /> {editingReminderId ? "Edit Workspace Reminder" : "Create Workspace Reminder"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Add a lightweight manual reminder that integrates directly into your agenda & calendar.
@@ -1114,8 +1201,8 @@ export function DashboardPage() {
                 disabled={isCreatingReminder}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
               >
-                <Plus className="h-4 w-4" />
-                {isCreatingReminder ? "Saving..." : "Save Reminder"}
+                {!editingReminderId && <Plus className="h-4 w-4" />}
+                {isCreatingReminder ? "Saving..." : editingReminderId ? "Save Changes" : "Save Reminder"}
               </button>
             </div>
           </form>

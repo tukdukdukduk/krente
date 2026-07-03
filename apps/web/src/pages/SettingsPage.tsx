@@ -11,6 +11,7 @@ import {
   isValidName,
   blockNonNumericKeystrokes
 } from "../lib/inputValidation";
+import { Button } from "../components/ui/button";
 import {
   Building2,
   CreditCard,
@@ -290,16 +291,17 @@ export function SettingsPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
+          <Button
             data-tour="settings-save"
             form="settings-form"
             type="submit"
             disabled={isSubmitting}
+            isLoading={isSubmitting}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 disabled:opacity-50"
           >
-            <Save className="h-4 w-4" />
-            {isSubmitting ? "Saving..." : "Save Settings"}
-          </button>
+            {!isSubmitting && <Save className="h-4 w-4" />}
+            Save Settings
+          </Button>
         </div>
       </div>
 
@@ -650,15 +652,16 @@ export function SettingsPage() {
             </div>
             <div className="flex items-center gap-2">
               {settings.paymentMethods.some(pm => pm.label.trim() !== "" && pm.details.trim() !== "") && (
-                <button
+                <Button
                   type="submit"
                   form="settings-form"
                   disabled={isSubmitting}
+                  isLoading={isSubmitting}
                   className="inline-flex items-center gap-1 rounded-xl bg-background border border-border px-3.5 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-muted transition-colors disabled:opacity-50"
                 >
-                  <Save className="h-3.5 w-3.5" />
-                  {isSubmitting ? "Saving..." : (status ? "Payment Updated!" : "Save Methods")}
-                </button>
+                  {!isSubmitting && <Save className="h-3.5 w-3.5" />}
+                  {status ? "Payment Updated!" : "Save Methods"}
+                </Button>
               )}
               <button
                 type="button"
@@ -899,14 +902,15 @@ export function SettingsPage() {
         </div>
 
         <div className="flex justify-end pt-4">
-          <button
+          <Button
             type="submit"
             disabled={isSubmitting}
+            isLoading={isSubmitting}
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-3 text-sm font-bold text-primary-foreground shadow-lg hover:bg-primary/90 transition-all duration-200 active:scale-95 disabled:opacity-50"
           >
-            <Save className="h-4 w-4" />
-            {isSubmitting ? "Saving Settings..." : "Save Workspace Settings"}
-          </button>
+            {!isSubmitting && <Save className="h-4 w-4" />}
+            Save Workspace Settings
+          </Button>
         </div>
       </form>
     </section>

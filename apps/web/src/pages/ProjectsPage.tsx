@@ -14,10 +14,11 @@ import { useAuth } from "../auth/AuthProvider";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
+  DialogDescription
 } from "../components/ui/dialog";
+import { Button } from "../components/ui/button";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
@@ -1048,14 +1049,15 @@ export function ProjectsPage() {
               >
                 Cancel
               </button>
-              <button
+              <Button
                 type="submit"
                 disabled={isSaving}
+                isLoading={isSaving}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                {isSaving ? "Saving..." : composerMode === "create" ? "Create Project Delivery" : "Save Changes"}
-              </button>
+                {!isSaving && <CheckCircle2 className="h-4 w-4" />}
+                {composerMode === "create" ? "Create Project Delivery" : "Save Changes"}
+              </Button>
             </div>
           </form>
         </DialogContent>

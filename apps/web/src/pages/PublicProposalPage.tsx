@@ -16,6 +16,7 @@ import {
   Sparkles,
   Award
 } from "lucide-react";
+import { Button } from "../components/ui/button";
 
 export function PublicProposalPage() {
   const { username = "", proposalId = "", publicToken = "" } = useParams();
@@ -383,13 +384,14 @@ export function PublicProposalPage() {
                     Decline Proposal
                   </button>
 
-                  <button
+                  <Button
                     type="submit"
                     disabled={isSubmitting}
+                    isLoading={isSubmitting}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-emerald-700 transition-all duration-200 active:scale-95 disabled:opacity-50"
                   >
-                    <CheckCircle2 className="h-4 w-4" /> Accept Proposal & E-Sign
-                  </button>
+                    {!isSubmitting && <CheckCircle2 className="h-4 w-4" />} Accept Proposal & E-Sign
+                  </Button>
                 </div>
               </form>
             )}

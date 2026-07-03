@@ -69,6 +69,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listDashboardReminders: vi.fn().mockResolvedValue([]),
     createDashboardReminder: vi.fn(),
     updateDashboardReminder: vi.fn(),
+    deleteDashboardReminder: vi.fn(),
     getInvoiceSettings: vi.fn().mockResolvedValue({
       businessName: "",
       currency: "INR",

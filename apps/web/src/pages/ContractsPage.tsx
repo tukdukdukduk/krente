@@ -16,6 +16,7 @@ import {
   DialogTitle
 } from "../components/ui/dialog";
 import { DocumentPdfModal } from "../components/pdf/DocumentPdfModal";
+import { Button } from "../components/ui/button";
 import {
   FileText,
   DollarSign,
@@ -589,16 +590,15 @@ export function ContractsPage() {
                           <span>PDF</span>
                         </button>
 
-                        {!isSigned && (
-                          <button
+                          <Button
                             disabled={isSendingId === contract.id}
+                            isLoading={isSendingId === contract.id}
                             onClick={() => sendContract(contract)}
                             className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-all disabled:opacity-50"
                           >
-                            <Send className="h-3.5 w-3.5" />
-                            {isSendingId === contract.id ? "Sending..." : contract.status === "sent" ? "Resend Link" : "Send Contract"}
-                          </button>
-                        )}
+                            {isSendingId !== contract.id && <Send className="h-3.5 w-3.5" />}
+                            {contract.status === "sent" ? "Resend Link" : "Send Contract"}
+                          </Button>
 
                         {activePath && (
                           <>

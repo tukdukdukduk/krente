@@ -276,6 +276,12 @@ function patchWrite(env: Env, path: string, fields: Record<string, FirestoreValu
   };
 }
 
+function deleteWrite(env: Env, path: string) {
+  return {
+    delete: documentName(env, path)
+  };
+}
+
 function transformWrite(env: Env, path: string, fieldPath: string, amount: number) {
   return {
     transform: {
@@ -2311,6 +2317,14 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       ]);
 
       return requireDashboardReminder(env, workspaceId, reminderId);
+    },
+
+    async deleteDashboardReminder(workspaceId, reminderId, userId) {
+      const existing = await requireDashboardReminder(env, workspaceId, reminderId);
+      await commit(env, [
+        deleteWrite(env, `workspaces/${workspaceId}/dashboardReminders/${reminderId}`)
+      ]);
+      return existing;
     },
 
     async getInvoiceSettings(workspaceId) {

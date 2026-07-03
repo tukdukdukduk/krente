@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "../components/ui/dialog";
+import { Button } from "../components/ui/button";
 import {
   DollarSign,
   TrendingUp,
@@ -745,14 +746,15 @@ export function PaymentsPage() {
               >
                 Cancel
               </button>
-              <button
+              <Button
                 type="submit"
                 disabled={isSubmitting}
+                isLoading={isSubmitting}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
               >
-                <Plus className="h-4 w-4" />
-                {isSubmitting ? "Saving..." : "Record Entry"}
-              </button>
+                {!isSubmitting && <Plus className="h-4 w-4" />}
+                Record Entry
+              </Button>
             </div>
           </form>
         </DialogContent>

@@ -12,6 +12,7 @@ import {
   AlertCircle,
   Sparkles
 } from "lucide-react";
+import { Button } from "../components/ui/button";
 
 export function PublicContractSigningPage() {
   const { signingToken = "" } = useParams();
@@ -196,14 +197,15 @@ export function PublicContractSigningPage() {
             </label>
 
             <div className="pt-2">
-              <button
+              <Button
                 type="submit"
                 disabled={isSubmitting || !consentAccepted}
+                isLoading={isSubmitting}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all disabled:opacity-50"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                {isSubmitting ? "Executing E-Signature..." : "Sign Contract Electronically"}
-              </button>
+                {!isSubmitting && <CheckCircle2 className="h-4 w-4" />}
+                Sign Contract Electronically
+              </Button>
             </div>
           </form>
         )}

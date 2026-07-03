@@ -163,6 +163,7 @@ export type GrowthStore = {
   listDashboardReminders(workspaceId: string): Promise<DashboardReminder[]>;
   createDashboardReminder(workspaceId: string, userId: string, input: CreateDashboardReminder): Promise<DashboardReminder>;
   updateDashboardReminder(workspaceId: string, reminderId: string, userId: string, input: UpdateDashboardReminder): Promise<DashboardReminder>;
+  deleteDashboardReminder(workspaceId: string, reminderId: string, userId: string): Promise<DashboardReminder>;
   getInvoiceSettings(workspaceId: string): Promise<InvoiceSettings>;
   updateInvoiceSettings(workspaceId: string, userId: string, input: UpdateInvoiceSettings): Promise<InvoiceSettings>;
   listInvoices(workspaceId: string): Promise<Invoice[]>;
@@ -992,17 +993,21 @@ export async function routeGrowthRequest(
     }
 
     if (parts[0] === "v1" && parts[1] === "dashboard" && parts[2] === "reminders" && parts[3] && parts.length === 4) {
-      if (request.method !== "PATCH") {
-        return errorResponse("method_not_allowed", "Use PATCH for dashboard reminder updates.", 405);
+      if (request.method === "DELETE") {
+        return jsonResponse(dashboardReminderSchema.parse(await store.deleteDashboardReminder(workspaceId, parts[3], user.uid)));
       }
 
-      const parsed = updateDashboardReminderSchema.safeParse(await jsonBody(request));
+      if (request.method === "PATCH") {
+        const parsed = updateDashboardReminderSchema.safeParse(await jsonBody(request));
 
-      if (!parsed.success) {
-        return errorResponse("validation_error", "Check the reminder fields and try again.", 400);
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the reminder fields and try again.", 400);
+        }
+
+        return jsonResponse(dashboardReminderSchema.parse(await store.updateDashboardReminder(workspaceId, parts[3], user.uid, parsed.data)));
       }
 
-      return jsonResponse(dashboardReminderSchema.parse(await store.updateDashboardReminder(workspaceId, parts[3], user.uid, parsed.data)));
+      return errorResponse("method_not_allowed", "Use PATCH or DELETE for dashboard reminder updates.", 405);
     }
 
     if (parts[0] === "v1" && parts[1] === "lead-sources" && parts[2] && parts[3] === "spend-plans" && parts.length === 4) {
