@@ -685,7 +685,8 @@ export function DocumentPdfModal({
                             Signed by {data.signatureCertificate?.signerName || data.recipientName || "Client"} on {new Date(data.signedAt).toLocaleString()}
                           </p>
                           <p className="text-[10px] text-emerald-600/70 font-mono mt-0.5">
-                            IP: {data.signatureCertificate?.ipAddress || "Verified"}
+                            IP: {data.signatureCertificate?.ipAddress || "Verified"} 
+                            {data.signatureCertificate?.deviceFingerprint && ` • Device FP: ${data.signatureCertificate.deviceFingerprint}`}
                           </p>
                         </div>
                       </div>

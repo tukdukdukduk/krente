@@ -2,6 +2,7 @@ import type { PublicContractSigning } from "@centralee/shared";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import SignatureCanvas from "react-signature-canvas";
+import fpPromise from "@fingerprintjs/fingerprintjs";
 import { apiGet, apiPost } from "../lib/apiClient";
 import {
   FileText,
@@ -51,11 +52,16 @@ export function PublicContractSigningPage() {
         ? sigPad.current.getTrimmedCanvas().toDataURL("image/png")
         : undefined;
 
+      const fp = await fpPromise.load();
+      const fpResult = await fp.get();
+      const deviceFingerprint = fpResult.visitorId;
+
       await apiPost(`/v1/public/contracts/${signingToken}/sign`, {
         signerName,
         signerEmail,
         typedSignature,
         drawnSignatureBase64,
+        deviceFingerprint,
         consentAccepted
       });
       setStatus("Contract successfully executed and signed!");

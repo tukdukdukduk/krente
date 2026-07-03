@@ -676,7 +676,8 @@ export const contractSignatureCertificateSchema = z.object({
   contentHash: z.string().min(1),
   signatureHash: z.string().min(1),
   auditHash: z.string().min(1),
-  drawnSignatureBase64: z.string().optional()
+  drawnSignatureBase64: z.string().optional(),
+  deviceFingerprint: z.string().optional()
 });
 
 export const contractSchema = z.object({
@@ -753,6 +754,7 @@ export const publicContractSignatureSchema = z
     signerEmail: z.string().trim().email(),
     typedSignature: z.string().trim().min(1),
     drawnSignatureBase64: z.string().optional(),
+    deviceFingerprint: z.string().optional(),
     consentAccepted: z.boolean()
   })
   .superRefine((input, ctx) => {

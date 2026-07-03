@@ -2053,6 +2053,8 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         signerName: input.signerName,
         signerEmail: input.signerEmail,
         typedSignature: input.typedSignature,
+        drawnSignatureBase64: input.drawnSignatureBase64,
+        deviceFingerprint: input.deviceFingerprint,
         consentAccepted: input.consentAccepted,
         ipAddress: metadata.ipAddress,
         userAgent: metadata.userAgent,
@@ -2066,6 +2068,8 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         userAgent: metadata.userAgent,
         metadata: {
           consentAccepted: input.consentAccepted,
+          hasDrawnSignature: !!input.drawnSignatureBase64,
+          deviceFingerprint: input.deviceFingerprint,
           signatureHash
         }
       });
@@ -2081,7 +2085,9 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           userAgent: metadata.userAgent,
           contentHash: contract.contentHash,
           signatureHash,
-          auditHash: signedEvent.hash
+          auditHash: signedEvent.hash,
+          drawnSignatureBase64: input.drawnSignatureBase64,
+          deviceFingerprint: input.deviceFingerprint
         },
         auditTrail: [...contract.auditTrail, signedEvent],
         updatedAt: now
