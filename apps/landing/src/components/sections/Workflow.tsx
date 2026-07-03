@@ -19,8 +19,8 @@ export function Workflow() {
       
       <div className="mx-auto max-w-7xl relative z-10">
         <SectionIntro
-          title="One operating system for client work."
-          body="From first inquiry to final payment, each workflow hands cleanly into the next without you having to re-enter data."
+          title="One operating system for serious client work."
+          body="From first inquiry to final payment, each stage stays connected so you can move faster with less manual admin."
         />
         
         <div className="mt-16 grid gap-4 md:grid-cols-5">

@@ -11,6 +11,9 @@ export function Header() {
         </a>
         <nav className="hidden items-center gap-8 text-sm font-medium text-foreground/80 md:flex" aria-label="Primary">
           <a className="transition-colors hover:text-primary" href="#features">Features</a>
+          <a className="transition-colors hover:text-primary" href="/product/">Product</a>
+          <a className="transition-colors hover:text-primary" href="/solutions/">Solutions</a>
+          <a className="transition-colors hover:text-primary" href="/resources/">Resources</a>
           <a className="transition-colors hover:text-primary" href="#workflow">How it works</a>
           <a className="transition-colors hover:text-primary" href="#faq">FAQ</a>
         </nav>

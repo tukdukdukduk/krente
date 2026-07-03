@@ -4,19 +4,19 @@ import { SectionIntro } from "../ui/SectionIntro";
 const faqItems = [
   {
     question: "Who is Centralee for?",
-    answer: "Centralee is built for elite freelancers and solo service providers who manage leads, clients, projects, invoices, contracts, and meetings."
+    answer: "Centralee is built for consultants, developers, designers, marketers, fractional operators, and solo agencies that need one system for active client work."
   },
   {
     question: "Does Centralee replace spreadsheets?",
-    answer: "It replaces the spreadsheet jobs that track leads, project status, invoice follow-ups, source spend, and client balances. It gives you a unified database."
+    answer: "It is meant to replace the spreadsheet jobs around leads, project status, invoice follow-ups, source tracking, and client balances by giving you one operating layer."
   },
   {
     question: "Where do users sign up or log in?",
-    answer: "The public site explains the product. Signup, login, and the dashboard all happen at app.centralee.com in a secure environment."
+    answer: "The public site explains the product and supports search traffic. Signup, login, and the product itself live at app.centralee.com."
   },
   {
     question: "Does Centralee process payments directly?",
-    answer: "The current product manages invoice payment methods, due dates, overdue states, and payment visibility. Payment-gateway processing is not claimed here."
+    answer: "The current product handles invoice payment methods, due dates, overdue states, and payment visibility. This page does not claim a full embedded payment gateway."
   }
 ];
 

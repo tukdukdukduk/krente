@@ -76,8 +76,8 @@ export function Features() {
       
       <div className="mx-auto max-w-7xl relative z-10">
         <SectionIntro
-          title="Designed for momentum."
-          body="Practical suites that match how your work actually moves."
+          title="Built around the full freelancer operating chain."
+          body="Each suite maps to a real commercial workflow: acquisition, client management, delivery, agreements, and money."
         />
         
         <motion.div 

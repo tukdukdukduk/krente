@@ -35,11 +35,12 @@ export function Problem() {
           transition={{ duration: 0.8 }}
         >
           <h2 className="text-4xl font-bold tracking-tight md:text-5xl leading-[1.15]">
-            Your work is elite. <br/>
-            <span className="text-foreground/40 font-normal">Your system should match.</span>
+            Most freelancer admin is not hard.
+            <br />
+            <span className="font-normal text-foreground/40">It is just fragmented.</span>
           </h2>
           <p className="mt-8 max-w-xl text-lg leading-relaxed text-foreground/60">
-            Most freelancers run their business from direct messages, messy spreadsheets, scattered notes, calendar reminders, and loose invoice files. That works perfectly—until a lead, deadline, or payment slips through the cracks.
+            Most solo professionals still run their business from inbox threads, scattered notes, loose documents, and spreadsheet tabs. That breaks once you are handling multiple clients, retainers, deadlines, and overdue revenue at the same time.
           </p>
         </motion.div>
         

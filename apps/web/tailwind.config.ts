@@ -63,9 +63,9 @@ const config = {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-        sans: ['Outfit', 'sans-serif'],
-        display: ['Space Grotesk', 'sans-serif'],
-        signature: ['Caveat', 'cursive'],
+        sans: ["Geist Variable", "Geist", "system-ui", "sans-serif"],
+        display: ["Geist Variable", "Geist", "system-ui", "sans-serif"],
+        signature: ["Brush Script MT", "Segoe Script", "cursive"],
       },
       keyframes: {
         "accordion-down": {
