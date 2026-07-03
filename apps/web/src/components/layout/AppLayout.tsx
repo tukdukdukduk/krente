@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { appRoutes } from "@centralee/config";
 import { Navigate, NavLink, Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
@@ -44,21 +44,8 @@ const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: (
 
 export function AppLayout() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
-  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
-  const menuTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
   const location = useLocation();
-
-  const handleMenuEnter = () => {
-    if (menuTimeoutRef.current) clearTimeout(menuTimeoutRef.current);
-    setIsProfileMenuOpen(true);
-  };
-
-  const handleMenuLeave = () => {
-    menuTimeoutRef.current = setTimeout(() => {
-      setIsProfileMenuOpen(false);
-    }, 150);
-  };
 
   if (isLoading) {
     return <main className="grid min-h-screen place-items-center bg-background text-foreground font-sans">Loading workspace...</main>;
@@ -109,12 +96,8 @@ export function AppLayout() {
               <p className="text-sm font-medium text-foreground">{userName}'s business</p>
             </div>
           </div>
-          <DropdownMenu open={isProfileMenuOpen} onOpenChange={setIsProfileMenuOpen}>
-            <DropdownMenuTrigger 
-              className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-border/50 bg-card transition-colors hover:border-accent outline-none cursor-pointer"
-              onMouseEnter={handleMenuEnter}
-              onMouseLeave={handleMenuLeave}
-            >
+          <DropdownMenu>
+            <DropdownMenuTrigger className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-border/50 bg-card transition-colors hover:border-accent outline-none cursor-pointer">
               {session?.profile?.avatarUrl ? (
                 <img src={session.profile.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
               ) : (
@@ -123,12 +106,7 @@ export function AppLayout() {
                 </div>
               )}
             </DropdownMenuTrigger>
-            <DropdownMenuContent 
-              align="end" 
-              className="w-48"
-              onMouseEnter={handleMenuEnter}
-              onMouseLeave={handleMenuLeave}
-            >
+            <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem render={<Link to="/settings/account" />}>
                 Account
               </DropdownMenuItem>
