@@ -1,6 +1,6 @@
 import type { AuthSession } from "@centralee/shared";
 import { FormEvent, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Navigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout";
 import { useAuth } from "../../auth/AuthProvider";
 import { apiGet, apiPost } from "../../lib/apiClient";
@@ -32,6 +32,10 @@ export function UsernamePage() {
   const [message, setMessage] = useState("");
   const [isChecking, setIsChecking] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (session && session.nextRoute && session.nextRoute !== "/onboarding/username") {
+    return <Navigate to={session.nextRoute} replace />;
+  }
 
   useEffect(() => {
     if (!token || !session?.profile?.name || !session?.profile?.freelancerType) return;

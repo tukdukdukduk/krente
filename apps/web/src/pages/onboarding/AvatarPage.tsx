@@ -1,6 +1,6 @@
 import type { AuthSession } from "@centralee/shared";
 import { FormEvent, useRef, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Navigate } from "react-router-dom";
 import Cropper from "react-easy-crop";
 import imageCompression from "browser-image-compression";
 import { AuthLayout } from "../../components/AuthLayout";
@@ -11,6 +11,10 @@ import { firebaseAuth } from "../../lib/firebase";
 export function AvatarPage() {
   const navigate = useNavigate();
   const { refreshSession, session } = useAuth();
+
+  if (session && session.nextRoute && session.nextRoute !== "/onboarding/avatar") {
+    return <Navigate to={session.nextRoute} replace />;
+  }
   
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");

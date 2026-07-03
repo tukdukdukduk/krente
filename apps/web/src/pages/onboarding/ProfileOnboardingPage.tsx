@@ -1,6 +1,6 @@
 import type { AuthSession } from "@centralee/shared";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Navigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout";
 import { useAuth } from "../../auth/AuthProvider";
 import { apiPost } from "../../lib/apiClient";
@@ -169,6 +169,10 @@ export function ProfileOnboardingPage() {
   const [error, setError] = useState("");
   const complimentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dobTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  if (session && session.nextRoute && session.nextRoute !== "/onboarding/profile") {
+    return <Navigate to={session.nextRoute} replace />;
+  }
 
   function handleDobChange(newDob: string) {
     setDob(newDob);

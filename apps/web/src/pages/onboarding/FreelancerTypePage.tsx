@@ -1,6 +1,6 @@
 import { freelancerTypeLabels, freelancerTypes, type AuthSession, type FreelancerType } from "@centralee/shared";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Navigate } from "react-router-dom";
 import { AuthLayout } from "../../components/AuthLayout";
 import { useAuth } from "../../auth/AuthProvider";
 import { apiPost } from "../../lib/apiClient";
@@ -10,6 +10,10 @@ export function FreelancerTypePage() {
   const navigate = useNavigate();
   const { token, refreshSession, session } = useAuth();
   const [submittingType, setSubmittingType] = useState<string | null>(null);
+
+  if (session && session.nextRoute && session.nextRoute !== "/onboarding/type") {
+    return <Navigate to={session.nextRoute} replace />;
+  }
 
   async function choose(freelancerType: FreelancerType) {
     const currentToken = await firebaseAuth.currentUser?.getIdToken();
