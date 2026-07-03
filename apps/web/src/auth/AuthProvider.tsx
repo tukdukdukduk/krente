@@ -24,7 +24,7 @@ type AuthContextValue = {
   session: AuthSession | null;
   token: string | null;
   userName: string;
-  refreshSession: () => Promise<AuthSession | null>;
+  refreshSession: (forceRefresh?: boolean) => Promise<AuthSession | null>;
   logout: () => Promise<void>;
 };
 
@@ -53,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signOut(firebaseAuth);
   }, []);
 
-  const refreshSession = useCallback(async () => {
+  const refreshSession = useCallback(async (forceRefresh?: boolean) => {
     const currentUser = firebaseAuth.currentUser;
 
     if (!currentUser) {
@@ -64,7 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
 
-    const idToken = await currentUser.getIdToken();
+    const idToken = await currentUser.getIdToken(forceRefresh);
     setToken(idToken);
 
     const nextSession = await apiGet<AuthSession>("/v1/auth/session", idToken);

@@ -89,7 +89,7 @@ export function AvatarPage() {
     try {
       const finalAvatar = avatarUrl || session?.profile?.avatarUrl || firebaseAuth.currentUser?.photoURL || undefined;
       const sessionRes = await apiPost<AuthSession>("/v1/auth/onboarding/complete", { avatarUrl: finalAvatar }, currentToken);
-      await refreshSession();
+      await refreshSession(true);
       navigate(sessionRes.nextRoute, { replace: true });
     } catch (e) {
       setIsSubmitting(false);

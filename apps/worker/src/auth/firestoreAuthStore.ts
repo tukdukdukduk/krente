@@ -48,7 +48,7 @@ type CachedAuthProfile = {
   expiresAt: number;
 };
 
-const AUTH_PROFILE_TTL_MS = 1000 * 60 * 5;
+const AUTH_PROFILE_TTL_MS = 1000 * 2;
 const authProfileCache = new Map<string, CachedAuthProfile>();
 
 function documentsBase(env: Env) {
