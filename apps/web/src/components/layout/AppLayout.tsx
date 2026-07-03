@@ -1,17 +1,53 @@
+import { useState } from "react";
 import { appRoutes } from "@centralee/config";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
-import { LogOut, Settings } from "lucide-react";
+import { LogOut, Settings, Menu } from "lucide-react";
 import { Button } from "../ui/button";
-import { motion } from "framer-motion";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet";
+import { motion } from "motion/react";
 import { PageTour } from "../tour/PageTour";
 
+const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: () => void }) => (
+  <>
+    <nav className="flex-1 space-y-1" aria-label="Sidebar">
+      {appRoutes.map((route) => (
+        <NavLink
+          key={route.path}
+          to={route.path}
+          onClick={onNavClick}
+          className={({ isActive }) =>
+            `group flex items-center rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
+              isActive 
+                ? "bg-card text-foreground shadow-sm border border-border/50" 
+                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground border border-transparent"
+            }`
+          }
+        >
+          {route.label}
+        </NavLink>
+      ))}
+    </nav>
+    <div className="mt-auto border-t border-border/40 pt-6">
+      <Button
+        variant="ghost"
+        className="w-full justify-start text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors rounded-xl"
+        onClick={() => logout()}
+      >
+        <LogOut className="mr-3 h-4 w-4" />
+        Log out
+      </Button>
+    </div>
+  </>
+);
+
 export function AppLayout() {
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
-    return <main className="grid min-h-screen place-items-center bg-background text-foreground">Loading workspace...</main>;
+    return <main className="grid min-h-screen place-items-center bg-background text-foreground font-sans">Loading workspace...</main>;
   }
 
   if (!isAuthenticated) {
@@ -23,62 +59,54 @@ export function AppLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-muted/20 text-foreground font-sans">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 py-6 lg:flex lg:flex-col shadow-sm z-30">
-        <div className="mb-8 pl-2 flex items-center gap-3">
-          <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-xl" />
-          <h1 className="text-xl font-bold tracking-tight">Centralee</h1>
+    <div className="min-h-screen bg-muted/30 text-foreground font-sans">
+      <aside className="fixed inset-y-0 left-0 hidden w-[260px] border-r border-border/40 bg-background/80 backdrop-blur-xl px-5 py-8 lg:flex lg:flex-col z-30">
+        <div className="mb-10 pl-2 flex items-center gap-3">
+          <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg" />
+          <h1 className="text-xl font-display font-semibold tracking-tight text-foreground">Centralee</h1>
         </div>
 
-        <nav className="flex-1 space-y-1.5" aria-label="Sidebar">
-          {appRoutes.map((route) => (
-            <NavLink
-              key={route.path}
-              to={route.path}
-              className={({ isActive }) =>
-                `group flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200 ${
-                  isActive 
-                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/20" 
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`
-              }
-            >
-              {route.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* Logout — pinned to sidebar bottom */}
-        <div className="mt-auto border-t border-border pt-4">
-          <Button
-            variant="ghost"
-            className="w-full justify-start text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-            onClick={() => logout()}
-          >
-            <LogOut className="mr-2 h-4 w-4" />
-            Log out
-          </Button>
-        </div>
+        <SidebarNav logout={() => logout()} />
       </aside>
 
-      <main className="lg:pl-64 flex flex-col min-h-screen">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-background/95 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60 shadow-sm">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-0.5">Workspace</p>
-            <p className="text-sm font-medium text-foreground">{userName}'s business</p>
+      <main className="lg:pl-[260px] flex flex-col min-h-screen">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border/40 bg-background/80 px-4 sm:px-6 lg:px-8 backdrop-blur-xl">
+          <div className="flex items-center gap-4">
+            <Sheet open={isMobileNavOpen} onOpenChange={setIsMobileNavOpen}>
+              <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" />}>
+                <Menu className="h-5 w-5" />
+                <span className="sr-only">Toggle navigation menu</span>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-[300px] sm:w-[340px] flex flex-col p-5">
+                <SheetHeader className="text-left mb-6">
+                  <div className="flex items-center gap-3 mb-2">
+                    <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg" />
+                    <SheetTitle className="text-xl font-display font-semibold tracking-tight">Centralee</SheetTitle>
+                  </div>
+                </SheetHeader>
+                <SidebarNav 
+                  logout={() => { setIsMobileNavOpen(false); logout(); }} 
+                  onNavClick={() => setIsMobileNavOpen(false)} 
+                />
+              </SheetContent>
+            </Sheet>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-primary/80 mb-0.5 hidden sm:block">Workspace</p>
+              <p className="text-sm font-medium text-foreground">{userName}'s business</p>
+            </div>
           </div>
-          <Button variant="outline" size="sm" asChild className="rounded-full shadow-sm">
+          <Button variant="outline" size="sm" asChild className="rounded-full shadow-sm border-border/50 bg-card hover:bg-muted/50 transition-colors">
             <a href="/settings">
-              <Settings className="mr-2 h-4 w-4" />
+              <Settings className="mr-2 h-4 w-4 text-muted-foreground" />
               Settings
             </a>
           </Button>
         </header>
-        <div className="flex-1 p-6 lg:p-8">
+        <div className="flex-1 p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto w-full">
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
           >
             <Outlet />
           </motion.div>

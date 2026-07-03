@@ -441,7 +441,7 @@ export function DashboardPage() {
               <Zap className="h-3 w-3" /> Operational Dashboard
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">
+          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             Welcome back, {session?.user.name || session?.user.email?.split("@")[0] || "Partner"}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
@@ -520,7 +520,7 @@ export function DashboardPage() {
 
       {/* 6 Executive Metric Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" data-tour="dashboard-metrics">
-        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Active Clients</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.activeClients}</span>
@@ -529,7 +529,7 @@ export function DashboardPage() {
           <span className="text-[11px] text-muted-foreground mt-1 block">Revenue accounts</span>
         </div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Open Invoices</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.openInvoices}</span>
@@ -538,7 +538,7 @@ export function DashboardPage() {
           <span className="text-[11px] text-muted-foreground mt-1 block">Pending payment</span>
         </div>
 
-        <div className="group rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 shadow-sm hover:shadow-md transition-all">
+        <div className="group rounded-2xl border border-rose-500/20 bg-rose-500/5 p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-rose-500 block">Overdue Revenue</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-extrabold text-rose-500">{dashboard.metrics.overdueInvoices}</span>
@@ -547,7 +547,7 @@ export function DashboardPage() {
           <span className="text-[11px] text-rose-500/80 font-semibold mt-1 block">Immediate action required</span>
         </div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Pipeline Value</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-xl font-extrabold text-foreground">{formatINR(dashboard.metrics.pipelineValue)}</span>
@@ -556,7 +556,7 @@ export function DashboardPage() {
           <span className="text-[11px] text-muted-foreground mt-1 block">Active sales volume</span>
         </div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Upcoming Meetings</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.upcomingMeetings}</span>
@@ -565,7 +565,7 @@ export function DashboardPage() {
           <span className="text-[11px] text-muted-foreground mt-1 block">Client bookings</span>
         </div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
+        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Due This Week</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.dueThisWeek}</span>
@@ -626,7 +626,7 @@ export function DashboardPage() {
       )}
 
       {/* Operational Radar Grid (Urgent Items vs Upcoming Agenda) */}
-      <div className="grid gap-8 lg:grid-cols-2" data-tour="dashboard-feed">
+      <div className="grid gap-6 lg:gap-8 lg:grid-cols-2" data-tour="dashboard-feed">
         {/* Urgent Items Radar */}
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
@@ -713,7 +713,7 @@ export function DashboardPage() {
       </div>
 
       {/* DUAL MODULE: TASKS & REMINDERS (SIDE BY SIDE) */}
-      <div className="grid gap-8 lg:grid-cols-2" data-tour="dashboard-workspace">
+      <div className="grid gap-6 lg:gap-8 lg:grid-cols-2" data-tour="dashboard-workspace">
         {/* TASKS MODULE */}
         <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
@@ -723,8 +723,8 @@ export function DashboardPage() {
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">Manage action items & project tasks</p>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="flex rounded-lg bg-muted/60 p-0.5 text-xs font-semibold">
+            <div className="flex flex-wrap items-center gap-2 mt-2 sm:mt-0">
+              <div className="flex flex-wrap rounded-lg bg-muted/60 p-0.5 text-xs font-semibold">
                 {(["all", "pending", "completed"] as const).map((filter) => (
                   <button
                     key={filter}
@@ -884,7 +884,7 @@ export function DashboardPage() {
 
           <div className="grid gap-6 lg:grid-cols-3 mt-4">
             {/* Calendar Month Grid (Span 2) */}
-            <div className="lg:col-span-2 space-y-3 border-r border-border/60 pr-4">
+            <div className="lg:col-span-2 space-y-3 lg:border-r border-border/60 lg:pr-4">
               <div className="grid grid-cols-7 gap-1.5">
                 {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
                   <div key={d} className="text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground py-1">
@@ -902,7 +902,7 @@ export function DashboardPage() {
                       type="button"
                       onMouseEnter={() => setHoveredDate(day.key)}
                       onClick={() => setHoveredDate(day.key)}
-                      className={`min-h-16 rounded-xl border p-1.5 text-left transition-all relative ${
+                      className={`min-h-12 sm:min-h-16 rounded-xl border p-1.5 text-left transition-all relative ${
                         isHovered
                           ? "border-primary bg-primary/10 shadow-xs ring-1 ring-primary/30"
                           : "border-border/60 bg-background hover:bg-muted/40"

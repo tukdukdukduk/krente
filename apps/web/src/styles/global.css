@@ -4,36 +4,67 @@
 
 @layer base {
   :root {
-    /* Midnight Galaxy Theme */
-    --background: 255 30% 6%;
-    --foreground: 210 40% 98%;
+    /* Forest & Bone Theme - Light */
+    --background: 40 20% 97%;
+    --foreground: 160 30% 12%;
 
-    --card: 255 30% 9%;
-    --card-foreground: 210 40% 98%;
+    --card: 40 30% 99%;
+    --card-foreground: 160 30% 12%;
 
-    --popover: 255 30% 9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 40 30% 99%;
+    --popover-foreground: 160 30% 12%;
 
-    --primary: 260 100% 65%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 160 50% 20%;
+    --primary-foreground: 40 20% 97%;
 
-    --secondary: 255 25% 15%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 40 15% 90%;
+    --secondary-foreground: 160 30% 12%;
 
-    --muted: 255 25% 15%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 40 10% 90%;
+    --muted-foreground: 160 10% 40%;
 
-    --accent: 320 100% 60%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 30 70% 50%;
+    --accent-foreground: 40 20% 97%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 70% 40%;
+    --destructive-foreground: 40 20% 97%;
 
-    --border: 255 25% 15%;
-    --input: 255 25% 15%;
-    --ring: 260 100% 65%;
+    --border: 40 15% 85%;
+    --input: 40 15% 85%;
+    --ring: 160 50% 20%;
 
     --radius: 0.5rem;
+  }
+
+  .dark {
+    /* Forest & Bone Theme - Dark */
+    --background: 160 20% 10%;
+    --foreground: 40 20% 97%;
+
+    --card: 160 20% 13%;
+    --card-foreground: 40 20% 97%;
+
+    --popover: 160 20% 13%;
+    --popover-foreground: 40 20% 97%;
+
+    --primary: 160 40% 40%;
+    --primary-foreground: 160 20% 10%;
+
+    --secondary: 160 15% 20%;
+    --secondary-foreground: 40 20% 97%;
+
+    --muted: 160 15% 20%;
+    --muted-foreground: 160 10% 65%;
+
+    --accent: 30 70% 50%;
+    --accent-foreground: 160 20% 10%;
+
+    --destructive: 0 60% 45%;
+    --destructive-foreground: 40 20% 97%;
+
+    --border: 160 15% 20%;
+    --input: 160 15% 20%;
+    --ring: 160 40% 40%;
   }
 }
 

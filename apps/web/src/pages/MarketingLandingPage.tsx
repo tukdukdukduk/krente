@@ -15,6 +15,7 @@ import {
   Workflow,
   type LucideIcon
 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
 const appLinks = {
   app: "https://app.centralee.com/",
@@ -107,62 +108,73 @@ const faqItems = [
 
 function PrimaryLink({ children, href = appLinks.signup }: { children: React.ReactNode; href?: string }) {
   return (
-    <a
-      className="inline-flex items-center justify-center rounded-md bg-accent px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(22,92,74,0.22)] transition hover:-translate-y-0.5 hover:bg-[#104938] active:translate-y-0"
+    <motion.a
+      whileHover={{ scale: 1.02 }}
+      whileTap={{ scale: 0.98 }}
+      className="inline-flex items-center justify-center rounded-md bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
       href={href}
     >
       {children}
-      <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
-    </a>
+    </motion.a>
   );
 }
 
 function SecondaryLink({ children, href }: { children: React.ReactNode; href: string }) {
   return (
-    <a
-      className="inline-flex items-center justify-center rounded-md border border-line bg-white px-5 py-3 text-sm font-semibold text-ink transition hover:-translate-y-0.5 hover:border-accent hover:text-accent active:translate-y-0"
+    <motion.a
+      whileHover={{ scale: 1.02 }}
+      whileTap={{ scale: 0.98 }}
+      className="inline-flex items-center justify-center rounded-md bg-transparent border border-border px-6 py-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-accent/10 hover:border-accent hover:text-accent"
       href={href}
     >
       {children}
-    </a>
+    </motion.a>
   );
 }
 
-function SectionIntro({ title, body }: { title: string; body?: string }) {
+function RevealStagger({ children }: { children: React.ReactNode }) {
+  const reduce = useReducedMotion();
   return (
-    <div className="mx-auto max-w-3xl text-center">
-      <h2 className="text-3xl font-semibold text-ink md:text-5xl">{title}</h2>
-      {body ? <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-neutral-600">{body}</p> : null}
-    </div>
+    <motion.div
+      initial={reduce ? false : { opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.1 }}
+      transition={{
+        duration: 0.6,
+        ease: [0.16, 1, 0.3, 1],
+      }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
 export function MarketingLandingPage() {
   return (
-    <main className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-background text-foreground font-sans">
+      <header className="sticky top-0 z-20 border-b border-border/40 bg-background/80 backdrop-blur-md">
+        <div className="mx-auto flex h-[72px] max-w-[1400px] items-center justify-between px-6 lg:px-12">
           <a className="flex items-center gap-3" href="#top" aria-label="Centralee home">
-            <img src="/logo.png" alt="" className="h-7 w-auto object-contain" />
-            <span className="text-lg font-semibold">Centralee</span>
+            <img src="/logo.png" alt="" className="h-8 w-auto object-contain" />
+            <span className="text-xl font-display font-semibold tracking-tight">Centralee</span>
           </a>
-          <nav className="hidden items-center gap-8 text-sm font-medium text-neutral-600 md:flex" aria-label="Primary">
-            <a className="hover:text-accent" href="#features">
+          <nav className="hidden items-center gap-8 text-sm font-medium text-muted-foreground md:flex" aria-label="Primary">
+            <a className="hover:text-foreground transition-colors" href="#features">
               Features
             </a>
-            <a className="hover:text-accent" href="#workflow">
+            <a className="hover:text-foreground transition-colors" href="#workflow">
               How it works
             </a>
-            <a className="hover:text-accent" href="#faq">
+            <a className="hover:text-foreground transition-colors" href="#faq">
               FAQ
             </a>
           </nav>
-          <div className="flex items-center gap-3">
-            <a className="hidden text-sm font-semibold text-neutral-700 hover:text-accent sm:inline-flex" href={appLinks.login}>
-              Login
+          <div className="flex items-center gap-4">
+            <a className="hidden text-sm font-semibold text-foreground hover:text-primary transition-colors sm:inline-flex" href={appLinks.login}>
+              Log in
             </a>
             <a
-              className="inline-flex rounded-md bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#104938]"
+              className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               href={appLinks.signup}
             >
               Start free trial
@@ -171,155 +183,174 @@ export function MarketingLandingPage() {
         </div>
       </header>
 
-      <section id="top" className="relative overflow-hidden border-b border-line">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(22,92,74,0.08),transparent_30%),linear-gradient(135deg,rgba(255,255,255,0.7),rgba(247,245,239,0))]" />
-        <div className="relative mx-auto grid min-h-[calc(100dvh-4rem)] max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[0.92fr_1.08fr] lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-sm font-semibold text-accent">For freelancers and solo service providers</p>
-            <h1 className="mt-5 text-5xl font-semibold text-ink md:text-6xl lg:text-7xl">
-              Run your entire freelance business in one place.
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-8 text-neutral-700">
-              Centralee brings leads, projects, invoices, contracts, payments, meetings, and client delivery into one calm workspace.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <PrimaryLink>Start your 14-day free trial</PrimaryLink>
-              <SecondaryLink href={appLinks.app}>Open app</SecondaryLink>
-            </div>
+      {/* Hero: Asymmetric Split */}
+      <section id="top" className="relative overflow-hidden pt-12 md:pt-24 pb-20 border-b border-border/40">
+        <div className="mx-auto grid min-h-[max(calc(100dvh-72px),600px)] max-w-[1400px] items-center gap-12 px-6 lg:grid-cols-[1fr_1fr] lg:gap-16 lg:px-12">
+          <div className="max-w-xl">
+            <RevealStagger>
+              <h1 className="text-5xl font-display font-medium text-foreground tracking-tighter leading-[1.1] md:text-6xl lg:text-[72px]">
+                Run your entire freelance business in one place.
+              </h1>
+              <p className="mt-8 text-lg leading-relaxed text-muted-foreground [text-wrap:balance]">
+                Centralee brings leads, projects, invoices, contracts, payments, meetings, and client delivery into one calm workspace.
+              </p>
+              <div className="mt-10 flex flex-col gap-4 sm:flex-row">
+                <PrimaryLink>Start your 14-day free trial</PrimaryLink>
+                <SecondaryLink href={appLinks.app}>Open app</SecondaryLink>
+              </div>
+            </RevealStagger>
           </div>
 
-          <div className="relative">
-            <div className="absolute -inset-4 rounded-md bg-white/70 blur-2xl" />
-            <img
-              alt="Centralee dashboard with pipeline, projects, invoices, and meeting request panels"
-              className="relative w-full rounded-md border border-line bg-white shadow-[0_24px_80px_rgba(20,20,20,0.16)]"
-              src="/landing-hero.png"
-            />
-          </div>
+          <RevealStagger>
+            <div className="relative">
+              <div className="absolute -inset-4 rounded-3xl bg-primary/5 blur-3xl" />
+              <img
+                alt="Centralee dashboard with pipeline, projects, invoices, and meeting request panels"
+                className="relative w-full rounded-xl border border-border/50 bg-card shadow-2xl"
+                src="/landing-hero.png"
+              />
+            </div>
+          </RevealStagger>
         </div>
       </section>
 
-      <section className="px-4 py-20 sm:px-6 lg:px-8">
-        <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.9fr_1.1fr]">
-          <div>
-            <h2 className="text-3xl font-semibold md:text-5xl">Your work is good. Your system should match.</h2>
-            <p className="mt-5 max-w-xl text-base leading-7 text-neutral-600">
+      {/* Philosophy: Asymmetric grid */}
+      <section className="px-6 py-24 lg:px-12 bg-card">
+        <div className="mx-auto grid max-w-[1400px] gap-12 lg:grid-cols-[1fr_1.2fr]">
+          <RevealStagger>
+            <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Your work is good.<br />Your system should match.</h2>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
               Most freelancers run the business from messages, sheets, notes, calendar reminders, and invoice files. That works until a lead, deadline, or payment slips.
             </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {[
-              "Leads hiding in chat threads",
-              "Pipeline notes split across sheets",
-              "Projects disconnected from invoices",
-              "Contracts and payments tracked manually",
-              "Clients asking for the same links again",
-              "Meetings approved outside the project context"
-            ].map((item) => (
-              <div className="rounded-md border border-line bg-white p-4 text-sm font-medium text-neutral-700 shadow-sm" key={item}>
-                {item}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="border-y border-line bg-white px-4 py-20 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-7xl">
-          <SectionIntro
-            title="One operating system for client work."
-            body="From first inquiry to final payment, each workflow hands cleanly into the next."
-          />
-          <div className="mt-12 grid gap-3 md:grid-cols-5">
-            {["Lead", "Pipeline", "Client", "Project", "Payment"].map((step, index) => (
-              <div className="rounded-md border border-line bg-paper p-5" key={step}>
-                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-white">
-                  <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+          </RevealStagger>
+          <RevealStagger>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {[
+                "Leads hiding in chat threads",
+                "Pipeline notes split across sheets",
+                "Projects disconnected from invoices",
+                "Contracts and payments tracked manually",
+                "Clients asking for the same links again",
+                "Meetings approved outside the project context"
+              ].map((item) => (
+                <div className="rounded-lg border border-border bg-background p-5 text-sm font-medium text-foreground shadow-sm" key={item}>
+                  {item}
                 </div>
-                <h3 className="mt-4 text-xl font-semibold">{step}</h3>
-                <p className="mt-3 text-sm leading-6 text-neutral-600">
-                  {[
-                    "Capture demand before it disappears.",
-                    "Qualify the work and source.",
-                    "Track the relationship and value.",
-                    "Deliver with tasks and deadlines.",
-                    "Invoice, track, and follow up."
-                  ][index]}
-                </p>
-              </div>
+              ))}
+            </div>
+          </RevealStagger>
+        </div>
+      </section>
+
+      {/* Operating System: Horizontal Scroll Alternative (Bento style) */}
+      <section className="border-y border-border/40 bg-background px-6 py-24 lg:px-12">
+        <div className="mx-auto max-w-[1400px]">
+          <RevealStagger>
+            <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">One operating system for client work.</h2>
+            <p className="mt-4 max-w-2xl text-lg text-muted-foreground">From first inquiry to final payment, each workflow hands cleanly into the next.</p>
+          </RevealStagger>
+          <div className="mt-16 grid gap-6 md:grid-cols-5">
+            {["Lead", "Pipeline", "Client", "Project", "Payment"].map((step, index) => (
+              <RevealStagger key={step}>
+                <div className="h-full rounded-xl border border-border bg-card p-6 shadow-sm transition-colors hover:border-primary/20">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-6 text-xl font-display font-semibold">{step}</h3>
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                    {[
+                      "Capture demand before it disappears.",
+                      "Qualify the work and source.",
+                      "Track the relationship and value.",
+                      "Deliver with tasks and deadlines.",
+                      "Invoice, track, and follow up."
+                    ][index]}
+                  </p>
+                </div>
+              </RevealStagger>
             ))}
           </div>
         </div>
       </section>
 
-      <section id="features" className="px-4 py-20 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-7xl">
-          <SectionIntro
-            title="Everything covered, not everything complicated."
-            body="Centralee groups the freelancer business into practical suites that match how work actually moves."
-          />
-          <div className="mt-12 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {/* Features: Bento Grid */}
+      <section id="features" className="px-6 py-24 lg:px-12 bg-card">
+        <div className="mx-auto max-w-[1400px]">
+          <RevealStagger>
+            <div className="max-w-2xl">
+              <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Everything covered, not everything complicated.</h2>
+              <p className="mt-6 text-lg text-muted-foreground">Centralee groups the freelancer business into practical suites that match how work actually moves.</p>
+            </div>
+          </RevealStagger>
+          
+          <div className="mt-16 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {suites.map((suite, index) => {
               const Icon = suite.icon;
-
               return (
-                <article
-                  className={[
-                    "rounded-md border border-line bg-white p-6 shadow-sm",
-                    index === 0 ? "md:col-span-2 xl:col-span-1 xl:row-span-2" : "",
-                    index === 3 ? "bg-[#edf5ef]" : ""
-                  ].join(" ")}
-                  key={suite.title}
-                >
-                  <div className="flex h-11 w-11 items-center justify-center rounded-md bg-accent text-white">
-                    <Icon aria-hidden="true" className="h-5 w-5" />
-                  </div>
-                  <h3 className="mt-5 text-2xl font-semibold">{suite.title}</h3>
-                  <p className="mt-3 text-sm leading-6 text-neutral-600">{suite.description}</p>
-                  <div className="mt-6 flex flex-wrap gap-2">
-                    {suite.modules.map((module) => (
-                      <span className="rounded-md border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-neutral-700" key={module}>
-                        {module}
-                      </span>
-                    ))}
-                  </div>
-                </article>
+                <RevealStagger key={suite.title}>
+                  <article
+                    className={[
+                      "group h-full rounded-2xl border border-border bg-background p-8 shadow-sm transition-all hover:shadow-md hover:border-primary/30",
+                      index === 0 ? "md:col-span-2 lg:col-span-2 lg:row-span-2 bg-gradient-to-br from-background to-primary/5" : "",
+                      index === 3 ? "bg-muted/30" : ""
+                    ].join(" ")}
+                  >
+                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-110">
+                      <Icon aria-hidden="true" className="h-6 w-6" />
+                    </div>
+                    <h3 className="mt-8 text-2xl font-display font-medium tracking-tight">{suite.title}</h3>
+                    <p className="mt-4 text-base leading-relaxed text-muted-foreground">{suite.description}</p>
+                    <div className="mt-8 flex flex-wrap gap-2">
+                      {suite.modules.map((module) => (
+                        <span className="rounded-md border border-border/50 bg-card px-3 py-1.5 text-xs font-medium text-foreground" key={module}>
+                          {module}
+                        </span>
+                      ))}
+                    </div>
+                  </article>
+                </RevealStagger>
               );
             })}
           </div>
         </div>
       </section>
 
-      <section id="workflow" className="border-y border-line bg-white px-4 py-20 sm:px-6 lg:px-8">
-        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <h2 className="text-3xl font-semibold md:text-5xl">A complete freelance workflow.</h2>
-            <p className="mt-5 max-w-xl text-base leading-7 text-neutral-600">
-              Centralee is strongest when the same work moves through every stage without a context switch.
-            </p>
-            <div className="mt-8">
-              <PrimaryLink>Start your 14-day free trial</PrimaryLink>
+      {/* Workflow: Vertical Stack */}
+      <section id="workflow" className="border-y border-border/40 bg-background px-6 py-32 lg:px-12">
+        <div className="mx-auto grid max-w-[1400px] gap-16 lg:grid-cols-[1fr_1.2fr]">
+          <RevealStagger>
+            <div className="sticky top-32">
+              <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">A complete freelance workflow.</h2>
+              <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
+                Centralee is strongest when the same work moves through every stage without a context switch.
+              </p>
+              <div className="mt-10 flex">
+                <PrimaryLink>Start your 14-day free trial</PrimaryLink>
+              </div>
             </div>
-          </div>
-          <ol className="grid gap-3">
+          </RevealStagger>
+          <ol className="grid gap-6">
             {workflowSteps.map((step, index) => (
-              <li className="grid grid-cols-[3rem_1fr] items-start gap-4 rounded-md border border-line bg-paper p-4" key={step}>
-                <span className="flex h-10 w-10 items-center justify-center rounded-md bg-accent text-sm font-semibold text-white">
-                  {index + 1}
-                </span>
-                <p className="pt-2 text-base font-medium text-neutral-800">{step}</p>
-              </li>
+              <RevealStagger key={step}>
+                <li className="grid grid-cols-[4rem_1fr] items-start gap-6 rounded-2xl border border-border bg-card p-6 shadow-sm transition-colors hover:border-primary/20">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-base font-display font-semibold text-primary">
+                    {index + 1}
+                  </span>
+                  <p className="pt-3 text-lg font-medium text-foreground leading-relaxed">{step}</p>
+                </li>
+              </RevealStagger>
             ))}
           </ol>
         </div>
       </section>
 
-      <section className="px-4 py-20 sm:px-6 lg:px-8">
-        <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-3">
-          <div className="lg:col-span-1">
-            <h2 className="text-3xl font-semibold md:text-5xl">Clients see the organized version of your business.</h2>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
+      {/* Client view */}
+      <section className="px-6 py-32 lg:px-12 bg-card">
+        <div className="mx-auto grid max-w-[1400px] gap-12 lg:grid-cols-[1fr_2fr]">
+          <RevealStagger>
+            <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Clients see the organized version of your business.</h2>
+          </RevealStagger>
+          <div className="grid gap-6 sm:grid-cols-2">
             {[
               {
                 title: "Clean client links",
@@ -343,95 +374,71 @@ export function MarketingLandingPage() {
               }
             ].map((item) => {
               const Icon = item.icon;
-
               return (
-                <article className="rounded-md border border-line bg-white p-6 shadow-sm" key={item.title}>
-                  <Icon aria-hidden="true" className="h-6 w-6 text-accent" />
-                  <h3 className="mt-5 text-xl font-semibold">{item.title}</h3>
-                  <p className="mt-3 text-sm leading-6 text-neutral-600">{item.body}</p>
-                </article>
+                <RevealStagger key={item.title}>
+                  <article className="h-full rounded-xl border border-border bg-background p-8 shadow-sm">
+                    <Icon aria-hidden="true" className="h-8 w-8 text-primary" />
+                    <h3 className="mt-6 text-xl font-display font-medium tracking-tight">{item.title}</h3>
+                    <p className="mt-4 text-base leading-relaxed text-muted-foreground">{item.body}</p>
+                  </article>
+                </RevealStagger>
               );
             })}
           </div>
         </div>
       </section>
 
-      <section className="border-y border-line bg-[#edf5ef] px-4 py-20 sm:px-6 lg:px-8">
-        <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[1fr_0.8fr]">
-          <div>
-            <h2 className="text-3xl font-semibold md:text-5xl">Built for freelancers who need operations, not theater.</h2>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-neutral-700">
-              Centralee is early and practical. The page is honest about what exists today: workspace setup, leads, pipeline, clients, projects, proposals, invoices, contracts, payments, portals, and meeting requests.
+      {/* CTA Section */}
+      <section className="border-y border-border/40 bg-muted/20 px-6 py-32 sm:px-12 text-center">
+        <RevealStagger>
+          <div className="mx-auto max-w-3xl">
+            <h2 className="text-5xl font-display font-medium tracking-tight md:text-6xl text-foreground">Organize the business behind your client work.</h2>
+            <p className="mx-auto mt-8 max-w-2xl text-xl leading-relaxed text-muted-foreground [text-wrap:balance]">
+              Try Centralee with your real leads, projects, invoices, and meetings. No marketing site account required.
             </p>
+            <div className="mt-12 flex flex-col justify-center gap-4 sm:flex-row">
+              <PrimaryLink>Start your 14-day free trial</PrimaryLink>
+              <SecondaryLink href={appLinks.login}>Log in to your account</SecondaryLink>
+            </div>
           </div>
-          <div className="rounded-md border border-line bg-white p-6 shadow-sm">
-            <Sparkles aria-hidden="true" className="h-6 w-6 text-accent" />
-            <h3 className="mt-5 text-xl font-semibold">Your 14-day setup path</h3>
-            <ul className="mt-5 space-y-3 text-sm leading-6 text-neutral-700">
-              <li>Set your profile, billing identity, and invoice defaults.</li>
-              <li>Add leads, sources, clients, and active projects.</li>
-              <li>Draft invoices and store payment instructions.</li>
-              <li>Share a project portal and review meeting requests.</li>
-            </ul>
-          </div>
-        </div>
+        </RevealStagger>
       </section>
 
-      <section className="px-4 py-20 text-center sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-3xl">
-          <h2 className="text-4xl font-semibold md:text-6xl">Organize the business behind your client work.</h2>
-          <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-neutral-600">
-            Try Centralee with your real leads, projects, invoices, and meetings. No marketing site account required.
-          </p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <PrimaryLink>Start your 14-day free trial</PrimaryLink>
-            <SecondaryLink href={appLinks.login}>Login</SecondaryLink>
-          </div>
-        </div>
-      </section>
-
-      <section id="faq" className="border-t border-line bg-white px-4 py-20 sm:px-6 lg:px-8">
+      {/* FAQ */}
+      <section id="faq" className="bg-background px-6 py-32 lg:px-12">
         <div className="mx-auto max-w-4xl">
-          <SectionIntro title="Questions before you move in?" />
-          <div className="mt-12 grid gap-4">
+          <RevealStagger>
+            <h2 className="text-4xl font-display font-medium tracking-tight text-center md:text-5xl text-foreground">Questions before you move in?</h2>
+          </RevealStagger>
+          <div className="mt-16 grid gap-6">
             {faqItems.map((item) => (
-              <article className="rounded-md border border-line bg-paper p-5" key={item.question}>
-                <h3 className="text-lg font-semibold">{item.question}</h3>
-                <p className="mt-3 text-sm leading-6 text-neutral-600">{item.answer}</p>
-              </article>
+              <RevealStagger key={item.question}>
+                <article className="rounded-xl border border-border bg-card p-8 shadow-sm transition-colors hover:border-primary/20">
+                  <h3 className="text-xl font-display font-medium text-foreground">{item.question}</h3>
+                  <p className="mt-4 text-base leading-relaxed text-muted-foreground">{item.answer}</p>
+                </article>
+              </RevealStagger>
             ))}
           </div>
         </div>
       </section>
 
-      <footer className="border-t border-line px-4 py-10 sm:px-6 lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col gap-6 md:flex-row md:items-center md:justify-between">
+      <footer className="border-t border-border/40 bg-background px-6 py-12 lg:px-12">
+        <div className="mx-auto flex max-w-[1400px] flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex items-center gap-3">
-              <img src="/logo.png" alt="" className="h-7 w-auto object-contain" />
-              <span className="text-lg font-semibold">Centralee</span>
+              <img src="/logo.png" alt="" className="h-8 w-auto object-contain" />
+              <span className="text-xl font-display font-semibold tracking-tight text-foreground">Centralee</span>
             </div>
-            <p className="mt-3 text-sm text-neutral-600">The freelancer operating system for client work.</p>
+            <p className="mt-4 text-sm text-muted-foreground">The freelancer operating system for client work.</p>
           </div>
-          <nav className="flex flex-wrap gap-x-5 gap-y-3 text-sm font-medium text-neutral-600" aria-label="Footer">
-            <a className="hover:text-accent" href={appLinks.login}>
-              Login
-            </a>
-            <a className="hover:text-accent" href={appLinks.signup}>
-              Start your 14-day free trial
-            </a>
-            <a className="hover:text-accent" href="/privacy">
-              Privacy
-            </a>
-            <a className="hover:text-accent" href="/terms">
-              Terms
-            </a>
-            <a className="hover:text-accent" href="/security">
-              Security
-            </a>
-            <a className="hover:text-accent" href="mailto:support@centralee.com">
-              Contact
-            </a>
+          <nav className="flex flex-wrap gap-x-8 gap-y-4 text-sm font-medium text-muted-foreground" aria-label="Footer">
+            <a className="hover:text-foreground transition-colors" href={appLinks.login}>Log in</a>
+            <a className="hover:text-foreground transition-colors" href={appLinks.signup}>Start free trial</a>
+            <a className="hover:text-foreground transition-colors" href="/privacy">Privacy</a>
+            <a className="hover:text-foreground transition-colors" href="/terms">Terms</a>
+            <a className="hover:text-foreground transition-colors" href="/security">Security</a>
+            <a className="hover:text-foreground transition-colors" href="mailto:support@centralee.com">Contact</a>
           </nav>
         </div>
       </footer>

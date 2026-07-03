@@ -32,8 +32,11 @@ export function AuthLayout({ children, heroImage, heroAlt = "Centralee", quote, 
       </div>
 
       {/* Right Panel (Form) */}
-      <div className="flex w-full flex-col justify-center px-6 py-12 lg:w-1/2 lg:px-16 xl:px-24">
+      <div className="flex w-full flex-col justify-center px-4 py-8 sm:px-6 sm:py-12 lg:w-1/2 lg:px-16 xl:px-24">
         <div className="mx-auto w-full max-w-md relative">
+          <div className="mb-8 flex items-center lg:hidden">
+            <img src="/logo.png" alt="Centralee Logo" className="h-10 w-auto object-contain drop-shadow-sm" />
+          </div>
           {onBack && (
             <button
               onClick={onBack}
