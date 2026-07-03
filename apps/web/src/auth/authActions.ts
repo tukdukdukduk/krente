@@ -6,7 +6,9 @@ import {
   signInWithEmailLink,
   signInWithPopup,
   updatePassword,
-  fetchSignInMethodsForEmail
+  fetchSignInMethodsForEmail,
+  linkWithPopup,
+  unlink
 } from "firebase/auth";
 import { apiPost } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
@@ -56,4 +58,18 @@ export async function fetchAuthMethods(email: string): Promise<string[]> {
     console.warn("Could not fetch sign in methods", error);
     return ["password"]; // Default to password to avoid blocking login on enumeration protection
   }
+}
+
+export function linkGoogleAccount() {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to link an account.");
+  }
+  return linkWithPopup(firebaseAuth.currentUser, new GoogleAuthProvider());
+}
+
+export function unlinkGoogleAccount() {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to unlink an account.");
+  }
+  return unlink(firebaseAuth.currentUser, "google.com");
 }

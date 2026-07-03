@@ -5,8 +5,9 @@ import { apiGet, apiPatch } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 import Cropper from "react-easy-crop";
 import imageCompression from "browser-image-compression";
-import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2 } from "lucide-react";
+import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2, ShieldCheck, Mail } from "lucide-react";
 import { freelancerTypeLabels, freelancerTypes, type FreelancerType } from "@centralee/shared";
+import { linkGoogleAccount, unlinkGoogleAccount } from "../auth/authActions";
 
 const genderOptions = [
   { value: "male", label: "Male" },
@@ -16,7 +17,7 @@ const genderOptions = [
 ];
 
 export function AccountPage() {
-  const { session, token, refreshSession } = useAuth();
+  const { session, token, refreshSession, firebaseUser } = useAuth();
   
   const [name, setName] = useState(session?.profile?.name || "");
   const [gender, setGender] = useState(session?.profile?.gender || "");
@@ -27,6 +28,41 @@ export function AccountPage() {
   const [status, setStatus] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
+
+  const providers = firebaseUser?.providerData.map(p => p.providerId) || [];
+  const hasGoogleLinked = providers.includes("google.com");
+  const hasPasswordLinked = providers.includes("password");
+
+  async function handleLinkGoogle() {
+    setIsLinkingGoogle(true);
+    setError("");
+    try {
+      await linkGoogleAccount();
+      await refreshSession();
+      setStatus("Google account linked successfully!");
+      setTimeout(() => setStatus(""), 4000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to link Google account.");
+    } finally {
+      setIsLinkingGoogle(false);
+    }
+  }
+
+  async function handleUnlinkGoogle() {
+    setIsLinkingGoogle(true);
+    setError("");
+    try {
+      await unlinkGoogleAccount();
+      await refreshSession();
+      setStatus("Google account unlinked.");
+      setTimeout(() => setStatus(""), 4000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to unlink Google account.");
+    } finally {
+      setIsLinkingGoogle(false);
+    }
+  }
 
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -312,6 +348,70 @@ export function AccountPage() {
               </div>
             </div>
 
+            <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+              <div className="border-b border-border/60 pb-4">
+                <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-purple-600" /> Security & Login Methods
+                </h3>
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-background">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                      <Mail className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-foreground">Email Address</p>
+                      <p className="text-xs text-muted-foreground">{firebaseUser?.email || session?.user?.email}</p>
+                    </div>
+                  </div>
+                  <div className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Primary
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-background">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 text-red-600">
+                      <svg width="20" height="20" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-foreground">Google Account</p>
+                      <p className="text-xs text-muted-foreground">
+                        {hasGoogleLinked ? "Connected" : "Not connected"}
+                      </p>
+                    </div>
+                  </div>
+                  
+                  {hasGoogleLinked ? (
+                    <button
+                      type="button"
+                      onClick={handleUnlinkGoogle}
+                      disabled={isLinkingGoogle || providers.length === 1}
+                      title={providers.length === 1 ? "Cannot unlink your only login method" : ""}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+                    >
+                      {isLinkingGoogle ? "Working..." : "Unlink"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleLinkGoogle}
+                      disabled={isLinkingGoogle}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+                    >
+                      {isLinkingGoogle ? "Working..." : "Connect"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           </form>
         </div>
       </div>
