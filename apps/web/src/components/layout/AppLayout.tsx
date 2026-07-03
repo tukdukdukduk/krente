@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { appRoutes } from "@centralee/config";
-import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
 import { LogOut, Settings, Menu } from "lucide-react";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { motion } from "motion/react";
 import { PageTour } from "../tour/PageTour";
 
@@ -43,8 +44,21 @@ const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: (
 
 export function AppLayout() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const menuTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
   const location = useLocation();
+
+  const handleMenuEnter = () => {
+    if (menuTimeoutRef.current) clearTimeout(menuTimeoutRef.current);
+    setIsProfileMenuOpen(true);
+  };
+
+  const handleMenuLeave = () => {
+    menuTimeoutRef.current = setTimeout(() => {
+      setIsProfileMenuOpen(false);
+    }, 150);
+  };
 
   if (isLoading) {
     return <main className="grid min-h-screen place-items-center bg-background text-foreground font-sans">Loading workspace...</main>;
@@ -95,12 +109,42 @@ export function AppLayout() {
               <p className="text-sm font-medium text-foreground">{userName}'s business</p>
             </div>
           </div>
-          <Button variant="outline" size="sm" asChild className="rounded-full shadow-sm border-border/50 bg-card hover:bg-muted/50 transition-colors">
-            <a href="/settings">
-              <Settings className="mr-2 h-4 w-4 text-muted-foreground" />
-              Settings
-            </a>
-          </Button>
+          <DropdownMenu open={isProfileMenuOpen} onOpenChange={setIsProfileMenuOpen}>
+            <DropdownMenuTrigger 
+              className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-border/50 bg-card transition-colors hover:border-accent outline-none cursor-pointer"
+              onMouseEnter={handleMenuEnter}
+              onMouseLeave={handleMenuLeave}
+            >
+              {session?.profile?.avatarUrl ? (
+                <img src={session.profile.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground text-sm font-medium">
+                  {userName?.charAt(0).toUpperCase() || "U"}
+                </div>
+              )}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent 
+              align="end" 
+              className="w-48"
+              onMouseEnter={handleMenuEnter}
+              onMouseLeave={handleMenuLeave}
+            >
+              <DropdownMenuItem render={<Link to="/settings/account" />}>
+                Account
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link to="/settings" />}>
+                Settings
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                Theme
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => logout()} variant="destructive">
+                <LogOut className="mr-2 h-4 w-4" />
+                Log out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </header>
         <div className="flex-1 p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto w-full">
           <motion.div
