@@ -26,9 +26,7 @@ export function AppLayout() {
     <div className="min-h-screen bg-muted/20 text-foreground font-sans">
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4 py-6 lg:flex lg:flex-col shadow-sm z-30">
         <div className="mb-8 pl-2 flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <span className="font-bold text-lg leading-none">C</span>
-          </div>
+          <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-xl" />
           <h1 className="text-xl font-bold tracking-tight">Centralee</h1>
         </div>
 
