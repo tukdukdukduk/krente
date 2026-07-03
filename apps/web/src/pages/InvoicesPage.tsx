@@ -414,7 +414,7 @@ export function InvoicesPage() {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-blue-600 uppercase">
             <Receipt className="h-3.5 w-3.5" /> Billing & Revenue Operations
           </span>
-          <h2 className="mt-2 text-2xl font-bold text-foreground">Invoices & Receivables</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-foreground">Invoices & Receivables</h2>
           <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
             Manage billing snapshots, issue project-linked or standalone invoices, track real-time collection, and dispatch automated payment notices.
           </p>

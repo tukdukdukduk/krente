@@ -340,7 +340,7 @@ export function LeadsPage() {
               <Sparkles className="h-3 w-3" /> Growth Engine
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Leads Hub</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Leads Hub</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
             Track, qualify, and nurture acquisition leads. Measure conversion velocity and transition won deals straight into your active pipeline.
           </p>

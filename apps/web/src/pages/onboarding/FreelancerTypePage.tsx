@@ -35,7 +35,7 @@ export function FreelancerTypePage() {
     >
       <section className="w-full">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent mb-2">Step 2 of 3</p>
-        <h1 className="text-3xl font-semibold">What kind of freelancer are you?</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold">What kind of freelancer are you?</h1>
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           {freelancerTypes.map((type) => {
             const isSelected = session?.profile?.freelancerType === type;

@@ -169,7 +169,7 @@ export function LoginPage() {
         <section className="w-full">
         {step === 1 && (
           <>
-            <h1 className="text-3xl font-semibold">Log in to your workspace</h1>
+            <h1 className="text-2xl sm:text-3xl font-semibold">Log in to your workspace</h1>
 
             <button
               className="mt-8 w-full rounded-md border border-line px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-line disabled:opacity-60"

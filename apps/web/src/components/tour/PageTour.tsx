@@ -169,7 +169,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <button
-            className="rounded-xl px-2 py-2 text-sm font-semibold text-slate-500 transition-colors hover:text-slate-900"
+            className="rounded-xl px-3 sm:px-2 py-3 sm:py-2 text-sm font-semibold text-slate-500 transition-colors hover:text-slate-900"
             onClick={finishTour}
             type="button"
           >
@@ -177,7 +177,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
           </button>
           <div className="flex gap-2">
             <button
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-xl border border-slate-200 px-5 sm:px-4 py-3 sm:py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
               disabled={stepIndex === 0}
               onClick={() => setStepIndex((current) => Math.max(current - 1, 0))}
               type="button"
@@ -185,7 +185,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
               Back
             </button>
             <button
-              className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              className="rounded-xl bg-primary px-5 sm:px-4 py-3 sm:py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               onClick={() => (isLastStep ? finishTour() : setStepIndex((current) => Math.min(current + 1, steps.length - 1)))}
               type="button"
             >

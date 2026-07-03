@@ -421,7 +421,7 @@ export function PipelinePage() {
               <Target className="h-3 w-3" /> Acquisition Intelligence
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">Deal Pipeline & Lead Channels</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Deal Pipeline & Lead Channels</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
             Track lead source performance, Customer Acquisition Cost (CAC), Return on Ad Spend (ROAS), and recurring marketing investments.
           </p>

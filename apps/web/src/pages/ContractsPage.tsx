@@ -365,7 +365,7 @@ export function ContractsPage() {
               <FileCheck className="h-3 w-3" /> E-Signature & Contract Studio
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Contracts</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Contracts</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
             Create legal contracts from smart templates, auto-pull client & project data across your workspace, and collect binding electronic signatures.
           </p>
@@ -480,7 +480,7 @@ export function ContractsPage() {
           </div>
 
           {/* Filter Status Tabs */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             {[
               { id: "all", label: `All Contracts (${contracts.length})` },
               { id: "draft", label: `Drafts (${totals.draft})` },

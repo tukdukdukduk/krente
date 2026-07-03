@@ -98,7 +98,7 @@ export function UsernamePage() {
       <form className="w-full space-y-5" onSubmit={complete}>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent mb-2">Step 3 of 4</p>
-          <h1 className="text-3xl font-semibold">Choose your username</h1>
+          <h1 className="text-2xl sm:text-3xl font-semibold">Choose your username</h1>
         </div>
         <div className="relative">
           <input

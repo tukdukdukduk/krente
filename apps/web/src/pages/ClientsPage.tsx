@@ -361,7 +361,7 @@ export function ClientsPage() {
               <Users className="h-3 w-3" /> Client CRM Engine
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Clients</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Clients</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
             Track active client accounts, contract values, payment progress, and acquisition sources in one unified dashboard.
           </p>
@@ -477,7 +477,7 @@ export function ClientsPage() {
               </div>
 
               {/* Filter Tabs */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: "all", label: `All Clients (${summary?.items.length ?? 0})` },
                   { id: "projects", label: `With Projects (${summary?.items.filter((c) => c.projectNames && c.projectNames.length > 0).length ?? 0})` },

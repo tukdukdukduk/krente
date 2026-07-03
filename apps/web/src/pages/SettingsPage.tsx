@@ -281,7 +281,7 @@ export function SettingsPage() {
               <Sparkles className="h-3 w-3" /> Workspace Studio
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-foreground">Settings & Workspace Studio</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Settings & Workspace Studio</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
             Configure reusable billing profiles, invoice defaults, payment methods, tax labels, and client meeting availability.
           </p>

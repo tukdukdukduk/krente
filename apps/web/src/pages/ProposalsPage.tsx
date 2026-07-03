@@ -392,7 +392,7 @@ export function ProposalsPage() {
               <Sparkles className="h-3 w-3" /> Sales Proposal Engine
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Proposals</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Proposals</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
             Create high-converting, interactive client proposals with pre-built Bonsai templates, online E-signatures, and automated project conversion.
           </p>

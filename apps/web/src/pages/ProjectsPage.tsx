@@ -441,7 +441,7 @@ export function ProjectsPage() {
               <FolderKanban className="h-3 w-3" /> Project Delivery Engine
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Projects</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Projects</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
             Track active client deliveries, booked project revenue, task schedules, and linked contract & invoice documents in one unified hub.
           </p>

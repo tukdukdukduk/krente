@@ -110,7 +110,7 @@ export function SignupPage() {
       quote={<>Build your freelance business on<br/>a foundation of glass and steel.</>}
     >
       <section className="w-full">
-        <h1 className="text-3xl font-semibold">Create your workspace</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold">Create your workspace</h1>
         {step === 2 && (
           <div className="mt-8 space-y-6 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent/10 mb-4">

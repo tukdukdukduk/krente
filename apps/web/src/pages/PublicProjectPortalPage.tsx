@@ -110,7 +110,7 @@ export function PublicProjectPortalPage() {
               <ShieldCheck className="h-4 w-4" />
               <span>Centralee Secure Client Portal</span>
             </div>
-            <h1 className="mt-2 text-3xl md:text-4xl font-extrabold tracking-tight">
+            <h1 className="mt-2 text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight">
               {project?.projectName ?? "Loading Project Portal..."}
             </h1>
             <p className="mt-2 text-slate-400 text-sm">
@@ -131,7 +131,7 @@ export function PublicProjectPortalPage() {
           {/* Timeline Progress */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs">
             <h2 className="text-base font-bold text-slate-800 tracking-tight mb-4">Project Milestones</h2>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="flex flex-col items-center text-center p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <CheckCircle2 className={`h-6 w-6 ${hasAcceptedProposal ? 'text-emerald-500' : 'text-slate-300'}`} />
                 <span className="mt-2 text-xs font-semibold text-slate-700">Proposal Approved</span>

@@ -230,7 +230,7 @@ export function ProfileOnboardingPage() {
         {/* Header */}
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">Step 1 of 3</p>
-          <h1 className="mt-2 text-3xl font-semibold">Tell us about you</h1>
+          <h1 className="mt-2 text-2xl sm:text-3xl font-semibold">Tell us about you</h1>
           <p className="mt-1 text-sm text-neutral-500">This helps us personalise your experience.</p>
         </div>
 

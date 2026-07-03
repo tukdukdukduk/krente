@@ -176,7 +176,7 @@ export function DocumentPdfModal({
             {/* ACTION TOOLBAR */}
             <div className="flex items-center gap-2 flex-wrap">
               {/* BRANDING TOGGLE */}
-              <label className="inline-flex items-center gap-2 mr-3 px-3 py-1.5 rounded-xl border border-border bg-muted/20 text-xs font-semibold cursor-pointer select-none">
+              <label className="inline-flex items-center gap-2 mr-3 px-4 sm:px-3 py-2.5 sm:py-1.5 rounded-xl border border-border bg-muted/20 text-xs font-semibold cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={removeBranding}
@@ -189,7 +189,7 @@ export function DocumentPdfModal({
               <button
                 type="button"
                 onClick={copyLink}
-                className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-4 sm:px-3 py-2.5 sm:py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
               >
                 {copied ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copied ? "Copied!" : "Copy Link"}</span>
@@ -199,7 +199,7 @@ export function DocumentPdfModal({
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isGenerating}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 sm:px-4 py-2.5 sm:py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>{isGenerating ? "Generating..." : "Download PDF"}</span>
