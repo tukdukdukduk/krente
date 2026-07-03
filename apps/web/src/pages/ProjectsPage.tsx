@@ -47,7 +47,8 @@ import {
   Copy,
   Share2,
   ExternalLink,
-  MessageSquare
+  MessageSquare,
+  Send
 } from "lucide-react";
 
 type ComposerMode = "create" | "edit";
@@ -158,6 +159,7 @@ export function ProjectsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState<string>("all");
   const [copiedProjectId, setCopiedProjectId] = useState<string | null>(null);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
   function getProjectClientPortalUrl(project: Project) {
     const username = session?.workspace?.slug || session?.workspace?.id || "workspace";
@@ -181,6 +183,19 @@ export function ProjectsPage() {
       `Hello! Here is your live project portal link for "${project.name}":\n${url}`
     );
     window.open(`https://wa.me/?text=${text}`, "_blank");
+  }
+
+  async function sendProjectEmail(project: Project) {
+    if (!token) return;
+    setSendingEmailId(project.id);
+    try {
+      await apiPost(`/v1/projects/${project.id}/send`, {}, token);
+      alert("Portal link sent to client!");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Could not send email.");
+    } finally {
+      setSendingEmailId(null);
+    }
   }
 
   const clientsRef = useRef(clients);
@@ -684,6 +699,18 @@ export function ProjectsPage() {
                             <Copy className="h-4 w-4" />
                           )}
                         </button>
+
+                        {project.kind === "client_linked" && (
+                          <button
+                            onClick={() => sendProjectEmail(project)}
+                            disabled={sendingEmailId === project.id}
+                            aria-label={`Send portal link to ${project.clientName}`}
+                            className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors disabled:opacity-50"
+                            title="Send Portal Link Email"
+                          >
+                            <Send className="h-4 w-4" />
+                          </button>
+                        )}
 
                         <button
                           onClick={() => shareProjectWhatsApp(project)}

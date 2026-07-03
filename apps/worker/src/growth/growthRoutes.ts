@@ -112,7 +112,8 @@ import {
 } from "../mail/zeptomail";
 import {
   getInvoiceSendEmailTemplate,
-  getProposalSendEmailTemplate
+  getProposalSendEmailTemplate,
+  getProjectSendEmailTemplate
 } from "../mail/workspaceEmailTemplates";
 import { getContractSendEmailTemplate } from "../contracts/emailTemplates";
 
@@ -525,6 +526,47 @@ export async function routeGrowthRequest(
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for projects.", 405);
+    }
+
+    if (parts[0] === "v1" && parts[1] === "projects" && parts[2] && parts[3] === "send" && parts.length === 4) {
+      if (request.method !== "POST") {
+        return errorResponse("method_not_allowed", "Use POST to send a project portal link.", 405);
+      }
+
+      const project = (await store.listProjects(workspaceId)).find((p) => p.id === parts[2]);
+
+      if (!project) {
+        return errorResponse("not_found", "Project not found.", 404);
+      }
+
+      if (project.kind !== "client_linked" || !project.clientId) {
+        return errorResponse("validation_error", "Only client-linked projects can have portal emails sent.", 400);
+      }
+
+      const client = (await store.listClients(workspaceId)).items.find((c) => c.id === project.clientId);
+
+      if (!client || !client.email) {
+        return errorResponse("validation_error", "The linked client does not have an email address.", 400);
+      }
+
+      const settings = await store.getInvoiceSettings(workspaceId);
+      const senderName = settings.contactName || settings.businessName || workspaceId;
+      
+      const template = getProjectSendEmailTemplate({
+        projectName: project.name,
+        recipientName: client.name,
+        senderName: senderName,
+        projectUrl: appUrl(env, `/projects/${workspaceId}/${project.id}`)
+      });
+
+      await deliverWorkspaceEmail(env, sendWorkspaceEmail, {
+        to: client.email,
+        subject: template.subject,
+        html: template.html,
+        text: template.text
+      }, "projects");
+
+      return jsonResponse({ success: true });
     }
 
     if (parts[0] === "v1" && parts[1] === "projects" && parts[2] && parts.length === 3) {

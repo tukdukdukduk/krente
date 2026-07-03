@@ -6,6 +6,13 @@ type ProposalSendEmailInput = {
   currency: string;
 };
 
+type ProjectSendEmailInput = {
+  projectName: string;
+  recipientName?: string;
+  senderName?: string;
+  projectUrl: string;
+};
+
 type InvoiceSendEmailInput = {
   invoiceNumber: string;
   recipientName?: string;
@@ -67,6 +74,29 @@ export function getInvoiceSendEmailTemplate(input: InvoiceSendEmailInput) {
       `${input.senderName ?? "Centralee"} sent invoice ${input.invoiceNumber}.`,
       `Amount due: ${amount}`,
       `Due date: ${input.dueDate}`
+    ].join("\n")
+  };
+}
+
+export function getProjectSendEmailTemplate(input: ProjectSendEmailInput) {
+  const projectName = escapeHtml(input.projectName);
+  const recipientName = escapeHtml(input.recipientName ?? "there");
+  const senderName = escapeHtml(input.senderName ?? "Centralee");
+  const projectUrl = escapeHtml(input.projectUrl);
+
+  return {
+    subject: `Project Portal: ${input.projectName}`,
+    html: [
+      `<p>Hi ${recipientName},</p>`,
+      `<p>${senderName} has invited you to the project portal for <strong>${projectName}</strong>.</p>`,
+      `<p>You can track active deliveries, milestones, and linked documents all in one place.</p>`,
+      `<p><a href="${projectUrl}">Open Project Portal</a></p>`
+    ].join(""),
+    text: [
+      `Hi ${input.recipientName ?? "there"},`,
+      `${input.senderName ?? "Centralee"} has invited you to the project portal for ${input.projectName}.`,
+      `You can track active deliveries, milestones, and linked documents all in one place.`,
+      `Open Project Portal: ${input.projectUrl}`
     ].join("\n")
   };
 }
