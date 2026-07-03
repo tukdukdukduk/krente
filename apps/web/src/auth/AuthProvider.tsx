@@ -19,7 +19,6 @@ import {
 
 type AuthContextValue = {
   isLoading: boolean;
-  isFirebaseReady: boolean;
   isAuthenticated: boolean;
   firebaseUser: User | null;
   session: AuthSession | null;
@@ -31,7 +30,6 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue>({
   isLoading: true,
-  isFirebaseReady: false,
   isAuthenticated: false,
   firebaseUser: null,
   session: null,
@@ -44,7 +42,6 @@ const AuthContext = createContext<AuthContextValue>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [bootstrapSnapshot] = useState(() => loadStoredSessionSnapshot());
   const [isLoading, setIsLoading] = useState(() => bootstrapSnapshot === null);
-  const [isFirebaseReady, setIsFirebaseReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(bootstrapSnapshot?.token ?? null);
   const [session, setSession] = useState<AuthSession | null>(bootstrapSnapshot?.session ?? null);
@@ -77,11 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session: nextSession,
       cachedAt: Date.now()
     });
-    
-    // Only trigger background sync if the user has completed onboarding
-    if (nextSession.nextRoute === "/dashboard") {
-      triggerBackgroundSync(idToken, nextSession.profile?.username ?? "default");
-    }
+    triggerBackgroundSync(idToken, nextSession.profile?.username ?? "default");
 
     return nextSession;
   }, []);
@@ -96,7 +89,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(null);
         clearStoredSessionSnapshot();
         clearWorkspaceSnapshots();
-        setIsFirebaseReady(true);
         setIsLoading(false);
         return;
       }
@@ -114,7 +106,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await refreshSession();
         touchActivity(); // valid login — stamp activity
       } finally {
-        setIsFirebaseReady(true);
         setIsLoading(false);
       }
     });
@@ -138,7 +129,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       isLoading,
-      isFirebaseReady,
       isAuthenticated: Boolean(firebaseUser || (session && token)),
       firebaseUser,
       session,
@@ -147,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshSession,
       logout
     }),
-    [firebaseUser, isFirebaseReady, isLoading, logout, refreshSession, session, token]
+    [firebaseUser, isLoading, logout, refreshSession, session, token]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

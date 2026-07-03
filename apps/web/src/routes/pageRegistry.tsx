@@ -1,33 +1,17 @@
 import type { AppRoutePath } from "@centralee/config";
 import { lazy, type ComponentType } from "react";
 
-// Get the current path once when the registry is loaded
-const currentPath = typeof window !== "undefined" ? window.location.pathname : "";
-
-/**
- * Smart loader: If the user is currently on this path, immediately execute the import()
- * to start downloading the JS chunk in parallel with the Auth initialization waterfall.
- * Otherwise, return a standard lazy import that waits until render.
- */
-function smartLazy<T = any>(path: AppRoutePath, importFn: () => Promise<T>, exportName: keyof T) {
-  if (currentPath === path) {
-    const promise = importFn(); // Eagerly start the fetch!
-    return lazy(() => promise.then((m) => ({ default: m[exportName] as unknown as ComponentType })));
-  }
-  return lazy(() => importFn().then((m) => ({ default: m[exportName] as unknown as ComponentType })));
-}
-
-const DashboardPage = smartLazy("/dashboard", () => import("../pages/DashboardPage"), "DashboardPage");
-const CrmPage = smartLazy("/crm", () => import("../pages/CrmPage"), "CrmPage");
-const PipelinePage = smartLazy("/pipeline", () => import("../pages/PipelinePage"), "PipelinePage");
-const LeadsPage = smartLazy("/leads", () => import("../pages/LeadsPage"), "LeadsPage");
-const ProposalsPage = smartLazy("/proposals", () => import("../pages/ProposalsPage"), "ProposalsPage");
-const ClientsPage = smartLazy("/clients", () => import("../pages/ClientsPage"), "ClientsPage");
-const ProjectsPage = smartLazy("/projects", () => import("../pages/ProjectsPage"), "ProjectsPage");
-const InvoicesPage = smartLazy("/invoices", () => import("../pages/InvoicesPage"), "InvoicesPage");
-const ContractsPage = smartLazy("/contracts", () => import("../pages/ContractsPage"), "ContractsPage");
-const PaymentsPage = smartLazy("/payments", () => import("../pages/PaymentsPage"), "PaymentsPage");
-const SettingsPage = smartLazy("/settings", () => import("../pages/SettingsPage"), "SettingsPage");
+const DashboardPage = lazy(() => import("../pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const CrmPage = lazy(() => import("../pages/CrmPage").then((m) => ({ default: m.CrmPage })));
+const PipelinePage = lazy(() => import("../pages/PipelinePage").then((m) => ({ default: m.PipelinePage })));
+const LeadsPage = lazy(() => import("../pages/LeadsPage").then((m) => ({ default: m.LeadsPage })));
+const ProposalsPage = lazy(() => import("../pages/ProposalsPage").then((m) => ({ default: m.ProposalsPage })));
+const ClientsPage = lazy(() => import("../pages/ClientsPage").then((m) => ({ default: m.ClientsPage })));
+const ProjectsPage = lazy(() => import("../pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage })));
+const InvoicesPage = lazy(() => import("../pages/InvoicesPage").then((m) => ({ default: m.InvoicesPage })));
+const ContractsPage = lazy(() => import("../pages/ContractsPage").then((m) => ({ default: m.ContractsPage })));
+const PaymentsPage = lazy(() => import("../pages/PaymentsPage").then((m) => ({ default: m.PaymentsPage })));
+const SettingsPage = lazy(() => import("../pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 export const pageRegistry: Record<AppRoutePath, ComponentType> = {
   "/dashboard": DashboardPage,

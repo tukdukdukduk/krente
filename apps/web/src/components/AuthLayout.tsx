@@ -16,7 +16,7 @@ export function AuthLayout({ children, heroImage, heroAlt = "Centralee", quote, 
         <img
           alt={heroAlt}
           fetchPriority="high"
-          decoding="async"
+          decoding="sync"
           className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity duration-1000"
           src={heroImage}
         />
