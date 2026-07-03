@@ -1,6 +1,8 @@
 import type { AuthEmailIntent } from "@centralee/shared";
 import {
   GoogleAuthProvider,
+  OAuthProvider,
+  GithubAuthProvider,
   isSignInWithEmailLink,
   signInWithEmailAndPassword,
   signInWithEmailLink,
@@ -8,7 +10,8 @@ import {
   updatePassword,
   fetchSignInMethodsForEmail,
   linkWithPopup,
-  unlink
+  unlink,
+  verifyBeforeUpdateEmail
 } from "firebase/auth";
 import { apiPost } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
@@ -51,6 +54,13 @@ export function changeCurrentPassword(password: string) {
   return updatePassword(firebaseAuth.currentUser, password);
 }
 
+export async function requestEmailChange(newEmail: string) {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to change your email.");
+  }
+  return verifyBeforeUpdateEmail(firebaseAuth.currentUser, newEmail);
+}
+
 export async function fetchAuthMethods(email: string): Promise<string[]> {
   try {
     return await fetchSignInMethodsForEmail(firebaseAuth, email);
@@ -64,7 +74,9 @@ export function linkGoogleAccount() {
   if (!firebaseAuth.currentUser) {
     throw new Error("You must be signed in to link an account.");
   }
-  return linkWithPopup(firebaseAuth.currentUser, new GoogleAuthProvider());
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" }); // Forces account selector
+  return linkWithPopup(firebaseAuth.currentUser, provider);
 }
 
 export function unlinkGoogleAccount() {
@@ -72,4 +84,44 @@ export function unlinkGoogleAccount() {
     throw new Error("You must be signed in to unlink an account.");
   }
   return unlink(firebaseAuth.currentUser, "google.com");
+}
+
+export async function switchGoogleAccount() {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to switch accounts.");
+  }
+  await unlink(firebaseAuth.currentUser, "google.com");
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return linkWithPopup(firebaseAuth.currentUser, provider);
+}
+
+export function linkMicrosoftAccount() {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to link an account.");
+  }
+  const provider = new OAuthProvider('microsoft.com');
+  provider.setCustomParameters({ prompt: "select_account" });
+  return linkWithPopup(firebaseAuth.currentUser, provider);
+}
+
+export function unlinkMicrosoftAccount() {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to unlink an account.");
+  }
+  return unlink(firebaseAuth.currentUser, "microsoft.com");
+}
+
+export function linkGithubAccount() {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to link an account.");
+  }
+  return linkWithPopup(firebaseAuth.currentUser, new GithubAuthProvider());
+}
+
+export function unlinkGithubAccount() {
+  if (!firebaseAuth.currentUser) {
+    throw new Error("You must be signed in to unlink an account.");
+  }
+  return unlink(firebaseAuth.currentUser, "github.com");
 }
