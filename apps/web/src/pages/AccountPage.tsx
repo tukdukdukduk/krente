@@ -1,0 +1,375 @@
+import type { AuthSession } from "@centralee/shared";
+import { FormEvent, useState, useRef, useCallback } from "react";
+import { useAuth } from "../auth/AuthProvider";
+import { apiGet, apiPatch } from "../lib/apiClient";
+import { firebaseAuth } from "../lib/firebase";
+import Cropper from "react-easy-crop";
+import imageCompression from "browser-image-compression";
+import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2 } from "lucide-react";
+import { freelancerTypeLabels, freelancerTypes, type FreelancerType } from "@centralee/shared";
+
+const genderOptions = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Rather not say" },
+];
+
+export function AccountPage() {
+  const { session, token, refreshSession } = useAuth();
+  
+  const [name, setName] = useState(session?.profile?.name || "");
+  const [gender, setGender] = useState(session?.profile?.gender || "");
+  const [dob, setDob] = useState(session?.profile?.dob || "");
+  const [freelancerType, setFreelancerType] = useState<FreelancerType | "">(session?.profile?.freelancerType || "");
+  
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+
+  const [imageSrc, setImageSrc] = useState<string | null>(null);
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState<{width: number; height: number; x: number; y: number} | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const onCropComplete = useCallback((_croppedArea: any, croppedAreaPixels: any) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  }, []);
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    if (e.target.files && e.target.files.length > 0) {
+      const file = e.target.files[0];
+      const reader = new FileReader();
+      reader.addEventListener("load", () => setImageSrc(reader.result?.toString() || null));
+      reader.readAsDataURL(file);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function getCroppedImg(imageSrc: string, pixelCrop: {width: number; height: number; x: number; y: number}): Promise<Blob> {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.addEventListener("load", () => resolve(img));
+      img.addEventListener("error", (error) => reject(error));
+      img.src = imageSrc;
+    });
+
+    const canvas = document.createElement("canvas");
+    canvas.width = pixelCrop.width;
+    canvas.height = pixelCrop.height;
+    const ctx = canvas.getContext("2d");
+
+    if (!ctx) throw new Error("No 2d context");
+
+    ctx.drawImage(
+      image,
+      pixelCrop.x,
+      pixelCrop.y,
+      pixelCrop.width,
+      pixelCrop.height,
+      0,
+      0,
+      pixelCrop.width,
+      pixelCrop.height
+    );
+
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((file) => {
+        if (file) resolve(file);
+        else reject(new Error("Canvas toBlob failed"));
+      }, "image/jpeg", 1);
+    });
+  }
+
+  async function handleCropSave() {
+    if (!imageSrc || !croppedAreaPixels || !token) return;
+    setIsUploadingAvatar(true);
+    setError("");
+    
+    try {
+      const croppedBlob = await getCroppedImg(imageSrc, croppedAreaPixels);
+      const compressedFile = await imageCompression(new File([croppedBlob], "avatar.jpg", { type: "image/jpeg" }), {
+        maxSizeMB: 0.5,
+        maxWidthOrHeight: 800,
+        useWebWorker: true
+      });
+
+      const currentToken = await firebaseAuth.currentUser?.getIdToken();
+      if (!currentToken) throw new Error("Not authenticated");
+      
+      const authData = await apiGet<{token: string, expire: number, signature: string}>("/v1/auth/imagekit-auth", currentToken);
+
+      const formData = new FormData();
+      formData.append("file", compressedFile);
+      formData.append("publicKey", "public_gpe47GZnKTuqDj4ngDUSQtE5AfI=");
+      formData.append("signature", authData.signature);
+      formData.append("expire", authData.expire.toString());
+      formData.append("token", authData.token);
+      formData.append("fileName", `avatar_${session?.user?.uid || "user"}.jpg`);
+      formData.append("folder", "/avatars");
+
+      const uploadRes = await fetch("https://upload.imagekit.io/api/v1/files/upload", {
+        method: "POST",
+        body: formData
+      });
+
+      if (!uploadRes.ok) throw new Error("Failed to upload image.");
+      const uploadData = await uploadRes.json();
+      
+      await apiPatch<AuthSession>("/v1/auth/profile", { avatarUrl: uploadData.url }, token);
+      await refreshSession();
+      
+      setImageSrc(null);
+      setStatus("Profile picture updated!");
+      setTimeout(() => setStatus(""), 4000);
+    } catch (e) {
+      console.error(e);
+      setError(e instanceof Error ? e.message : "Failed to upload avatar.");
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  }
+
+  async function saveProfile(event: FormEvent) {
+    event.preventDefault();
+    if (!token) return;
+
+    setError("");
+    setStatus("");
+    setIsSubmitting(true);
+
+    try {
+      await apiPatch<AuthSession>("/v1/auth/profile", {
+        name: name.trim(),
+        gender: gender || undefined,
+        dob: dob || undefined,
+        freelancerType: freelancerType || undefined
+      }, token);
+      
+      await refreshSession();
+      setStatus("Account settings saved successfully!");
+      setTimeout(() => setStatus(""), 4000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save settings.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="space-y-8 pb-16">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
+              <Sparkles className="h-3 w-3" /> Account Settings
+            </span>
+          </div>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Personal Profile</h2>
+          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
+            Update your personal details, profile picture, and professional identity.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            form="profile-form"
+            type="submit"
+            disabled={isSubmitting}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            {isSubmitting ? "Saving..." : "Save Profile"}
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError("")} className="text-rose-500 hover:text-rose-700">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {status && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700 flex items-center justify-between animate-in fade-in">
+          <span className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" /> {status}
+          </span>
+          <button onClick={() => setStatus("")} className="text-emerald-500 hover:text-emerald-700">
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="grid gap-8 lg:grid-cols-3">
+        <div className="lg:col-span-1 space-y-6">
+          <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm flex flex-col items-center text-center">
+            <h3 className="font-bold text-base text-foreground flex items-center gap-2 w-full justify-center mb-6">
+              <ImageIcon className="h-5 w-5 text-primary" /> Profile Picture
+            </h3>
+            
+            <input
+              type="file"
+              accept="image/*"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button 
+              type="button" 
+              onClick={() => fileInputRef.current?.click()}
+              className="group relative flex h-40 w-40 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-border transition-colors hover:border-primary hover:bg-muted/50"
+            >
+              <div className="absolute inset-0 bg-background/60 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center z-10 backdrop-blur-sm">
+                <span className="text-sm font-semibold text-foreground">Change Image</span>
+              </div>
+              {session?.profile?.avatarUrl ? (
+                <img src={session?.profile?.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
+              ) : (
+                <User className="h-12 w-12 text-muted-foreground group-hover:text-primary transition-colors" />
+              )}
+            </button>
+            <p className="mt-4 text-xs text-muted-foreground">Square images work best. Max 5MB.</p>
+          </div>
+        </div>
+
+        <div className="lg:col-span-2">
+          <form id="profile-form" className="space-y-6" onSubmit={saveProfile}>
+            
+            <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+              <div className="border-b border-border/60 pb-4">
+                <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                  <User className="h-5 w-5 text-blue-600" /> Personal Details
+                </h3>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Full Name</label>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value.replace(/[^a-zA-Z\s]/g, ""))}
+                    placeholder="e.g. Aarav Sharma"
+                    required
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Gender (Optional)</label>
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="">Select Gender</option>
+                    {genderOptions.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Date of Birth (Optional)</label>
+                  <input
+                    type="date"
+                    value={dob}
+                    onChange={(e) => setDob(e.target.value)}
+                    max={new Date().toISOString().split("T")[0]}
+                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+              <div className="border-b border-border/60 pb-4">
+                <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                  <Briefcase className="h-5 w-5 text-emerald-600" /> Professional Identity
+                </h3>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Primary Profession</label>
+                <select
+                  value={freelancerType}
+                  onChange={(e) => setFreelancerType(e.target.value as FreelancerType)}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">Select Profession</option>
+                  {freelancerTypes.map(opt => (
+                    <option key={opt} value={opt}>{freelancerTypeLabels[opt]}</option>
+                  ))}
+                </select>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  This helps us personalize your dashboard and recommendations.
+                </p>
+              </div>
+            </div>
+
+          </form>
+        </div>
+      </div>
+
+      {imageSrc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
+          <div className="relative flex h-full max-h-[600px] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-card border border-border">
+            <div className="flex items-center justify-between border-b border-border/60 px-5 py-4">
+              <h3 className="font-semibold text-foreground">Crop your picture</h3>
+              <button 
+                type="button" 
+                onClick={() => setImageSrc(null)}
+                className="text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="relative flex-1 bg-black">
+              <Cropper
+                image={imageSrc}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                onCropChange={setCrop}
+                onCropComplete={onCropComplete}
+                onZoomChange={setZoom}
+                cropShape="round"
+                showGrid={false}
+              />
+            </div>
+            <div className="p-5 flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-semibold text-muted-foreground">Zoom</span>
+                <input
+                  type="range"
+                  value={zoom}
+                  min={1}
+                  max={3}
+                  step={0.1}
+                  aria-labelledby="Zoom"
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                  className="w-full accent-primary"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleCropSave}
+                disabled={isUploadingAvatar}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-70"
+              >
+                {isUploadingAvatar ? (
+                  <><Loader2 className="h-4 w-4 animate-spin" /> Uploading...</>
+                ) : "Save Picture"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

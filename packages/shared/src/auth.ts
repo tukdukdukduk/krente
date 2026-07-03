@@ -91,6 +91,14 @@ export const onboardingCompleteSchema = z.object({
   username: usernameSchema
 });
 
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  gender: z.string().trim().max(80).optional(),
+  dob: z.string().trim().max(40).optional(),
+  freelancerType: freelancerTypeSchema.optional(),
+  avatarUrl: z.string().url().optional()
+});
+
 export const authSessionSchema = z.object({
   authenticated: z.boolean(),
   user: z.object({

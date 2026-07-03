@@ -4,7 +4,8 @@ import {
   onboardingAvatarSchema,
   onboardingFreelancerTypeSchema,
   onboardingProfileSchema,
-  usernameSchema
+  usernameSchema,
+  updateProfileSchema
 } from "@centralee/shared";
 import type { Env } from "../env";
 import { errorResponse, jsonResponse } from "../responses";
@@ -261,6 +262,23 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     } catch (err) {
       console.error("[auth/onboarding/complete] store error:", err instanceof Error ? err.message : err);
       return errorResponse("provider_error", "Could not complete onboarding.", 502);
+    }
+  }
+
+  if (url.pathname === "/v1/auth/profile" && request.method === "PATCH") {
+    const body = await request.json().catch(() => null);
+    const parsed = updateProfileSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return errorResponse("validation_error", "Check the profile fields and try again.", 400);
+    }
+
+    try {
+      const profile = await store.updateProfile(user.uid, parsed.data);
+      return jsonResponse(sessionFrom(user, profile));
+    } catch (err) {
+      console.error("[auth/profile] store error:", err instanceof Error ? err.message : err);
+      return errorResponse("provider_error", "Could not update your profile. Please try again.", 502);
     }
   }
 

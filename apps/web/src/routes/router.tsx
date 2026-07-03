@@ -89,6 +89,10 @@ export const router = createBrowserRouter([
             };
           }),
           {
+            path: "settings/account",
+            element: withSuspense(createElement(pageRegistry["/settings/account"]))
+          },
+          {
             path: "theme",
             element: withSuspense(createElement(pageRegistry["/theme"]))
           }

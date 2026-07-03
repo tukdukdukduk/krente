@@ -26,6 +26,10 @@ export type AuthStore = {
     username: string;
   }): Promise<AuthProfile>;
   completeAvatar(uid: string, avatarUrl?: string): Promise<AuthProfile>;
+  updateProfile(
+    uid: string,
+    input: { name?: string; gender?: string; dob?: string; freelancerType?: FreelancerType; avatarUrl?: string }
+  ): Promise<AuthProfile>;
 };
 
 type FirestoreValue =
@@ -377,6 +381,38 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
 
       writeCachedProfile(env, uid, profile);
       setFirebaseCustomClaims(env, uid, { username: existing.username, onboardingStatus: "complete" });
+      return profile;
+    },
+
+    async updateProfile(uid, input) {
+      const existing = await this.getProfile(uid);
+      if (!existing) {
+        throw new Error("Profile not found");
+      }
+
+      const fields: Record<string, FirestoreValue> = {};
+      if (input.name !== undefined) fields.name = { stringValue: input.name };
+      if (input.gender !== undefined) fields.gender = stringValue(input.gender);
+      if (input.dob !== undefined) fields.dob = stringValue(input.dob);
+      if (input.freelancerType !== undefined) fields.freelancerType = stringValue(input.freelancerType);
+      if (input.avatarUrl !== undefined) fields.avatarUrl = stringValue(input.avatarUrl);
+
+      if (Object.keys(fields).length > 0) {
+        await commit(env, [patchWrite(env, `users/${uid}`, fields)]);
+      }
+
+      const profile: AuthProfile = {
+        ...baseProfile(existing),
+        name: input.name !== undefined ? input.name : existing.name,
+        gender: input.gender !== undefined ? input.gender : existing.gender,
+        dob: input.dob !== undefined ? input.dob : existing.dob,
+        freelancerType: input.freelancerType !== undefined ? input.freelancerType : existing.freelancerType,
+        username: existing.username,
+        onboardingStatus: existing.onboardingStatus,
+        avatarUrl: input.avatarUrl !== undefined ? input.avatarUrl : existing.avatarUrl
+      };
+
+      writeCachedProfile(env, uid, profile);
       return profile;
     }
   };
