@@ -1,3 +1,5 @@
+import { renderEmailLayout, CLIENT_FOOTER_HTML } from "../mail/emailLayout";
+
 type ContractSendEmailInput = {
   contractTitle: string;
   recipientName?: string;
@@ -22,12 +24,13 @@ export function getContractSendEmailTemplate(input: ContractSendEmailInput) {
 
   return {
     subject: `Sign ${input.contractTitle} on Centralee`,
-    html: [
-      `<p>Hi ${recipient},</p>`,
-      `<p>Your contract <strong>${title}</strong> is ready to review and sign.</p>`,
-      `<p><a href="${signingUrl}">Open secure signing link</a></p>`,
-      `<p>This signing link expires on ${expiresAt}.</p>`
-    ].join(""),
+    html: renderEmailLayout({
+      headline: `Sign Contract`,
+      bodyHtml: `<p>Hi ${recipient},</p><p>Your contract <strong>${title}</strong> is ready to review and sign.</p><p>This signing link expires on ${expiresAt}.</p>`,
+      buttonLabel: "Sign Contract",
+      actionLink: input.signingUrl,
+      footerHtml: CLIENT_FOOTER_HTML
+    }),
     text: [
       `Hi ${input.recipientName ?? "there"},`,
       `Your contract "${input.contractTitle}" is ready to review and sign.`,

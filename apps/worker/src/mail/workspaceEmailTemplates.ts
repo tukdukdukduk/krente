@@ -1,3 +1,5 @@
+import { renderEmailLayout, CLIENT_FOOTER_HTML } from "./emailLayout";
+
 type ProposalSendEmailInput = {
   title: string;
   contactName?: string;
@@ -39,12 +41,13 @@ export function getProposalSendEmailTemplate(input: ProposalSendEmailInput) {
 
   return {
     subject: `Proposal: ${input.title}`,
-    html: [
-      `<p>Hi ${contactName},</p>`,
-      `<p>Your proposal <strong>${title}</strong> is ready to review.</p>`,
-      `<p>Value: ${escapeHtml(amount)}</p>`,
-      `<p><a href="${proposalUrl}">Open proposal</a></p>`
-    ].join(""),
+    html: renderEmailLayout({
+      headline: `Proposal: ${title}`,
+      bodyHtml: `<p>Hi ${contactName},</p><p>Your proposal <strong>${title}</strong> is ready to review.</p><p>Value: ${escapeHtml(amount)}</p>`,
+      buttonLabel: "Review Proposal",
+      actionLink: input.proposalUrl,
+      footerHtml: CLIENT_FOOTER_HTML
+    }),
     text: [
       `Hi ${input.contactName ?? "there"},`,
       `Your proposal "${input.title}" is ready to review.`,
@@ -63,12 +66,13 @@ export function getInvoiceSendEmailTemplate(input: InvoiceSendEmailInput) {
 
   return {
     subject: `Invoice ${input.invoiceNumber} from ${input.senderName ?? "Centralee"}`,
-    html: [
-      `<p>Hi ${recipientName},</p>`,
-      `<p>${senderName} sent invoice <strong>${invoiceNumber}</strong>.</p>`,
-      `<p>Amount due: ${escapeHtml(amount)}</p>`,
-      `<p>Due date: ${dueDate}</p>`
-    ].join(""),
+    html: renderEmailLayout({
+      headline: `Invoice ${invoiceNumber}`,
+      bodyHtml: `<p>Hi ${recipientName},</p><p>${senderName} sent invoice <strong>${invoiceNumber}</strong>.</p><p>Amount due: ${escapeHtml(amount)}</p><p>Due date: ${dueDate}</p>`,
+      buttonLabel: "View Invoice",
+      actionLink: "#", // Add action link when available in input, currently not passed
+      footerHtml: CLIENT_FOOTER_HTML
+    }),
     text: [
       `Hi ${input.recipientName ?? "there"},`,
       `${input.senderName ?? "Centralee"} sent invoice ${input.invoiceNumber}.`,
@@ -86,12 +90,13 @@ export function getProjectSendEmailTemplate(input: ProjectSendEmailInput) {
 
   return {
     subject: `Project Portal: ${input.projectName}`,
-    html: [
-      `<p>Hi ${recipientName},</p>`,
-      `<p>${senderName} has invited you to the project portal for <strong>${projectName}</strong>.</p>`,
-      `<p>You can track active deliveries, milestones, and linked documents all in one place.</p>`,
-      `<p><a href="${projectUrl}">Open Project Portal</a></p>`
-    ].join(""),
+    html: renderEmailLayout({
+      headline: `Project Portal: ${projectName}`,
+      bodyHtml: `<p>Hi ${recipientName},</p><p>${senderName} has invited you to the project portal for <strong>${projectName}</strong>.</p><p>You can track active deliveries, milestones, and linked documents all in one place.</p>`,
+      buttonLabel: "Open Project Portal",
+      actionLink: input.projectUrl,
+      footerHtml: CLIENT_FOOTER_HTML
+    }),
     text: [
       `Hi ${input.recipientName ?? "there"},`,
       `${input.senderName ?? "Centralee"} has invited you to the project portal for ${input.projectName}.`,
