@@ -52,8 +52,15 @@ export function PublicContractSigningPage() {
         ? sigPad.current.getTrimmedCanvas().toDataURL("image/png")
         : undefined;
 
-      const fp = await fpPromise.load();
-      const fpResult = await fp.get();
+      const fpTask = (async () => {
+        const fp = await fpPromise.load();
+        return await fp.get();
+      })();
+
+      const fpResult = await Promise.race([
+        fpTask,
+        new Promise<any>((_, reject) => setTimeout(() => reject(new Error("timeout")), 2500))
+      ]).catch(() => ({ visitorId: "blocked-or-timeout" }));
       const deviceFingerprint = fpResult.visitorId;
 
       await apiPost(`/v1/public/contracts/${signingToken}/sign`, {

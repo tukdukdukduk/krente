@@ -42,7 +42,8 @@ import {
   HelpCircle,
   ArrowRight,
   ChevronRight,
-  UserCheck
+  UserCheck,
+  Loader2
 } from "lucide-react";
 
 const CONTRACTS_PAGE_SNAPSHOT_NAME = "contracts-page-v2";
@@ -98,6 +99,7 @@ export function ContractsPage() {
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [senderSignature, setSenderSignature] = useState("");
   const [senderConsent, setSenderConsent] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
 
   async function loadData(authToken: string) {
     const [fetchedContracts, clientSummary, fetchedProjects, fetchedInvoices, fetchedProposals] = await Promise.all([
@@ -283,6 +285,8 @@ export function ContractsPage() {
     setRecipientEmail("");
     setWizardAnswers({});
     setWizardStep(1);
+    setSenderSignature("");
+    setSenderConsent(false);
     setError("");
   }
 
@@ -300,9 +304,10 @@ export function ContractsPage() {
 
   async function createContract(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) return;
+    if (!token || isCreating) return;
 
     setError("");
+    setIsCreating(true);
 
     try {
       const linkedMode: CreateContract["linkedMode"] =
@@ -332,8 +337,17 @@ export function ContractsPage() {
 
       // Automatically sign it as the sender immediately after creation
       try {
-        const fp = await fpPromise.load();
-        const fpResult = await fp.get();
+        const fpTask = (async () => {
+          const fp = await fpPromise.load();
+          return await fp.get();
+        })();
+        
+        // Timeout after 2.5 seconds to prevent adblockers from hanging the UI forever
+        const fpResult = await Promise.race([
+          fpTask,
+          new Promise<any>((_, reject) => setTimeout(() => reject(new Error("timeout")), 2500))
+        ]).catch(() => ({ visitorId: "blocked-or-timeout" }));
+        
         const deviceFingerprint = fpResult.visitorId;
 
         const signed = await apiPost<Contract>(`/v1/contracts/${created.id}/sign-sender`, {
@@ -351,6 +365,8 @@ export function ContractsPage() {
       handleComposerOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create contract.");
+    } finally {
+      setIsCreating(false);
     }
   }
 
@@ -1039,10 +1055,10 @@ export function ContractsPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={!senderSignature || !senderConsent}
+                    disabled={!senderSignature || !senderConsent || isCreating}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
                   >
-                    <CheckCircle2 className="h-4 w-4" />
+                    {isCreating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                     Save & Create Contract
                   </button>
                 </div>
