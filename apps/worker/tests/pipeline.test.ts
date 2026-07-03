@@ -119,6 +119,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     sendContract: vi.fn(),
     getPublicContractSigning: vi.fn(),
     signPublicContract: vi.fn(),
+    signContractAsSender: vi.fn(),
     getMoneySummary: vi.fn(),
     listMoneyEntries: vi.fn().mockResolvedValue([]),
     createMoneyEntry: vi.fn(),
@@ -545,7 +546,8 @@ describe("growth routes", () => {
         contentHash: "content_hash",
         expiresAt: "2026-07-08T10:00:00.000Z"
       }),
-      signPublicContract: vi.fn().mockResolvedValue(signedContract)
+      signPublicContract: vi.fn().mockResolvedValue(signedContract),
+      signContractAsSender: vi.fn()
     });
 
     const createResponse = await routeGrowthRequest(

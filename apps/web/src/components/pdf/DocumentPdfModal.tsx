@@ -675,36 +675,78 @@ export function DocumentPdfModal({
                     </div>
                   </div>
 
-                  {data.signedAt && (
-                    <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 text-emerald-900 flex flex-col gap-3">
-                      <div className="flex items-center gap-3">
+                  {(data.signedAt || data.senderSignatureCertificate) && (
+                    <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 text-emerald-900 flex flex-col gap-4">
+                      <div className="flex items-center gap-3 border-b border-emerald-200/50 pb-3">
                         <ShieldCheck className="h-6 w-6 text-emerald-600 flex-shrink-0" />
                         <div>
-                          <p className="font-bold text-xs">Digitally Signed & Certified Audit Trail</p>
-                          <p className="text-[11px] text-emerald-700">
-                            Signed by {data.signatureCertificate?.signerName || data.recipientName || "Client"} on {new Date(data.signedAt).toLocaleString()}
-                          </p>
-                          <p className="text-[10px] text-emerald-600/70 font-mono mt-0.5">
-                            IP: {data.signatureCertificate?.ipAddress || "Verified"} 
-                            {data.signatureCertificate?.deviceFingerprint && ` • Device FP: ${data.signatureCertificate.deviceFingerprint}`}
-                          </p>
+                          <p className="font-bold text-sm">Digitally Signed & Certified Audit Trail</p>
+                          <p className="text-[11px] text-emerald-700">Cryptographic timestamping & device verification enabled.</p>
                         </div>
                       </div>
-                      
-                      {data.signatureCertificate?.drawnSignatureBase64 && (
-                        <div className="mt-2 pt-3 border-t border-emerald-200/50">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/60 block mb-2">
-                            Electronic Signature
-                          </span>
-                          <div className="bg-white rounded-lg p-2 border border-emerald-100 inline-block">
-                            <img 
-                              src={data.signatureCertificate.drawnSignatureBase64} 
-                              alt="Client Signature" 
-                              className="h-16 w-auto object-contain"
-                            />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                        {/* Provider (Sender) Signature Block */}
+                        {data.senderSignatureCertificate && (
+                          <div className="space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/60 block border-b border-emerald-200/50 pb-1 mb-2">
+                              Provider Signature
+                            </span>
+                            <p className="font-signature text-3xl text-slate-800 leading-none py-2">
+                              {data.senderSignatureCertificate.typedSignature}
+                            </p>
+                            <div>
+                              <p className="text-[11px] font-bold">
+                                {data.senderSignatureCertificate.signerName}
+                              </p>
+                              <p className="text-[10px] text-emerald-700">
+                                {new Date(data.senderSignatureCertificate.signedAt).toLocaleString()}
+                              </p>
+                              <p className="text-[10px] text-emerald-600/70 font-mono mt-0.5 break-all">
+                                IP: {data.senderSignatureCertificate.ipAddress}
+                                {data.senderSignatureCertificate.deviceFingerprint && ` • Device: ${data.senderSignatureCertificate.deviceFingerprint}`}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
+
+                        {/* Client (Recipient) Signature Block */}
+                        {data.signatureCertificate && (
+                          <div className="space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/60 block border-b border-emerald-200/50 pb-1 mb-2">
+                              Client Signature
+                            </span>
+                            {data.signatureCertificate.drawnSignatureBase64 ? (
+                              <div className="bg-white rounded-lg p-1 border border-emerald-100 inline-block mb-1">
+                                <img 
+                                  src={data.signatureCertificate.drawnSignatureBase64} 
+                                  alt="Client Signature" 
+                                  className="h-12 w-auto object-contain"
+                                />
+                              </div>
+                            ) : data.signatureCertificate.typedSignature ? (
+                              <p className="font-signature text-3xl text-slate-800 leading-none py-2">
+                                {data.signatureCertificate.typedSignature}
+                              </p>
+                            ) : (
+                              <p className="text-[11px] italic text-emerald-600 py-3">Signed electronically</p>
+                            )}
+                            
+                            <div>
+                              <p className="text-[11px] font-bold">
+                                {data.signatureCertificate.signerName}
+                              </p>
+                              <p className="text-[10px] text-emerald-700">
+                                {new Date(data.signatureCertificate.signedAt).toLocaleString()}
+                              </p>
+                              <p className="text-[10px] text-emerald-600/70 font-mono mt-0.5 break-all">
+                                IP: {data.signatureCertificate.ipAddress}
+                                {data.signatureCertificate.deviceFingerprint && ` • Device: ${data.signatureCertificate.deviceFingerprint}`}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

@@ -44,6 +44,8 @@ import type {
   ProposalConversion,
   ProposalLineItem,
   PublicContractSignature,
+  PublicContractSigning,
+  SenderContractSigning,
   SourceSpendPlan,
   SourceSpendSummary,
   UpdateContract,
@@ -1162,6 +1164,7 @@ function contractFromDocument(document: FirestoreDocument): Contract {
     viewedAt: readString(fields, "viewedAt"),
     signedAt: readString(fields, "signedAt"),
     signatureCertificate: readJson<Contract["signatureCertificate"] | undefined>(fields, "signatureCertificateJson", undefined),
+    senderSignatureCertificate: readJson<Contract["senderSignatureCertificate"] | undefined>(fields, "senderSignatureCertificateJson", undefined),
     auditTrail: readJson<ContractAuditEvent[]>(fields, "auditTrailJson", []),
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt")
@@ -1192,6 +1195,7 @@ function contractFields(workspaceId: string, contractId: string, userId: string,
     viewedAt: stringValue(contract.viewedAt),
     signedAt: stringValue(contract.signedAt),
     signatureCertificateJson: contract.signatureCertificate ? jsonStringValue(contract.signatureCertificate) : { nullValue: null },
+    senderSignatureCertificateJson: contract.senderSignatureCertificate ? jsonStringValue(contract.senderSignatureCertificate) : { nullValue: null },
     auditTrailJson: jsonStringValue(contract.auditTrail),
     createdAt: { stringValue: contract.createdAt ?? now },
     updatedAt: { stringValue: now },
@@ -2510,6 +2514,67 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
+
+      return requireContract(env, workspaceId, contractId);
+    },
+
+    async signContractAsSender(workspaceId, contractId, userId, input, metadata) {
+      const contract = await requireContract(env, workspaceId, contractId);
+
+      if (contract.status === "signed") {
+        throw new Error(`Contract ${contractId} is already fully signed.`);
+      }
+
+      const now = new Date().toISOString();
+      const previousHash = contract.auditTrail.at(-1)?.hash;
+
+      const signatureHash = await sha256Hex(JSON.stringify({
+        contractId: contract.id,
+        contentHash: contract.contentHash || "",
+        signerName: input.signerName,
+        signerEmail: input.signerEmail,
+        typedSignature: input.typedSignature,
+        deviceFingerprint: input.deviceFingerprint,
+        consentAccepted: input.consentAccepted,
+        ipAddress: metadata.ipAddress,
+        userAgent: metadata.userAgent,
+        signedAt: now
+      }));
+
+      const signedEvent = await auditEvent("signed_by_sender", previousHash, {
+        occurredAt: now,
+        actorName: input.signerName,
+        actorEmail: input.signerEmail,
+        ipAddress: metadata.ipAddress,
+        userAgent: metadata.userAgent,
+        metadata: {
+          consentAccepted: input.consentAccepted,
+          deviceFingerprint: input.deviceFingerprint,
+          signatureHash
+        }
+      });
+
+      const next: Contract = {
+        ...contract,
+        senderSignatureCertificate: {
+          signerName: input.signerName,
+          signerEmail: input.signerEmail,
+          signedAt: now,
+          ipAddress: metadata.ipAddress,
+          userAgent: metadata.userAgent,
+          contentHash: contract.contentHash || "",
+          signatureHash,
+          auditHash: signedEvent.hash,
+          typedSignature: input.typedSignature,
+          deviceFingerprint: input.deviceFingerprint
+        },
+        auditTrail: [...contract.auditTrail, signedEvent],
+        updatedAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, contractFields(workspaceId, contractId, userId, next, now))
+      ]);
 
       return requireContract(env, workspaceId, contractId);
     },

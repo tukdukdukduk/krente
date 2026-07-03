@@ -29,6 +29,7 @@ import {
   pipelineSourcePerformanceSchema,
   publicContractSignatureSchema,
   publicContractSigningSchema,
+  senderContractSigningSchema,
   createProposalSchema,
   createSourceSpendPlanSchema,
   updateSourceSpendPlanSchema,
@@ -74,6 +75,7 @@ import {
   type PipelineSourcePerformance,
   type PublicContractSignature,
   type PublicContractSigning,
+  type SenderContractSigning,
   type SourceSpendPlan,
   type SourceSpendSummary,
   type UpdateContract,
@@ -172,6 +174,7 @@ export type GrowthStore = {
   listContracts(workspaceId: string): Promise<Contract[]>;
   createContract(workspaceId: string, userId: string, input: CreateContract): Promise<Contract>;
   updateContract(workspaceId: string, contractId: string, userId: string, input: UpdateContract): Promise<Contract>;
+  signContractAsSender(workspaceId: string, contractId: string, userId: string, input: SenderContractSigning, metadata: PublicSignatureMetadata): Promise<Contract>;
   sendContract(workspaceId: string, contractId: string, userId: string): Promise<ContractSendResponse>;
   getMoneySummary(workspaceId: string): Promise<MoneySummary>;
   listMoneyEntries(workspaceId: string): Promise<MoneyEntry[]>;
@@ -827,6 +830,27 @@ export async function routeGrowthRequest(
       }
 
       return jsonResponse(invoice);
+    }
+
+    if (parts[0] === "v1" && parts[1] === "contracts" && parts[2] && parts[3] === "sign-sender" && parts.length === 4) {
+      if (request.method !== "POST") {
+        return errorResponse("method_not_allowed", "Use POST for signing contracts as sender.", 405);
+      }
+
+      const parsed = senderContractSigningSchema.safeParse(await jsonBody(request));
+
+      if (!parsed.success) {
+        return errorResponse("validation_error", "Check your signature fields and try again.", 400);
+      }
+
+      return jsonResponse(
+        contractSchema.parse(
+          await store.signContractAsSender(workspaceId, parts[2], user.uid, parsed.data, {
+            ipAddress: request.headers.get("cf-connecting-ip") || "0.0.0.0",
+            userAgent: request.headers.get("user-agent") || "unknown"
+          })
+        )
+      );
     }
 
     if (parts[0] === "v1" && parts[1] === "contracts" && parts[2] && parts[3] === "send" && parts.length === 4) {

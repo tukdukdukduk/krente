@@ -121,6 +121,21 @@ export function PublicContractSigningPage() {
 
             <div className="p-6 sm:p-8 bg-card text-foreground text-sm leading-relaxed font-mono whitespace-pre-wrap">
               {contract.content}
+
+              {/* Freelancer/Sender Signature Block */}
+              {contract.senderSignatureCertificate && (
+                <div className="mt-12 pt-8 border-t border-border/40">
+                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">
+                    Provider Signature
+                  </p>
+                  <p className="font-signature text-3xl text-foreground">
+                    {contract.senderSignatureCertificate.typedSignature}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-2">
+                    Signed by {contract.senderSignatureCertificate.signerName} on {new Date(contract.senderSignatureCertificate.signedAt).toLocaleString()}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -194,7 +209,7 @@ export function PublicContractSigningPage() {
                   value={typedSignature}
                   onChange={(e) => setTypedSignature(e.target.value)}
                   placeholder="Type your full legal name as your signature..."
-                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm font-serif italic text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 text-base"
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 text-2xl font-signature"
                 />
               </div>
 

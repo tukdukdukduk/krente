@@ -65,6 +65,7 @@ const config = {
       fontFamily: {
         sans: ['Outfit', 'sans-serif'],
         display: ['Space Grotesk', 'sans-serif'],
+        signature: ['Caveat', 'cursive'],
       },
       keyframes: {
         "accordion-down": {

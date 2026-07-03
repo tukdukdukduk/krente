@@ -53,7 +53,7 @@ export const proposalConversionTaskStatusSchema = z.enum(["none", "open", "compl
 export const contractStatusSchema = z.enum(["draft", "ready_to_send", "sent", "viewed", "signed", "voided"]);
 export const contractTemplateIdSchema = z.enum(["general_service", "statement_of_work", "retainer", "nda"]);
 export const contractLinkedModeSchema = z.enum(["standalone", "project", "invoice", "project_and_invoice"]);
-export const contractAuditEventTypeSchema = z.enum(["created", "updated", "sent", "viewed", "signed", "voided"]);
+export const contractAuditEventTypeSchema = z.enum(["created", "updated", "sent", "viewed", "signed_by_sender", "signed", "voided"]);
 export const moneyEntryTypeSchema = z.enum(["income", "payment", "expense", "tax", "write_off", "adjustment"]);
 export const accountingAccountTypeSchema = z.enum(["asset", "liability", "equity", "income", "expense"]);
 export const meetingStatusSchema = z.enum(["pending", "confirmed", "declined", "auto_declined", "cancelled", "completed"]);
@@ -677,7 +677,8 @@ export const contractSignatureCertificateSchema = z.object({
   signatureHash: z.string().min(1),
   auditHash: z.string().min(1),
   drawnSignatureBase64: z.string().optional(),
-  deviceFingerprint: z.string().optional()
+  deviceFingerprint: z.string().optional(),
+  typedSignature: z.string().optional()
 });
 
 export const contractSchema = z.object({
@@ -702,6 +703,7 @@ export const contractSchema = z.object({
   viewedAt: z.string().datetime().optional(),
   signedAt: z.string().datetime().optional(),
   signatureCertificate: contractSignatureCertificateSchema.optional(),
+  senderSignatureCertificate: contractSignatureCertificateSchema.optional(),
   auditTrail: z.array(contractAuditEventSchema).default([]),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional()
@@ -724,6 +726,7 @@ export const createContractSchema = contractSchema.omit({
   viewedAt: true,
   signedAt: true,
   signatureCertificate: true,
+  senderSignatureCertificate: true,
   auditTrail: true,
   createdAt: true,
   updatedAt: true
@@ -745,8 +748,26 @@ export const publicContractSigningSchema = z.object({
   contentHash: z.string().min(1),
   expiresAt: z.string().datetime(),
   status: contractStatusSchema.optional(),
-  signatureCertificate: contractSignatureCertificateSchema.optional()
+  signatureCertificate: contractSignatureCertificateSchema.optional(),
+  senderSignatureCertificate: contractSignatureCertificateSchema.optional()
 });
+
+export const senderContractSigningSchema = z
+  .object({
+    signerName: z.string().trim().min(1),
+    signerEmail: z.string().trim().email(),
+    typedSignature: z.string().trim().min(1),
+    deviceFingerprint: z.string().optional(),
+    consentAccepted: z.boolean()
+  })
+  .superRefine((input, ctx) => {
+    if (!input.consentAccepted) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Electronic signature consent must be accepted."
+      });
+    }
+  });
 
 export const publicContractSignatureSchema = z
   .object({
@@ -1029,6 +1050,7 @@ export type ContractSendResponse = z.infer<typeof contractSendResponseSchema>;
 export type CreateContract = z.infer<typeof createContractSchema>;
 export type UpdateContract = z.infer<typeof updateContractSchema>;
 export type PublicContractSigning = z.infer<typeof publicContractSigningSchema>;
+export type SenderContractSigning = z.infer<typeof senderContractSigningSchema>;
 export type PublicContractSignature = z.infer<typeof publicContractSignatureSchema>;
 export type MoneyEntry = z.infer<typeof moneyEntrySchema>;
 export type CreateMoneyEntry = z.infer<typeof createMoneyEntrySchema>;

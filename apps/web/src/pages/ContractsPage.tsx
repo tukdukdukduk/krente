@@ -2,6 +2,7 @@ import type { Contract, ContractSendResponse, CreateContract, ClientSummary, Pro
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPost } from "../lib/apiClient";
+import fpPromise from "@fingerprintjs/fingerprintjs";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
   CONTRACT_TEMPLATE_PRESETS,
@@ -95,6 +96,8 @@ export function ContractsPage() {
   const [wizardAnswers, setWizardAnswers] = useState<Record<string, string>>({});
   const [editableContent, setEditableContent] = useState("");
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [senderSignature, setSenderSignature] = useState("");
+  const [senderConsent, setSenderConsent] = useState(false);
 
   async function loadData(authToken: string) {
     const [fetchedContracts, clientSummary, fetchedProjects, fetchedInvoices, fetchedProposals] = await Promise.all([
@@ -326,6 +329,25 @@ export function ContractsPage() {
       );
 
       setContracts((current) => [created, ...current]);
+
+      // Automatically sign it as the sender immediately after creation
+      try {
+        const fp = await fpPromise.load();
+        const fpResult = await fp.get();
+        const deviceFingerprint = fpResult.visitorId;
+
+        const signed = await apiPost<Contract>(`/v1/contracts/${created.id}/sign-sender`, {
+          signerName: session?.user?.email || "Provider",
+          signerEmail: session?.user?.email || "provider@example.com",
+          typedSignature: senderSignature,
+          deviceFingerprint,
+          consentAccepted: senderConsent
+        }, token);
+        setContracts((current) => current.map((item) => (item.id === signed.id ? signed : item)));
+      } catch (signErr) {
+        console.error("Failed to sign as sender:", signErr);
+      }
+
       handleComposerOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create contract.");
@@ -969,6 +991,44 @@ export function ContractsPage() {
                   />
                 </div>
 
+                {/* Freelancer Signature Block */}
+                <div className="p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-4">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-primary mb-1">
+                      Provider Signature (You)
+                    </h4>
+                    <p className="text-[11px] text-muted-foreground">
+                      Type your name to legally sign this document before sending it to the client.
+                    </p>
+                  </div>
+                  
+                  <div className="space-y-3">
+                    <input
+                      type="text"
+                      required
+                      value={senderSignature}
+                      onChange={(e) => setSenderSignature(e.target.value)}
+                      placeholder="Type your full name..."
+                      className="w-full rounded-xl border border-input bg-background px-4 py-3 text-2xl text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 font-signature"
+                    />
+                    
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <div className="flex items-center h-4 mt-0.5">
+                        <input
+                          type="checkbox"
+                          required
+                          checked={senderConsent}
+                          onChange={(e) => setSenderConsent(e.target.checked)}
+                          className="w-4 h-4 rounded-md border-input bg-background text-primary focus:ring-primary/20"
+                        />
+                      </div>
+                      <span className="text-[11px] text-muted-foreground leading-relaxed">
+                        I agree that this typed signature and my device footprint constitute a legally binding representation of my signature.
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
                 <div className="flex justify-between pt-4 border-t border-border/60">
                   <button
                     type="button"
@@ -979,7 +1039,8 @@ export function ContractsPage() {
                   </button>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
+                    disabled={!senderSignature || !senderConsent}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     Save & Create Contract
