@@ -64,7 +64,8 @@ const config = {
       },
       fontFamily: {
         sans: ["Geist Variable", "Geist", "system-ui", "sans-serif"],
-        display: ["Geist Variable", "Geist", "system-ui", "sans-serif"],
+        display: ["Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Georgia", "serif"],
+        serif: ["Iowan Old Style", "Palatino Linotype", "Book Antiqua", "Georgia", "serif"],
       },
       keyframes: {
         "accordion-down": {
@@ -85,8 +86,8 @@ const config = {
         },
         float: {
           "0%, 100%": { transform: "translateY(0)" },
-          "50%": { transform: "translateY(-10px)" },
-        }
+          "50%": { transform: "translateY(-6px)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",

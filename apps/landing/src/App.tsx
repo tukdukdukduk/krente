@@ -13,9 +13,9 @@ export default function App() {
       <Header />
       <main>
         <Hero />
+        <SearchCluster />
         <Problem />
         <Features />
-        <SearchCluster />
         <Workflow />
         <FAQ />
       </main>

@@ -4,35 +4,35 @@
 
 @layer base {
   :root {
-    --background: 212 36% 8%;
-    --foreground: 210 40% 98%;
+    --background: 44 24% 96%;
+    --foreground: 210 19% 12%;
 
-    --card: 212 30% 11%;
-    --card-foreground: 210 40% 98%;
+    --card: 40 22% 98%;
+    --card-foreground: 210 19% 12%;
 
-    --popover: 212 30% 11%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 40 22% 98%;
+    --popover-foreground: 210 19% 12%;
 
-    --primary: 158 63% 60%;
-    --primary-foreground: 210 40% 8%;
+    --primary: 154 24% 31%;
+    --primary-foreground: 42 32% 96%;
 
-    --secondary: 213 27% 15%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 42 16% 92%;
+    --secondary-foreground: 210 19% 12%;
 
-    --muted: 213 27% 15%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 42 17% 92%;
+    --muted-foreground: 210 10% 39%;
 
-    --accent: 199 84% 69%;
-    --accent-foreground: 210 40% 8%;
+    --accent: 151 27% 36%;
+    --accent-foreground: 44 24% 96%;
 
     --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive-foreground: 40 22% 98%;
 
-    --border: 214 27% 18%;
-    --input: 214 27% 18%;
-    --ring: 158 63% 60%;
+    --border: 34 14% 81%;
+    --input: 34 14% 81%;
+    --ring: 154 24% 31%;
 
-    --radius: 0.5rem;
+    --radius: 0.75rem;
   }
 }
 
@@ -40,25 +40,46 @@
   * {
     @apply border-border;
   }
+
   h1, h2, h3, h4, h5, h6 {
     @apply font-display;
+    text-wrap: balance;
   }
+
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  p, li {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
   }
 }
 
 @layer utilities {
-  .bg-grid-pattern {
-    background-image: linear-gradient(to right, hsl(var(--border)) 1px, transparent 1px),
-      linear-gradient(to bottom, hsl(var(--border)) 1px, transparent 1px);
-    background-size: 40px 40px;
+  .paper-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--border) / 0.55) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.38) 1px, transparent 1px);
+    background-size: 28px 28px;
   }
-  
-  .glass {
-    @apply bg-background/70 backdrop-blur-md border border-border/50 shadow-sm;
+
+  .page-frame {
+    box-shadow: 0 1px 0 hsl(var(--border)), 0 18px 50px hsl(210 19% 12% / 0.05);
+  }
+
+  .rule-label {
+    @apply text-[0.7rem] font-semibold uppercase tracking-[0.16em] text-foreground/50;
+  }
+
+  .editorial-rule {
+    @apply border-t border-border/70;
   }
 }
