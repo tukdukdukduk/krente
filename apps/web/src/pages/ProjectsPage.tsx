@@ -490,7 +490,6 @@ export function ProjectsPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" data-tour="projects-metrics">
         {/* Large Booked Revenue spanning 2 columns */}
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
-          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 mix-blend-overlay pointer-events-none"></div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Booked Revenue</span>
           <div className="mt-2 flex flex-col relative z-10">
             <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatMoney(totals.bookedRevenue)}</span>
@@ -747,7 +746,6 @@ export function ProjectsPage() {
                 <tr>
                   <td colSpan={7} className="px-5 py-16">
                     <div className="mx-auto flex max-w-md flex-col items-center justify-center space-y-4 rounded-3xl border border-border/60 bg-card p-10 text-center relative overflow-hidden">
-                      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
                       <div className="absolute -top-10 -right-10 h-32 w-32 rounded-full bg-primary/5 blur-3xl"></div>
                       <div className="absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-purple-500/5 blur-3xl"></div>
                       

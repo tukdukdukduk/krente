@@ -499,7 +499,6 @@ export function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" data-tour="dashboard-metrics">
         {/* Large Pipeline Value spanning 2 columns */}
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
-          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 mix-blend-overlay pointer-events-none"></div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Pipeline Value</span>
           <div className="mt-2 flex flex-col relative z-10">
             <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatINR(dashboard.metrics.pipelineValue)}</span>
@@ -527,7 +526,6 @@ export function DashboardPage() {
         </motion.div>
         
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="group flex flex-col justify-between rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 sm:p-5 transition-all hover:border-rose-500/40 hover:bg-rose-500/10 relative overflow-hidden">
-          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-rose-500 block relative z-10">Overdue Revenue</span>
           <div className="mt-3 flex items-baseline justify-between relative z-10">
             <span className="text-2xl font-extrabold text-rose-500 tabular-nums">{dashboard.metrics.overdueInvoices}</span>
@@ -537,7 +535,6 @@ export function DashboardPage() {
         </motion.div>
 
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 sm:col-span-1 lg:col-span-2 xl:col-span-3 transition-all hover:border-border/80 relative overflow-hidden">
-          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.02] mix-blend-overlay pointer-events-none"></div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Upcoming Meetings</span>
           <div className="mt-3 flex items-baseline justify-between relative z-10">
             <span className="text-2xl font-extrabold text-foreground tabular-nums">{dashboard.metrics.upcomingMeetings}</span>
