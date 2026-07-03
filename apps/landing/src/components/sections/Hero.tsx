@@ -21,11 +21,11 @@ export function Hero() {
             <span className="flex h-2 w-2 rounded-full bg-accent mr-2 animate-pulse" />
             For elite freelancers and solo service providers
           </div>
-          <h1 className="mt-2 text-5xl font-bold tracking-tight text-ink md:text-6xl lg:text-7xl leading-[1.1]">
-            Run your entire freelance business in <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent to-primary">one place.</span>
+          <h1 className="mt-2 text-5xl font-bold tracking-tight text-foreground md:text-6xl lg:text-7xl leading-[1.1]">
+            Your freelance business, <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent to-primary">unified.</span>
           </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
-            Centralee brings leads, projects, invoices, contracts, payments, meetings, and client delivery into one beautiful, calm workspace.
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-foreground/70">
+            Leads, projects, invoices, and meetings in one beautiful workspace.
           </p>
           <div className="mt-10 flex flex-col gap-4 sm:flex-row">
             <Button asChild size="lg" className="rounded-lg text-base">
@@ -48,7 +48,7 @@ export function Hero() {
         >
           <div className="absolute -inset-1 rounded-2xl bg-gradient-to-tr from-accent/40 to-primary/40 blur-2xl opacity-50 animate-pulse-slow" />
           <div className="relative rounded-2xl border border-white/20 bg-white/40 p-2 backdrop-blur-xl shadow-2xl overflow-hidden animate-float">
-            <div className="absolute inset-0 bg-gradient-to-b from-white/60 to-white/20 z-0" />
+            <div className="absolute inset-0 bg-gradient-to-b from-white/10 to-white/5 z-0" />
             <img
               alt="Centralee dashboard preview"
               className="relative z-10 w-full rounded-xl border border-line shadow-sm"

@@ -6,12 +6,12 @@ export function Footer() {
       <div className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-center md:justify-between">
         <div>
           <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="" className="h-7 w-auto object-contain grayscale opacity-80" />
-            <span className="text-lg font-bold tracking-tight text-ink">Centralee</span>
+            <img src="/logo.png" alt="" className="h-7 w-auto object-contain invert brightness-0" />
+            <span className="text-lg font-bold tracking-tight text-foreground">Centralee</span>
           </div>
-          <p className="mt-3 text-sm text-slate-500 max-w-xs">The premium freelancer operating system for high-end client work.</p>
+          <p className="mt-3 text-sm text-foreground/50 max-w-xs">The premium freelancer operating system for high-end client work.</p>
         </div>
-        <nav className="flex flex-wrap gap-x-8 gap-y-4 text-sm font-medium text-slate-600" aria-label="Footer">
+        <nav className="flex flex-wrap gap-x-8 gap-y-4 text-sm font-medium text-foreground/70" aria-label="Footer">
           <a className="transition-colors hover:text-primary" href={appLinks.login}>Login</a>
           <a className="transition-colors hover:text-primary" href={appLinks.signup}>Start free trial</a>
           <a className="transition-colors hover:text-primary" href="/privacy">Privacy</a>

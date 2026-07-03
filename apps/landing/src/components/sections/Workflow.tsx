@@ -13,7 +13,7 @@ const descriptions = [
 
 export function Workflow() {
   return (
-    <section id="workflow" className="border-y border-line bg-white px-4 py-24 sm:px-6 lg:px-8 relative overflow-hidden">
+    <section id="workflow" className="border-y border-line bg-background px-4 py-24 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Decorative gradient line */}
       <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-accent to-transparent opacity-20" />
       
@@ -42,7 +42,7 @@ export function Workflow() {
                 <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
               </div>
               <h3 className="mt-6 text-xl font-bold tracking-tight">{step}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              <p className="mt-2 text-sm leading-relaxed text-foreground/70">
                 {descriptions[index]}
               </p>
             </motion.div>

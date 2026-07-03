@@ -57,7 +57,7 @@ const suites = [
 
 export function Features() {
   return (
-    <section id="features" className="px-4 py-24 sm:px-6 lg:px-8 bg-paper">
+    <section id="features" className="px-4 py-24 sm:px-6 lg:px-8 bg-background">
       <div className="mx-auto max-w-7xl">
         <SectionIntro
           title="Everything covered, not everything complicated."
@@ -73,9 +73,9 @@ export function Features() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-50px" }}
                 transition={{ duration: 0.5, delay: index * 0.05 }}
-                className={`group relative overflow-hidden rounded-2xl border border-line bg-white p-8 shadow-sm transition-all hover:shadow-xl hover:-translate-y-1 ${
+                className={`group relative overflow-hidden rounded-2xl border border-line bg-card p-8 shadow-sm transition-all hover:shadow-xl hover:-translate-y-1 ${
                   index === 0 ? "md:col-span-2 xl:col-span-1 xl:row-span-2" : ""
-                } ${index === 3 ? "bg-accent/5 border-accent/20" : ""}`}
+                } ${index === 3 ? "bg-accent/10 border-accent/20" : ""}`}
                 key={suite.title}
               >
                 <div className="absolute top-0 right-0 p-8 opacity-5 transition-transform group-hover:scale-150 group-hover:opacity-10 pointer-events-none">
@@ -85,12 +85,12 @@ export function Features() {
                 <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-xl bg-accent text-white shadow-md">
                   <Icon aria-hidden="true" className="h-6 w-6" />
                 </div>
-                <h3 className="mt-6 text-2xl font-bold tracking-tight text-ink">{suite.title}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-slate-600">{suite.description}</p>
+                <h3 className="mt-6 text-2xl font-bold tracking-tight text-foreground">{suite.title}</h3>
+                <p className="mt-3 text-sm leading-relaxed text-foreground/70">{suite.description}</p>
                 <div className="mt-8 flex flex-wrap gap-2 relative z-10">
                   {suite.modules.map((module) => (
                     <span 
-                      className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors group-hover:border-accent/30" 
+                      className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-foreground/90 transition-colors group-hover:border-accent/30" 
                       key={module}
                     >
                       {module}

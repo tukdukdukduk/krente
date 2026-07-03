@@ -62,7 +62,7 @@ export default function App() {
               transition={{ duration: 0.6 }}
             >
               <h2 className="text-3xl font-bold md:text-5xl leading-tight">
-                Clients see the <span className="text-primary">organized</span> version of your business.
+                <span className="text-primary">Organized.</span> Beautiful. Professional.
               </h2>
             </motion.div>
             
@@ -80,14 +80,14 @@ export default function App() {
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true, margin: "-50px" }}
                     transition={{ duration: 0.4, delay: index * 0.1 }}
-                    className="rounded-2xl border border-line bg-white p-6 shadow-sm hover:shadow-md transition-shadow" 
+                    className="rounded-2xl border border-line bg-card p-6 shadow-sm hover:shadow-md transition-shadow" 
                     key={item.title}
                   >
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary mb-5">
                       <Icon aria-hidden="true" className="h-6 w-6" />
                     </div>
                     <h3 className="text-xl font-bold">{item.title}</h3>
-                    <p className="mt-3 text-sm leading-relaxed text-slate-600">{item.body}</p>
+                    <p className="mt-3 text-sm leading-relaxed text-foreground/70">{item.body}</p>
                   </motion.article>
                 );
               })}
@@ -104,9 +104,9 @@ export default function App() {
               viewport={{ once: true, margin: "-50px" }}
               transition={{ duration: 0.6 }}
             >
-              <h2 className="text-3xl font-bold md:text-5xl leading-tight">Built for freelancers who need operations, not theater.</h2>
-              <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-700">
-                Centralee is practical. This isn't a complex enterprise CRM—it's a focused tool for your leads, pipeline, clients, projects, proposals, invoices, contracts, and meetings.
+              <h2 className="text-3xl font-bold md:text-5xl leading-tight">Focus on operations, not theater.</h2>
+              <p className="mt-6 max-w-2xl text-lg leading-relaxed text-foreground/80">
+                A focused tool for your leads, pipeline, clients, projects, proposals, invoices, contracts, and meetings.
               </p>
             </motion.div>
             
@@ -115,7 +115,7 @@ export default function App() {
               whileInView={{ opacity: 1, scale: 1 }}
               viewport={{ once: true, margin: "-50px" }}
               transition={{ duration: 0.6, delay: 0.2 }}
-              className="rounded-2xl border border-accent/20 bg-white p-8 shadow-xl relative overflow-hidden"
+              className="rounded-2xl border border-accent/20 bg-card p-8 shadow-xl relative overflow-hidden"
             >
               <div className="absolute top-0 right-0 w-32 h-32 bg-accent/10 blur-[50px] rounded-full" />
               <div className="flex items-center gap-3 mb-6 relative z-10">
@@ -124,7 +124,7 @@ export default function App() {
                 </div>
                 <h3 className="text-xl font-bold">Your 14-day setup path</h3>
               </div>
-              <ul className="space-y-4 text-sm leading-relaxed text-slate-700 relative z-10 font-medium">
+              <ul className="space-y-4 text-sm leading-relaxed text-foreground/80 relative z-10 font-medium">
                 <li className="flex items-start gap-3"><span className="text-accent mt-0.5">•</span> Set your profile, billing identity, and invoice defaults.</li>
                 <li className="flex items-start gap-3"><span className="text-accent mt-0.5">•</span> Add leads, sources, clients, and active projects.</li>
                 <li className="flex items-start gap-3"><span className="text-accent mt-0.5">•</span> Draft invoices and store payment instructions.</li>
@@ -144,7 +144,7 @@ export default function App() {
             className="mx-auto max-w-3xl relative z-10"
           >
             <h2 className="text-4xl font-bold md:text-6xl tracking-tight leading-tight">Organize the business behind your client work.</h2>
-            <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-slate-600">
+            <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-foreground/70">
               Try Centralee with your real leads, projects, invoices, and meetings today.
             </p>
             <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
