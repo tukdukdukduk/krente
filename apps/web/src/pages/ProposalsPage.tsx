@@ -394,7 +394,7 @@ export function ProposalsPage() {
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Proposals</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Create high-converting, interactive client proposals with pre-built Bonsai templates, online E-signatures, and automated project conversion.
+            Create high-converting, interactive client proposals with pre-built templates, online E-signatures, and automated project conversion.
           </p>
         </div>
 
@@ -481,12 +481,12 @@ export function ProposalsPage() {
         </div>
       </div>
 
-      {/* Bonsai-Style Template Carousel Quick Start */}
+      {/* Template Carousel Quick Start */}
       <div className="space-y-3" data-tour="proposals-templates">
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-amber-500" /> Pre-Built Industry Templates (Bonsai Style)
+              <Sparkles className="h-4 w-4 text-amber-500" /> Pre-Built Industry Templates
             </h3>
             <p className="text-xs text-muted-foreground">Click any template to auto-generate a custom proposal</p>
           </div>
