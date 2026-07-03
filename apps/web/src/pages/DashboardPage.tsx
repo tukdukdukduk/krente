@@ -55,32 +55,7 @@ export interface DashboardTask {
   category?: string;
 }
 
-const defaultTasks: DashboardTask[] = [
-  {
-    id: "task_1",
-    title: "Review MSA contract terms with Client",
-    dueDate: new Date().toISOString().slice(0, 10),
-    priority: "high",
-    completed: false,
-    category: "Contract"
-  },
-  {
-    id: "task_2",
-    title: "Send milestone invoice for Project Alpha",
-    dueDate: new Date().toISOString().slice(0, 10),
-    priority: "medium",
-    completed: false,
-    category: "Billing"
-  },
-  {
-    id: "task_3",
-    title: "Schedule weekly sync meeting with Lead Lead",
-    dueDate: new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10),
-    priority: "low",
-    completed: true,
-    category: "Client"
-  }
-];
+const defaultTasks: DashboardTask[] = [];
 
 const emptyDashboard: DashboardSummary = {
   metrics: {
