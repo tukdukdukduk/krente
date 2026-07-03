@@ -1,5 +1,5 @@
 import type { AppRoutePath } from "@centralee/config";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
 import { MessageSquare, Sparkles } from "lucide-react";
 import { pageTourRegistry, type PageTourStep } from "../../lib/pageTourRegistry";
 import { hasSeenPageTour, markPageTourSeen } from "../../lib/pageTours";
@@ -26,9 +26,8 @@ function measureTarget(step: PageTourStep) {
   };
 }
 
-function bubblePosition(rect: Rect, placement: PageTourStep["placement"]) {
+function bubblePosition(rect: Rect, placement: PageTourStep["placement"], actualBubbleHeight: number) {
   const bubbleWidth = Math.min(340, window.innerWidth - 32);
-  const bubbleHeight = 220;
   const gap = 18;
   const preferred = placement ?? "bottom";
 
@@ -38,15 +37,15 @@ function bubblePosition(rect: Rect, placement: PageTourStep["placement"]) {
       left: rect.left + rect.width / 2 - bubbleWidth / 2
     },
     top: {
-      top: rect.top - bubbleHeight - gap,
+      top: rect.top - actualBubbleHeight - gap,
       left: rect.left + rect.width / 2 - bubbleWidth / 2
     },
     left: {
-      top: rect.top + rect.height / 2 - bubbleHeight / 2,
+      top: rect.top + rect.height / 2 - actualBubbleHeight / 2,
       left: rect.left - bubbleWidth - gap
     },
     right: {
-      top: rect.top + rect.height / 2 - bubbleHeight / 2,
+      top: rect.top + rect.height / 2 - actualBubbleHeight / 2,
       left: rect.left + rect.width + gap
     }
   };
@@ -55,7 +54,7 @@ function bubblePosition(rect: Rect, placement: PageTourStep["placement"]) {
 
   return {
     width: bubbleWidth,
-    top: clamp(selected.top, 16, window.innerHeight - bubbleHeight - 16),
+    top: clamp(selected.top, 16, window.innerHeight - actualBubbleHeight - 16),
     left: clamp(selected.left, 16, window.innerWidth - bubbleWidth - 16)
   };
 }
@@ -65,6 +64,10 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
   const [isOpen, setIsOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<Rect | null>(null);
+  
+  // Track dynamic bubble height to prevent clipping
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const [actualBubbleHeight, setActualBubbleHeight] = useState(250); // safe default
 
   useEffect(() => {
     if (!steps.length) {
@@ -99,10 +102,16 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
     };
   }, [isOpen, stepIndex, steps]);
 
+  useLayoutEffect(() => {
+    if (bubbleRef.current) {
+      setActualBubbleHeight(bubbleRef.current.offsetHeight);
+    }
+  }, [isOpen, stepIndex, steps]);
+
   const currentStep = steps[stepIndex];
   const bubble = useMemo(
-    () => (targetRect && currentStep ? bubblePosition(targetRect, currentStep.placement) : null),
-    [currentStep, targetRect]
+    () => (targetRect && currentStep ? bubblePosition(targetRect, currentStep.placement, actualBubbleHeight) : null),
+    [currentStep, targetRect, actualBubbleHeight]
   );
 
   if (!isOpen || !currentStep || !targetRect || !bubble) {
@@ -130,6 +139,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
       />
 
       <div
+        ref={bubbleRef}
         className="pointer-events-auto absolute rounded-[28px] border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl"
         style={{
           top: bubble.top,
