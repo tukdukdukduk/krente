@@ -1,6 +1,7 @@
 import type { DashboardEvent, DashboardReminder, DashboardSummary, MeetingNotification } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
@@ -497,82 +498,87 @@ export function DashboardPage() {
 
       {/* 4 Navigation Shortcut Launchers */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="dashboard-shortcuts">
-        {quickActions.map((action) => {
+        {quickActions.map((action, index) => {
           const Icon = action.icon;
           return (
-            <Link
-              to={action.href}
-              key={action.title}
-              className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md hover:border-primary/40 transition-all duration-200"
-            >
-              <div className="flex items-center justify-between">
-                <div className={`p-2.5 rounded-xl border ${action.color} group-hover:scale-110 transition-transform`}>
-                  <Icon className="h-4 w-4" />
+            <motion.div key={action.title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: index * 0.05 }}>
+              <Link
+                to={action.href}
+                className="group flex flex-col h-full rounded-2xl border border-border/60 bg-card p-5 transition-all duration-300 hover:border-primary/30 hover:bg-muted/30"
+              >
+                <div className="flex items-center justify-between">
+                  <div className={`p-2.5 rounded-xl border ${action.color} group-hover:scale-110 transition-transform duration-300`}>
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-300" />
                 </div>
-                <ArrowUpRight className="h-4 w-4 text-muted-foreground group-hover:text-primary group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
-              </div>
-              <h3 className="mt-4 font-bold text-sm text-foreground group-hover:text-primary transition-colors">{action.title}</h3>
-              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{action.description}</p>
-            </Link>
+                <h3 className="mt-4 font-bold text-sm text-foreground group-hover:text-primary transition-colors duration-300">{action.title}</h3>
+                <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{action.description}</p>
+              </Link>
+            </motion.div>
           );
         })}
       </div>
 
-      {/* 6 Executive Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" data-tour="dashboard-metrics">
-        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
+      {/* Executive Bento Metrics */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" data-tour="dashboard-metrics">
+        {/* Large Pipeline Value spanning 2 columns */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Pipeline Value</span>
+          <div className="mt-2 flex flex-col relative z-10">
+            <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatINR(dashboard.metrics.pipelineValue)}</span>
+            <span className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-purple-500" /> Active sales volume this quarter</span>
+          </div>
+        </motion.div>
+
+        {/* Regular Metric Cards */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.05 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Active Clients</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.activeClients}</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{dashboard.metrics.activeClients}</span>
             <UserCheck className="h-4 w-4 text-emerald-500" />
           </div>
           <span className="text-[11px] text-muted-foreground mt-1 block">Revenue accounts</span>
-        </div>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Open Invoices</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.openInvoices}</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{dashboard.metrics.openInvoices}</span>
             <Receipt className="h-4 w-4 text-blue-500" />
           </div>
           <span className="text-[11px] text-muted-foreground mt-1 block">Pending payment</span>
-        </div>
-
-        <div className="group rounded-2xl border border-rose-500/20 bg-rose-500/5 p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-500 block">Overdue Revenue</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-rose-500">{dashboard.metrics.overdueInvoices}</span>
+        </motion.div>
+        
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="group flex flex-col justify-between rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 sm:p-5 transition-all hover:border-rose-500/40 hover:bg-rose-500/10 relative overflow-hidden">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-500 block relative z-10">Overdue Revenue</span>
+          <div className="mt-3 flex items-baseline justify-between relative z-10">
+            <span className="text-2xl font-extrabold text-rose-500 tabular-nums">{dashboard.metrics.overdueInvoices}</span>
             <AlertTriangle className="h-4 w-4 text-rose-500" />
           </div>
-          <span className="text-[11px] text-rose-500/80 font-semibold mt-1 block">Immediate action required</span>
-        </div>
+          <span className="text-[11px] text-rose-500/80 font-semibold mt-1 block relative z-10">Action required</span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Pipeline Value</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-xl font-extrabold text-foreground">{formatINR(dashboard.metrics.pipelineValue)}</span>
-            <TrendingUp className="h-4 w-4 text-purple-500" />
-          </div>
-          <span className="text-[11px] text-muted-foreground mt-1 block">Active sales volume</span>
-        </div>
-
-        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Upcoming Meetings</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.upcomingMeetings}</span>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 sm:col-span-1 lg:col-span-2 xl:col-span-3 transition-all hover:border-border/80 relative overflow-hidden">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.02] mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Upcoming Meetings</span>
+          <div className="mt-3 flex items-baseline justify-between relative z-10">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{dashboard.metrics.upcomingMeetings}</span>
             <Calendar className="h-4 w-4 text-pink-500" />
           </div>
-          <span className="text-[11px] text-muted-foreground mt-1 block">Client bookings</span>
-        </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block relative z-10">Client bookings scheduled</span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-3 sm:p-4 shadow-sm hover:shadow-md transition-all">
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.25 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 sm:col-span-1 lg:col-span-1 xl:col-span-2 transition-all hover:border-border/80">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Due This Week</span>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-foreground">{dashboard.metrics.dueThisWeek}</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{dashboard.metrics.dueThisWeek}</span>
             <Clock className="h-4 w-4 text-amber-500" />
           </div>
           <span className="text-[11px] text-muted-foreground mt-1 block">Project deliverables</span>
-        </div>
+        </motion.div>
       </div>
 
       {/* Pending Meeting Requests Banner */}
@@ -748,29 +754,35 @@ export function DashboardPage() {
 
           <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
             {filteredTasks.map((task) => (
-              <div
+              <motion.div
+                layout
+                initial={{ opacity: 0, y: 5 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
                 key={task.id}
                 onClick={() => toggleTaskComplete(task.id)}
                 className={`group flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition-all ${
                   task.completed
-                    ? "border-border/40 bg-muted/20 opacity-60"
-                    : "border-border/80 bg-background hover:bg-muted/40 shadow-xs"
+                    ? "border-border/40 bg-muted/20 opacity-60 grayscale-[0.5]"
+                    : "border-border/60 bg-card hover:bg-muted/40 hover:border-primary/30"
                 }`}
               >
                 <div className="flex items-center gap-3">
                   {task.completed ? (
                     <CheckSquare className="h-4 w-4 text-emerald-600 shrink-0" />
                   ) : (
-                    <Square className="h-4 w-4 text-muted-foreground group-hover:text-purple-600 shrink-0" />
+                    <Square className="h-4 w-4 text-muted-foreground group-hover:text-purple-600 shrink-0 transition-colors" />
                   )}
                   <div>
-                    <div className={`font-bold text-xs ${task.completed ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                    <div className={`font-bold text-xs transition-colors ${task.completed ? "line-through text-muted-foreground" : "text-foreground group-hover:text-primary"}`}>
                       {task.title}
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-2">
                       <span>Due: {formatLongDate(task.dueDate)}</span>
                       {task.category && (
-                        <span className="rounded bg-muted px-1.5 py-0.2 text-[9px] font-semibold text-muted-foreground">
+                        <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground border border-border/40">
                           {task.category}
                         </span>
                       )}
@@ -781,15 +793,15 @@ export function DashboardPage() {
                 <span
                   className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
                     task.priority === "high"
-                      ? "bg-rose-100 text-rose-700"
+                      ? "bg-rose-500/10 text-rose-600 border border-rose-500/20"
                       : task.priority === "medium"
-                      ? "bg-amber-100 text-amber-700"
-                      : "bg-slate-100 text-slate-700"
+                      ? "bg-amber-500/10 text-amber-600 border border-amber-500/20"
+                      : "bg-slate-500/10 text-slate-600 border border-slate-500/20"
                   }`}
                 >
                   {task.priority}
                 </span>
-              </div>
+              </motion.div>
             ))}
 
             {filteredTasks.length === 0 && (
@@ -821,43 +833,49 @@ export function DashboardPage() {
             {dashboard.manualReminders.map((reminder) => {
               const isDone = reminder.status === "done";
               return (
-                <div
+                <motion.div
+                  layout
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
                   key={reminder.id}
-                  className={`rounded-xl border p-3.5 flex items-center justify-between transition-all ${
-                    isDone ? "border-border/40 bg-muted/20 opacity-60" : "border-border/80 bg-background shadow-xs"
+                  className={`group flex items-center justify-between p-3.5 rounded-xl border cursor-pointer transition-all ${
+                    isDone ? "border-border/40 bg-muted/20 opacity-60 grayscale-[0.5]" : "border-border/60 bg-card hover:bg-muted/40 hover:border-primary/30"
                   }`}
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className={`font-bold text-xs ${isDone ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                      <span className={`font-bold text-xs transition-colors ${isDone ? "line-through text-muted-foreground" : "text-foreground group-hover:text-primary"}`}>
                         {reminder.title}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.2 text-[9px] font-bold uppercase tracking-wider ${
+                        className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
                           reminder.priority === "high"
-                            ? "bg-rose-100 text-rose-700"
+                            ? "bg-rose-500/10 text-rose-600 border border-rose-500/20"
                             : reminder.priority === "medium"
-                            ? "bg-amber-100 text-amber-700"
-                            : "bg-slate-100 text-slate-700"
+                            ? "bg-amber-500/10 text-amber-600 border border-amber-500/20"
+                            : "bg-slate-500/10 text-slate-600 border border-slate-500/20"
                         }`}
                       >
                         {reminder.priority}
                       </span>
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">Due: {formatLongDate(reminder.date)}</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5"><Calendar className="h-3 w-3" /> Due: {formatLongDate(reminder.date)}</p>
                   </div>
 
                   {!isDone ? (
                     <button
                       onClick={() => markReminderDone(reminder.id)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700 shrink-0"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" /> Done
                     </button>
                   ) : (
                     <span className="text-[10px] font-bold uppercase text-muted-foreground">Done</span>
                   )}
-                </div>
+                </motion.div>
               );
             })}
 

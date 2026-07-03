@@ -3,13 +3,14 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { motion } from "motion/react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from "../components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "../components/ui/sheet";
 import {
   Plus,
   Search,
@@ -366,64 +367,49 @@ export function LeadsPage() {
         </div>
       ) : null}
 
-      {/* KPI Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="leads-metrics">
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Leads</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
-              <Users className="h-4 w-4" />
-            </div>
+      {/* Executive Bento Metrics */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" data-tour="leads-metrics">
+        {/* Large Pipeline Value spanning 2 columns */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-emerald-500/40">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Pipeline Value</span>
+          <div className="mt-2 flex flex-col relative z-10">
+            <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatMoney(analytics.totalPipelineValue)}</span>
+            <span className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-emerald-500" /> Total estimated potential revenue</span>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{analytics.totalLeads}</span>
-            <span className="text-xs text-muted-foreground">in database</span>
+        </motion.div>
+
+        {/* Regular Metric Cards */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.05 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Total Leads</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{analytics.totalLeads}</span>
+            <Users className="h-4 w-4 text-primary" />
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <span className="text-[11px] text-muted-foreground mt-1 block">
             <span className="font-semibold text-emerald-600">{analytics.funnelStages.find((f) => f.value === "closed")?.count || 0} won</span> ·{" "}
             {analytics.funnelStages.find((f) => f.value === "lost")?.count || 0} lost
-          </p>
-        </div>
+          </span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pipeline Value</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
-              <DollarSign className="h-4 w-4" />
-            </div>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Win Rate</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{analytics.conversionRate}%</span>
+            <TrendingUp className="h-4 w-4 text-purple-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(analytics.totalPipelineValue)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Total estimated potential revenue</p>
-        </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Lead-to-closed velocity</span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Win Rate</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 group-hover:scale-110 transition-transform">
-              <TrendingUp className="h-4 w-4" />
-            </div>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="group flex flex-col justify-between rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 sm:p-5 transition-all hover:border-amber-500/40 hover:bg-amber-500/10 relative overflow-hidden">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 block relative z-10">Top Channel</span>
+          <div className="mt-3 flex items-baseline justify-between relative z-10">
+            <span className="text-xl font-extrabold text-amber-600 truncate max-w-[120px]" title={analytics.topSource}>{analytics.topSource}</span>
+            <Layers className="h-4 w-4 text-amber-500 shrink-0" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{analytics.conversionRate}%</span>
-            <span className="text-xs font-medium text-emerald-600">closed deals</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Lead-to-closed-deal velocity</p>
-        </div>
-
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Top Channel</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
-              <Layers className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-xl font-bold tracking-tight text-foreground truncate">{analytics.topSource}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Highest volume acquisition channel</p>
-        </div>
+          <span className="text-[11px] text-amber-600/80 font-semibold mt-1 block relative z-10">Highest volume source</span>
+        </motion.div>
       </div>
 
       {/* Visual Charts & Analytics Section */}
@@ -639,7 +625,7 @@ export function LeadsPage() {
                     </td>
 
                     {/* Value */}
-                    <td className="px-5 py-4 font-mono font-bold text-foreground">
+                    <td className="px-5 py-4 font-mono font-bold text-foreground tabular-nums">
                       {formatMoney(lead.value || 0)}
                     </td>
 
@@ -670,8 +656,9 @@ export function LeadsPage() {
                           Push to pipeline <ArrowUpRight className="h-3.5 w-3.5" />
                         </button>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> {lead.pipelineStage || "In Pipeline"}
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground capitalize">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          {lead.pipelineStage || "In Pipeline"}
                         </span>
                       )}
                     </td>
@@ -703,15 +690,23 @@ export function LeadsPage() {
 
               {filteredLeads.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
-                    <div className="flex flex-col items-center justify-center space-y-2">
-                      <Users className="h-8 w-8 text-muted-foreground/50" />
-                      <p className="text-sm font-semibold">No leads found</p>
-                      <p className="text-xs max-w-xs text-muted-foreground">
-                        {searchTerm || activeStatusFilter !== "all"
-                          ? "Try adjusting your filters or search terms."
-                          : "Click '+ Add New Lead' to create your first lead opportunity."}
-                      </p>
+                  <td colSpan={7} className="px-5 py-16">
+                    <div className="mx-auto flex max-w-md flex-col items-center justify-center space-y-4 rounded-3xl border border-border/60 bg-card p-10 text-center relative overflow-hidden">
+                      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+                      <div className="absolute -top-10 -right-10 h-32 w-32 rounded-full bg-primary/5 blur-3xl"></div>
+                      <div className="absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-emerald-500/5 blur-3xl"></div>
+                      
+                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted border border-border/80 shadow-xs relative z-10">
+                        <Users className="h-8 w-8 text-muted-foreground" />
+                      </div>
+                      <div className="relative z-10">
+                        <p className="text-lg font-bold text-foreground">No leads found</p>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          {searchTerm || activeStatusFilter !== "all"
+                            ? "Try adjusting your filters or search terms."
+                            : "Click '+ Add New Lead' to create your first lead opportunity."}
+                        </p>
+                      </div>
                     </div>
                   </td>
                 </tr>
@@ -722,16 +717,16 @@ export function LeadsPage() {
       </div>
 
       {/* CREATE LEAD MODAL DIALOG */}
-      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl rounded-2xl border-border bg-card p-6 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+      <Sheet open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <SheetContent className="w-full sm:max-w-xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
+          <SheetHeader>
+            <SheetTitle className="text-xl font-bold text-foreground flex items-center gap-2">
               <Plus className="h-5 w-5 text-primary" /> Create New Lead Opportunity
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
+            </SheetTitle>
+            <SheetDescription className="text-xs text-muted-foreground">
               Enter commercial details and contact information to track a new client prospect.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
           <form onSubmit={createLead} className="space-y-4 mt-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -882,20 +877,20 @@ export function LeadsPage() {
               </button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
 
       {/* EDIT LEAD MODAL DIALOG */}
-      <Dialog open={Boolean(editingLead)} onOpenChange={(open) => !open && setEditingLead(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl rounded-2xl border-border bg-card p-6 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+      <Sheet open={Boolean(editingLead)} onOpenChange={(open) => !open && setEditingLead(null)}>
+        <SheetContent className="w-full sm:max-w-xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
+          <SheetHeader>
+            <SheetTitle className="text-xl font-bold text-foreground flex items-center gap-2">
               <Edit3 className="h-5 w-5 text-primary" /> Edit Lead Opportunity
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
+            </SheetTitle>
+            <SheetDescription className="text-xs text-muted-foreground">
               Update lead title, status, commercial value, or contact info.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
           {editingLead && (
             <form onSubmit={saveLead} className="space-y-4 mt-4">
@@ -1006,8 +1001,8 @@ export function LeadsPage() {
               </div>
             </form>
           )}
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

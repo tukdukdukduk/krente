@@ -24,6 +24,8 @@ const typeSuffixes: Record<string, string> = {
   virtual_assistant: "va"
 };
 
+import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
+
 export function UsernamePage() {
   const navigate = useNavigate();
   const { token, refreshSession, session } = useAuth();
@@ -33,8 +35,8 @@ export function UsernamePage() {
   const [isChecking, setIsChecking] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  if (session && session.nextRoute && session.nextRoute !== "/onboarding/username") {
-    return <Navigate to={session.nextRoute} replace />;
+  if (session && shouldRedirectOnboarding("/onboarding/username", session.nextRoute)) {
+    return <Navigate to={session.nextRoute!} replace />;
   }
 
   useEffect(() => {

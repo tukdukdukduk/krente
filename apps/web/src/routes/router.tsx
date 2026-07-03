@@ -25,54 +25,71 @@ function withSuspense(element: ReactElement) {
   return <Suspense fallback={<RouteFallback />}>{element}</Suspense>;
 }
 
+import { ScrollToTop } from "../components/ScrollToTop";
+import { Outlet } from "react-router-dom";
+
+function RootLayout() {
+  return (
+    <>
+      <ScrollToTop />
+      <Outlet />
+    </>
+  );
+}
+
 export const router = createBrowserRouter([
-  // Root: smart redirect based on auth state
-  { path: "/", element: <RootRedirect /> },
-
-  // Guest-only pages: bounce authed users to their next route
   {
-    path: "/login",
-    element: (
-      <GuestGuard>
-        {withSuspense(<LoginPage />)}
-      </GuestGuard>
-    )
-  },
-  {
-    path: "/signup",
-    element: (
-      <GuestGuard>
-        {withSuspense(<SignupPage />)}
-      </GuestGuard>
-    )
-  },
+    element: <RootLayout />,
+    children: [
+      // Root: smart redirect based on auth state
+      { path: "/", element: <RootRedirect /> },
 
-  // Auth callback — handles magic links, always accessible
-  { path: "/auth/action", element: withSuspense(<AuthActionPage />) },
+      // Guest-only pages: bounce authed users to their next route
+      {
+        path: "/login",
+        element: (
+          <GuestGuard>
+            {withSuspense(<LoginPage />)}
+          </GuestGuard>
+        )
+      },
+      {
+        path: "/signup",
+        element: (
+          <GuestGuard>
+            {withSuspense(<SignupPage />)}
+          </GuestGuard>
+        )
+      },
 
-  // Public project portal
-  { path: "/projects/:username/:projectSlug", element: withSuspense(<PublicProjectPortalPage />) },
-  { path: "/proposals/:username/:proposalId/:publicToken", element: withSuspense(<PublicProposalPage />) },
-  { path: "/contracts/sign/:signingToken", element: withSuspense(<PublicContractSigningPage />) },
+      // Auth callback — handles magic links, always accessible
+      { path: "/auth/action", element: withSuspense(<AuthActionPage />) },
 
-  // Onboarding — always accessible (auth check lives in the API)
-  { path: "/onboarding/profile", element: withSuspense(<ProfileOnboardingPage />) },
-  { path: "/onboarding/freelancer-type", element: withSuspense(<FreelancerTypePage />) },
-  { path: "/onboarding/username", element: withSuspense(<UsernamePage />) },
-  { path: "/onboarding/avatar", element: withSuspense(<AvatarPage />) },
+      // Public project portal
+      { path: "/projects/:username/:projectSlug", element: withSuspense(<PublicProjectPortalPage />) },
+      { path: "/proposals/:username/:proposalId/:publicToken", element: withSuspense(<PublicProposalPage />) },
+      { path: "/contracts/sign/:signingToken", element: withSuspense(<PublicContractSigningPage />) },
 
-  // Authenticated app shell
-  {
-    element: <AppLayout />,
-    children: appRoutes.map((route) => {
-      const Page = pageRegistry[route.path];
+      // Onboarding — always accessible (auth check lives in the API)
+      { path: "/onboarding/profile", element: withSuspense(<ProfileOnboardingPage />) },
+      { path: "/onboarding/freelancer-type", element: withSuspense(<FreelancerTypePage />) },
+      { path: "/onboarding/username", element: withSuspense(<UsernamePage />) },
+      { path: "/onboarding/avatar", element: withSuspense(<AvatarPage />) },
 
-      return {
-        path: route.path.slice(1),
-        element: createElement(Page)
-      };
-    })
-  },
+      // Authenticated app shell
+      {
+        element: <AppLayout />,
+        children: appRoutes.map((route) => {
+          const Page = pageRegistry[route.path];
 
-  { path: "*", element: <NotFoundPage /> }
+          return {
+            path: route.path.slice(1),
+            element: withSuspense(createElement(Page))
+          };
+        })
+      },
+
+      { path: "*", element: <NotFoundPage /> }
+    ]
+  }
 ]);

@@ -8,15 +8,16 @@ import {
 } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "motion/react";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from "../components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "../components/ui/sheet";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
@@ -469,62 +470,45 @@ export function ProjectsPage() {
         </div>
       ) : null}
 
-      {/* 4 Executive KPI Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="projects-metrics">
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Booked Revenue</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
-              <DollarSign className="h-4 w-4" />
-            </div>
+      {/* Executive Bento Metrics */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" data-tour="projects-metrics">
+        {/* Large Booked Revenue spanning 2 columns */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Booked Revenue</span>
+          <div className="mt-2 flex flex-col relative z-10">
+            <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatMoney(totals.bookedRevenue)}</span>
+            <span className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-emerald-500" /> Total project worth</span>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(totals.bookedRevenue)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Total project worth</p>
-        </div>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active Deliveries</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 group-hover:scale-110 transition-transform">
-              <FolderKanban className="h-4 w-4" />
-            </div>
+        {/* Regular Metric Cards */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.05 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Active Deliveries</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{totals.active}</span>
+            <FolderKanban className="h-4 w-4 text-blue-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.active}</span>
-            <span className="text-xs text-muted-foreground">in-progress</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Active & On-Hold projects</p>
-        </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">In-progress</span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Linked Contracts</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 group-hover:scale-110 transition-transform">
-              <FileText className="h-4 w-4" />
-            </div>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Linked Contracts</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{totals.linkedContracts}</span>
+            <FileText className="h-4 w-4 text-purple-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.linkedContracts}</span>
-            <span className="text-xs text-muted-foreground">attached</span>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Legal documents attached</span>
+        </motion.div>
+        
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Linked Invoices</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{totals.linkedInvoices}</span>
+            <Receipt className="h-4 w-4 text-amber-500" />
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">Legal contracts linked</p>
-        </div>
-
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Linked Invoices</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
-              <Receipt className="h-4 w-4" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals.linkedInvoices}</span>
-            <span className="text-xs text-muted-foreground">issued</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Billing invoices tied</p>
-        </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Billing records tied</span>
+        </motion.div>
       </div>
 
       {/* Main Content Card: Data Table & Toolbar */}
@@ -599,28 +583,27 @@ export function ProjectsPage() {
                 const initials = project.clientName ? getInitials(project.clientName) : "SA";
 
                 return (
-                  <tr key={project.id} className="group hover:bg-muted/30 transition-colors">
+                  <tr key={project.id} className="group hover:bg-muted/40 transition-colors duration-300">
                     {/* Project Name & Status */}
                     <td className="px-5 py-4">
-                      <div className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                      <div className="font-bold text-foreground group-hover:text-primary transition-colors duration-300 flex items-center gap-2">
                         {project.name}
                       </div>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            project.status === "completed"
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40"
-                              : project.status === "on_hold"
-                              ? "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40"
-                              : "bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40"
-                          }`}
-                        >
-                          {project.status === "completed" && <CheckCircle2 className="h-3 w-3" />}
-                          {project.status === "active" && <Clock className="h-3 w-3" />}
-                          {project.status.replace(/_/g, " ").toUpperCase()}
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground capitalize">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              project.status === "completed"
+                                ? "bg-emerald-500"
+                                : project.status === "on_hold"
+                                ? "bg-amber-500"
+                                : "bg-blue-500"
+                            }`}
+                          />
+                          {project.status.replace(/_/g, " ")}
                         </span>
 
-                        <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                        <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-full border border-border/40">
                           {project.kind === "client_linked" ? "Client Linked" : "Standalone"}
                         </span>
                       </div>
@@ -640,7 +623,7 @@ export function ProjectsPage() {
                     </td>
 
                     {/* Worth */}
-                    <td className="px-5 py-4 font-mono font-bold text-foreground">
+                    <td className="px-5 py-4 font-mono font-bold text-foreground tabular-nums">
                       {formatMoney(project.worth, project.currency)}
                     </td>
 
@@ -659,7 +642,7 @@ export function ProjectsPage() {
                     {/* Delivery Scope */}
                     <td className="px-5 py-4">
                       <div className="space-y-0.5 text-xs">
-                        <span className="font-semibold text-foreground">{project.estimatedHours}h planned</span>
+                        <span className="font-semibold text-foreground tabular-nums">{project.estimatedHours}h planned</span>
                         <div className="text-[11px] text-muted-foreground">
                           {project.tasks.length} task{project.tasks.length === 1 ? "" : "s"} scheduled
                         </div>
@@ -670,12 +653,12 @@ export function ProjectsPage() {
                     <td className="px-5 py-4">
                       <div className="flex flex-wrap gap-1.5">
                         {project.linkedContractCount > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 px-2 py-0.5 rounded-md">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 bg-purple-500/10 border border-purple-500/20 px-2 py-0.5 rounded-md">
                             <FileText className="h-3 w-3" /> {project.linkedContractCount} Contract{project.linkedContractCount > 1 ? "s" : ""}
                           </span>
                         )}
                         {project.linkedInvoiceCount > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 px-2 py-0.5 rounded-md">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md">
                             <Receipt className="h-3 w-3" /> {project.linkedInvoiceCount} Invoice{project.linkedInvoiceCount > 1 ? "s" : ""}
                           </span>
                         )}
@@ -687,7 +670,7 @@ export function ProjectsPage() {
 
                     {/* Actions */}
                     <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                         <button
                           onClick={() => copyProjectLink(project)}
                           aria-label={`Copy client portal link for ${project.name}`}
@@ -734,20 +717,28 @@ export function ProjectsPage() {
 
               {filteredProjects.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-muted-foreground">
-                    <div className="flex flex-col items-center justify-center space-y-2">
-                      <FolderKanban className="h-8 w-8 text-muted-foreground/50" />
-                      <p className="text-sm font-semibold">No projects found</p>
-                      <p className="text-xs max-w-xs text-muted-foreground">
-                        {searchTerm || activeTab !== "all"
-                          ? "Try adjusting your search query or filter tabs."
-                          : "Click 'Add Project' to create your first project delivery."}
-                      </p>
+                  <td colSpan={7} className="px-5 py-16">
+                    <div className="mx-auto flex max-w-md flex-col items-center justify-center space-y-4 rounded-3xl border border-border/60 bg-card p-10 text-center relative overflow-hidden">
+                      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+                      <div className="absolute -top-10 -right-10 h-32 w-32 rounded-full bg-primary/5 blur-3xl"></div>
+                      <div className="absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-purple-500/5 blur-3xl"></div>
+                      
+                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted border border-border/80 shadow-xs relative z-10">
+                        <FolderKanban className="h-8 w-8 text-muted-foreground" />
+                      </div>
+                      <div className="relative z-10">
+                        <p className="text-lg font-bold text-foreground">No projects found</p>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          {searchTerm || activeTab !== "all"
+                            ? "Try adjusting your search query or filter tabs."
+                            : "Click 'Add Project' to create your first project delivery."}
+                        </p>
+                      </div>
                       <button
                         onClick={openCreateComposer}
-                        className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                        className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 relative z-10"
                       >
-                        <Plus className="h-3.5 w-3.5" /> Add First Project
+                        <Plus className="h-4 w-4" /> Create Project
                       </button>
                     </div>
                   </td>
@@ -759,19 +750,19 @@ export function ProjectsPage() {
       </div>
 
       {/* CREATE / EDIT PROJECT STUDIO MODAL */}
-      <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl rounded-2xl border-border bg-card p-6 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-foreground flex items-center justify-between">
+      <Sheet onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
+        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
+          <SheetHeader>
+            <SheetTitle className="text-xl font-bold text-foreground flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-primary" />
                 {composerMode === "create" ? "Project Studio Builder" : `Edit Project: ${activeProject?.name}`}
               </span>
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
+            </SheetTitle>
+            <SheetDescription className="text-xs text-muted-foreground">
               Configure project setup, worth, deadline, and delivery scope tasks.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
           <form className="space-y-6 mt-3" onSubmit={saveProject}>
             {/* Project Type Toggle */}
@@ -1041,8 +1032,8 @@ export function ProjectsPage() {
               </button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

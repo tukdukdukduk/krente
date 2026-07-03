@@ -10,6 +10,10 @@ type ApiSuccess<T> = {
   requestId: string;
 };
 
+function isAuthError(status: number) {
+  return status === 401 || status === 403;
+}
+
 async function getValidToken(providedToken?: string): Promise<string | undefined> {
   if (firebaseAuth.currentUser) {
     try {
@@ -56,7 +60,7 @@ export async function apiGet<T>(path: string, token?: string): Promise<T> {
     headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined
   });
 
-  if (response.status === 401 && token) {
+  if (isAuthError(response.status) && token) {
     const refreshedToken = await forceRefreshToken();
     if (refreshedToken) {
       activeToken = refreshedToken;
@@ -64,7 +68,7 @@ export async function apiGet<T>(path: string, token?: string): Promise<T> {
         headers: { Authorization: `Bearer ${activeToken}` }
       });
     }
-    if (response.status === 401) {
+    if (isAuthError(response.status)) {
       handleUnauthorizedCleanup();
     }
   }
@@ -83,7 +87,7 @@ export async function apiPost<T>(path: string, body: unknown, token?: string): P
     body: JSON.stringify(body)
   });
 
-  if (response.status === 401 && token) {
+  if (isAuthError(response.status) && token) {
     const refreshedToken = await forceRefreshToken();
     if (refreshedToken) {
       activeToken = refreshedToken;
@@ -96,7 +100,7 @@ export async function apiPost<T>(path: string, body: unknown, token?: string): P
         body: JSON.stringify(body)
       });
     }
-    if (response.status === 401) {
+    if (isAuthError(response.status)) {
       handleUnauthorizedCleanup();
     }
   }
@@ -119,7 +123,7 @@ export async function apiPatch<T>(path: string, body: unknown, token?: string): 
     body: JSON.stringify(body)
   });
 
-  if (response.status === 401 && token) {
+  if (isAuthError(response.status) && token) {
     const refreshedToken = await forceRefreshToken();
     if (refreshedToken) {
       activeToken = refreshedToken;
@@ -132,7 +136,7 @@ export async function apiPatch<T>(path: string, body: unknown, token?: string): 
         body: JSON.stringify(body)
       });
     }
-    if (response.status === 401) {
+    if (isAuthError(response.status)) {
       handleUnauthorizedCleanup();
     }
   }
@@ -151,7 +155,7 @@ export async function apiDelete<T>(path: string, token?: string): Promise<T> {
     headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined
   });
 
-  if (response.status === 401 && token) {
+  if (isAuthError(response.status) && token) {
     const refreshedToken = await forceRefreshToken();
     if (refreshedToken) {
       activeToken = refreshedToken;
@@ -160,7 +164,7 @@ export async function apiDelete<T>(path: string, token?: string): Promise<T> {
         headers: { Authorization: `Bearer ${activeToken}` }
       });
     }
-    if (response.status === 401) {
+    if (isAuthError(response.status)) {
       handleUnauthorizedCleanup();
     }
   }

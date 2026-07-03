@@ -1,6 +1,7 @@
 import type { CrmSummary } from "@centralee/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
@@ -189,63 +190,48 @@ export function CrmPage() {
         </div>
       ) : null}
 
-      {/* 4 Executive KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Relationships</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
-              <Users className="h-4 w-4" />
-            </div>
+      {/* Executive Bento Metrics */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {/* Large Pipeline Value spanning 2 columns */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Pipeline Value</span>
+          <div className="mt-2 flex flex-col relative z-10">
+            <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatINR(summary.metrics.pipelineValue)}</span>
+            <span className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-blue-500" /> Active deals in pipeline motion</span>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{summary.metrics.totalRelationships}</span>
-            <span className="text-xs text-muted-foreground">accounts</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {totals.leads} Leads · {totals.pipeline} Pipeline · {totals.clients} Clients
-          </p>
-        </div>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Active Clients</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
-              <UserCheck className="h-4 w-4" />
-            </div>
+        {/* Regular Metric Cards */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.05 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Active Clients</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{summary.metrics.activeClients}</span>
+            <UserCheck className="h-4 w-4 text-emerald-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{summary.metrics.activeClients}</span>
-            <span className="text-xs font-semibold text-emerald-600">active</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Revenue generating client accounts</p>
-        </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Revenue accounts</span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Pipeline Value</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 group-hover:scale-110 transition-transform">
-              <TrendingUp className="h-4 w-4" />
-            </div>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Relationships</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{summary.metrics.totalRelationships}</span>
+            <Users className="h-4 w-4 text-primary" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-foreground">{formatINR(summary.metrics.pipelineValue)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Active deals in pipeline motion</p>
-        </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">
+            {totals.leads} Leads · {totals.pipeline} Pipeline
+          </span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Outstanding Balance</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
-              <DollarSign className="h-4 w-4" />
-            </div>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="group flex flex-col justify-between rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 sm:p-5 transition-all hover:border-amber-500/40 hover:bg-amber-500/10 relative overflow-hidden">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 block relative z-10">Outstanding Balance</span>
+          <div className="mt-3 flex items-baseline justify-between relative z-10">
+            <span className="text-2xl font-extrabold text-amber-600 tabular-nums">{formatINR(summary.metrics.outstandingValue)}</span>
+            <DollarSign className="h-4 w-4 text-amber-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold tracking-tight text-amber-600">{formatINR(summary.metrics.outstandingValue)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Uncollected client balances</p>
-        </div>
+          <span className="text-[11px] text-amber-600/80 font-semibold mt-1 block relative z-10">Uncollected funds</span>
+        </motion.div>
       </div>
 
       {/* Main Relationship Matrix & Activity Stream Layout */}
@@ -337,15 +323,16 @@ export function CrmPage() {
 
                         {/* Source & Stage */}
                         <td className="px-5 py-4">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                              rel.kind === "client"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40"
-                                : rel.kind === "pipeline"
-                                ? "bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40"
-                                : "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800"
-                            }`}
-                          >
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground capitalize">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                rel.kind === "client"
+                                  ? "bg-emerald-500"
+                                  : rel.kind === "pipeline"
+                                  ? "bg-blue-500"
+                                  : "bg-slate-500"
+                              }`}
+                            />
                             {titleCase(rel.kind)}
                           </span>
                           <div className="text-xs text-muted-foreground mt-1">
@@ -358,7 +345,7 @@ export function CrmPage() {
                           {rel.projectNames && rel.projectNames.length > 0 ? (
                             <div className="flex flex-wrap gap-1">
                               {rel.projectNames.map((proj, idx) => (
-                                <span key={idx} className="inline-flex items-center gap-1 rounded-md bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 text-[11px] font-semibold">
+                                <span key={idx} className="inline-flex items-center gap-1 rounded-md bg-purple-500/10 text-purple-600 border border-purple-500/20 px-2 py-0.5 text-[11px] font-semibold">
                                   <FolderKanban className="h-3 w-3" /> {proj}
                                 </span>
                               ))}
@@ -372,14 +359,14 @@ export function CrmPage() {
                         <td className="px-5 py-4 min-w-[200px]">
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-foreground">{formatINR(rel.expectedValue)}</span>
+                              <span className="font-bold text-foreground tabular-nums">{formatINR(rel.expectedValue)}</span>
                               <span className="text-muted-foreground text-[11px]">
-                                Paid: <strong className="text-emerald-600">{formatINR(rel.paidValue)}</strong>
+                                Paid: <strong className="text-emerald-600 tabular-nums">{formatINR(rel.paidValue)}</strong>
                               </span>
                             </div>
 
                             {/* Progress Bar */}
-                            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
                               <div
                                 className="h-full bg-emerald-500 rounded-full transition-all duration-300"
                                 style={{ width: `${paidPercent}%` }}
@@ -388,7 +375,7 @@ export function CrmPage() {
 
                             {rel.outstandingValue > 0 ? (
                               <div className="text-[11px] text-amber-600 font-semibold flex items-center gap-1">
-                                <AlertCircle className="h-3 w-3" /> Due: {formatINR(rel.outstandingValue)}
+                                <AlertCircle className="h-3 w-3" /> Due: <span className="tabular-nums">{formatINR(rel.outstandingValue)}</span>
                               </div>
                             ) : (
                               <div className="text-[11px] text-muted-foreground flex items-center gap-1">
@@ -403,15 +390,23 @@ export function CrmPage() {
 
                   {filteredRelationships.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="px-5 py-12 text-center text-muted-foreground">
-                        <div className="flex flex-col items-center justify-center space-y-2">
-                          <Users className="h-8 w-8 text-muted-foreground/50" />
-                          <p className="text-sm font-semibold">No relationships found</p>
-                          <p className="text-xs max-w-xs text-muted-foreground">
-                            {searchTerm || activeTab !== "all"
-                              ? "Try adjusting your search filters."
-                              : "Start by adding leads or creating client accounts."}
-                          </p>
+                      <td colSpan={4} className="px-5 py-16">
+                        <div className="mx-auto flex max-w-md flex-col items-center justify-center space-y-4 rounded-3xl border border-border/60 bg-card p-10 text-center relative overflow-hidden">
+                          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+                          <div className="absolute -top-10 -right-10 h-32 w-32 rounded-full bg-primary/5 blur-3xl"></div>
+                          <div className="absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-emerald-500/5 blur-3xl"></div>
+                          
+                          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted border border-border/80 shadow-xs relative z-10">
+                            <Users className="h-8 w-8 text-muted-foreground" />
+                          </div>
+                          <div className="relative z-10">
+                            <p className="text-lg font-bold text-foreground">No relationships found</p>
+                            <p className="text-sm text-muted-foreground mt-1">
+                              {searchTerm || activeTab !== "all"
+                                ? "Try adjusting your search filters."
+                                : "Start by adding leads or creating client accounts."}
+                            </p>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -435,36 +430,44 @@ export function CrmPage() {
             </div>
 
             <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
-              {summary.timeline.map((event) => (
-                <Link
+              {summary.timeline.map((event, idx) => (
+                <motion.div
                   key={event.id}
-                  to={event.sourcePath}
-                  className="group block rounded-xl border border-border/60 bg-muted/20 p-3 hover:bg-muted/60 transition-all"
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: idx * 0.05 }}
+                  whileHover={{ scale: 1.01 }}
+                  whileTap={{ scale: 0.99 }}
                 >
-                  <div className="flex items-start gap-2.5">
-                    <div className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-background border border-border shrink-0 group-hover:scale-105 transition-transform">
-                      {getEventIcon(event.type)}
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                      <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors flex items-center justify-between">
-                        <span className="truncate">{event.title}</span>
-                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
+                  <Link
+                    to={event.sourcePath}
+                    className="group block rounded-xl border border-border/60 bg-muted/20 p-3 hover:bg-muted/60 transition-all"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <div className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-background border border-border shrink-0 group-hover:scale-105 transition-transform">
+                        {getEventIcon(event.type)}
                       </div>
 
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span className="truncate">{event.relationshipName ?? "Workspace"}</span>
-                        <span>{new Date(event.occurredAt).toLocaleDateString()}</span>
-                      </div>
-
-                      {typeof event.amount === "number" && event.amount > 0 && (
-                        <div className="mt-1 text-[11px] font-bold text-emerald-600">
-                          + {formatINR(event.amount)}
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors flex items-center justify-between">
+                          <span className="truncate">{event.title}</span>
+                          <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform shrink-0" />
                         </div>
-                      )}
+
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span className="truncate">{event.relationshipName ?? "Workspace"}</span>
+                          <span>{new Date(event.occurredAt).toLocaleDateString()}</span>
+                        </div>
+
+                        {typeof event.amount === "number" && event.amount > 0 && (
+                          <div className="mt-1 text-[11px] font-bold text-emerald-600 tabular-nums">
+                            + {formatINR(event.amount)}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </Link>
+                  </Link>
+                </motion.div>
               ))}
 
               {summary.timeline.length === 0 && (

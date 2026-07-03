@@ -15,13 +15,15 @@ export function AuthLayout({ children, heroImage, heroAlt = "Centralee", quote, 
       <div className="relative hidden w-1/2 overflow-hidden bg-neutral-900 lg:block">
         <img
           alt={heroAlt}
+          fetchPriority="high"
+          decoding="async"
           className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity duration-1000"
           src={heroImage}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
         <div className="absolute inset-0 flex flex-col justify-between p-12">
           <div className="flex items-center">
-            <img src="/logo.png" alt="Centralee" className="h-10 w-auto object-contain drop-shadow-md" />
+            <img fetchPriority="high" src="/logo.png" alt="Centralee" className="h-10 w-auto object-contain drop-shadow-md" />
           </div>
           {quote && (
             <div className="max-w-md text-2xl font-medium leading-relaxed text-white drop-shadow-lg">

@@ -2,11 +2,10 @@ import { useState, useRef } from "react";
 import { appRoutes } from "@centralee/config";
 import { Navigate, NavLink, Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
-import { LogOut, Settings, Menu } from "lucide-react";
+import { LogOut, Menu } from "lucide-react";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
-import { motion } from "motion/react";
 import { PageTour } from "../tour/PageTour";
 
 const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: () => void }) => (
@@ -42,11 +41,50 @@ const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: (
   </>
 );
 
+/** Animated skeleton pulse bars shown while auth is loading */
+function ContentSkeleton() {
+  return (
+    <div className="animate-pulse space-y-6">
+      <div className="space-y-3">
+        <div className="h-3 w-24 rounded bg-muted" />
+        <div className="h-8 w-48 rounded bg-muted" />
+        <div className="h-4 w-96 max-w-full rounded bg-muted" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-28 rounded-2xl border border-border/40 bg-card" />
+        ))}
+      </div>
+      <div className="h-64 rounded-2xl border border-border/40 bg-card" />
+    </div>
+  );
+}
+
+/** The content area: handles auth redirects, shows skeleton while loading, or renders the child route */
+function AppContent() {
+  const { isLoading, isFirebaseReady, isAuthenticated, session } = useAuth();
+
+  // Show skeleton while Firebase is initializing (shell is visible for LCP)
+  if (isLoading || !isFirebaseReady) {
+    return <ContentSkeleton />;
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (session && session.nextRoute !== "/dashboard") {
+    return <Navigate to={session.nextRoute} replace />;
+  }
+
+  return <Outlet />;
+}
+
 export function AppLayout() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const menuTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
+  const { session, userName, logout } = useAuth();
   const location = useLocation();
 
   const handleMenuEnter = () => {
@@ -60,23 +98,11 @@ export function AppLayout() {
     }, 150);
   };
 
-  if (isLoading) {
-    return <main className="grid min-h-screen place-items-center bg-background text-foreground font-sans">Loading workspace...</main>;
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (session && session.nextRoute !== "/dashboard") {
-    return <Navigate to={session.nextRoute} replace />;
-  }
-
   return (
     <div className="min-h-screen bg-muted/30 text-foreground font-sans">
       <aside className="fixed inset-y-0 left-0 hidden w-[260px] border-r border-border/40 bg-background/80 backdrop-blur-xl px-5 py-8 lg:flex lg:flex-col z-30">
         <div className="mb-10 pl-2 flex items-center gap-3">
-          <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg" />
+          <img fetchPriority="high" src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg" />
           <h1 className="text-xl font-display font-semibold tracking-tight text-foreground">Centralee</h1>
         </div>
 
@@ -147,13 +173,7 @@ export function AppLayout() {
           </DropdownMenu>
         </header>
         <div className="flex-1 p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto w-full">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <Outlet />
-          </motion.div>
+          <AppContent />
         </div>
       </main>
       {session?.user.uid && appRoutes.some((route) => route.path === location.pathname) ? (

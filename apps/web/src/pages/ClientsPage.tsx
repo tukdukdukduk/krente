@@ -1,14 +1,15 @@
 import type { ClientSummary, CreateClient, Lead, LeadSource } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from "../components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from "../components/ui/sheet";
 import { apiGet, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
@@ -389,61 +390,46 @@ export function ClientsPage() {
         </div>
       ) : null}
 
-      {/* 4 Executive KPI Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Accounts</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
-              <Users className="h-4 w-4" />
-            </div>
+      {/* Executive Bento Metrics */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {/* Large Expected Revenue spanning 2 columns */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-5 mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Expected Revenue</span>
+          <div className="mt-2 flex flex-col relative z-10">
+            <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatMoney(totals?.totalExpectedRevenue ?? 0)}</span>
+            <span className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-blue-500" /> Total contract worth</span>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{totals?.totalClients ?? 0}</span>
-            <span className="text-xs text-muted-foreground">clients</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Active client portfolio</p>
-        </div>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Expected Revenue</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 group-hover:scale-110 transition-transform">
-              <DollarSign className="h-4 w-4" />
-            </div>
+        {/* Regular Metric Cards */}
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.05 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Collected Revenue</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{formatMoney(totals?.totalPaid ?? 0)}</span>
+            <TrendingUp className="h-4 w-4 text-emerald-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(totals?.totalExpectedRevenue ?? 0)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Total contract worth</p>
-        </div>
+          <span className="text-[11px] text-emerald-500 font-semibold mt-1 block">{collectionRate}% paid</span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Collected Revenue</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500 group-hover:scale-110 transition-transform">
-              <TrendingUp className="h-4 w-4" />
-            </div>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Total Accounts</span>
+          <div className="mt-3 flex items-baseline justify-between">
+            <span className="text-2xl font-extrabold text-foreground tabular-nums">{totals?.totalClients ?? 0}</span>
+            <Users className="h-4 w-4 text-primary" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(totals?.totalPaid ?? 0)}</span>
-            <span className="text-xs font-semibold text-emerald-500">{collectionRate}% paid</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Collected to date</p>
-        </div>
+          <span className="text-[11px] text-muted-foreground mt-1 block">Active client portfolio</span>
+        </motion.div>
 
-        <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Outstanding</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 group-hover:scale-110 transition-transform">
-              <CreditCard className="h-4 w-4" />
-            </div>
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="group flex flex-col justify-between rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 sm:p-5 transition-all hover:border-amber-500/40 hover:bg-amber-500/10 relative overflow-hidden">
+          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 block relative z-10">Outstanding</span>
+          <div className="mt-3 flex items-baseline justify-between relative z-10">
+            <span className="text-2xl font-extrabold text-amber-600 tabular-nums">{formatMoney(totals?.totalOutstanding ?? 0)}</span>
+            <CreditCard className="h-4 w-4 text-amber-500" />
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(totals?.totalOutstanding ?? 0)}</span>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Pending collections</p>
-        </div>
+          <span className="text-[11px] text-amber-600/80 font-semibold mt-1 block relative z-10">Pending collections</span>
+        </motion.div>
       </div>
 
       {/* Main Grid: Data Table & Revenue Mix Donut */}
@@ -588,12 +574,12 @@ export function ClientsPage() {
                         <td className="px-5 py-4 min-w-[12rem]">
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs font-mono">
-                              <span className="font-bold text-foreground">Expected: {formatMoney(expected)}</span>
-                              <span className="font-semibold text-emerald-500">{paidPct}%</span>
+                              <span className="font-bold text-foreground tabular-nums">Expected: {formatMoney(expected)}</span>
+                              <span className="font-semibold text-emerald-500 tabular-nums">{paidPct}%</span>
                             </div>
 
                             {/* Progress Bar */}
-                            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
                               <div
                                 className="h-full bg-emerald-500 transition-all duration-300"
                                 style={{ width: `${paidPct}%` }}
@@ -601,9 +587,9 @@ export function ClientsPage() {
                             </div>
 
                             <div className="flex justify-between text-[11px] font-mono text-muted-foreground">
-                              <span>Paid: ₹{paid.toLocaleString("en-IN")}</span>
+                              <span className="tabular-nums">Paid: ₹{paid.toLocaleString("en-IN")}</span>
                               {outstanding > 0 ? (
-                                <span className="text-amber-500 font-semibold">Left: ₹{outstanding.toLocaleString("en-IN")}</span>
+                                <span className="text-amber-500 font-semibold tabular-nums">Left: ₹{outstanding.toLocaleString("en-IN")}</span>
                               ) : (
                                 <span className="text-emerald-500 font-semibold">Fully paid</span>
                               )}
@@ -616,20 +602,28 @@ export function ClientsPage() {
 
                   {filteredClients.length === 0 && (
                     <tr>
-                      <td colSpan={4} className="px-5 py-12 text-center text-muted-foreground">
-                        <div className="flex flex-col items-center justify-center space-y-2">
-                          <Users className="h-8 w-8 text-muted-foreground/50" />
-                          <p className="text-sm font-semibold">No clients found</p>
-                          <p className="text-xs max-w-xs text-muted-foreground">
-                            {searchTerm || activeTab !== "all"
-                              ? "Try adjusting your search query or filter tabs."
-                              : "Click 'Add Client' to create a new client account or convert a lead."}
-                          </p>
+                      <td colSpan={4} className="px-5 py-16">
+                        <div className="mx-auto flex max-w-md flex-col items-center justify-center space-y-4 rounded-3xl border border-border/60 bg-card p-10 text-center relative overflow-hidden">
+                          <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.03] mix-blend-overlay pointer-events-none"></div>
+                          <div className="absolute -top-10 -right-10 h-32 w-32 rounded-full bg-primary/5 blur-3xl"></div>
+                          <div className="absolute -bottom-10 -left-10 h-32 w-32 rounded-full bg-emerald-500/5 blur-3xl"></div>
+                          
+                          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-muted border border-border/80 shadow-xs relative z-10">
+                            <Users className="h-8 w-8 text-muted-foreground" />
+                          </div>
+                          <div className="relative z-10">
+                            <p className="text-lg font-bold text-foreground">No clients found</p>
+                            <p className="text-sm text-muted-foreground mt-1">
+                              {searchTerm || activeTab !== "all"
+                                ? "Try adjusting your search query or filter tabs."
+                                : "Click 'Add Client' to create a new client account or convert a lead."}
+                            </p>
+                          </div>
                           <button
                             onClick={openComposer}
-                            className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 relative z-10"
                           >
-                            <Plus className="h-3.5 w-3.5" /> Add First Client
+                            <Plus className="h-4 w-4" /> Add First Client
                           </button>
                         </div>
                       </td>
@@ -667,16 +661,16 @@ export function ClientsPage() {
       </div>
 
       {/* ADD CLIENT / CONVERT LEAD MODAL DIALOG */}
-      <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl rounded-2xl border-border bg-card p-6 shadow-xl">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+      <Sheet onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
+        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
+          <SheetHeader>
+            <SheetTitle className="text-xl font-bold text-foreground flex items-center gap-2">
               <UserPlus className="h-5 w-5 text-primary" /> Client Creation Studio
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
+            </SheetTitle>
+            <SheetDescription className="text-xs text-muted-foreground">
               Create a direct client or pick an existing lead to convert into a won client.
-            </DialogDescription>
-          </DialogHeader>
+            </SheetDescription>
+          </SheetHeader>
 
           <form className="space-y-5 mt-3" onSubmit={createClient}>
             {/* Mode Selector Tabs */}
@@ -853,8 +847,8 @@ export function ClientsPage() {
               </button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

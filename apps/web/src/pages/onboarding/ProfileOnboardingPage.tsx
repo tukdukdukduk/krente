@@ -155,6 +155,8 @@ function OptionalLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
+import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export function ProfileOnboardingPage() {
   const navigate = useNavigate();
@@ -170,8 +172,8 @@ export function ProfileOnboardingPage() {
   const complimentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dobTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  if (session && session.nextRoute && session.nextRoute !== "/onboarding/profile") {
-    return <Navigate to={session.nextRoute} replace />;
+  if (session && shouldRedirectOnboarding("/onboarding/profile", session.nextRoute)) {
+    return <Navigate to={session.nextRoute!} replace />;
   }
 
   function handleDobChange(newDob: string) {

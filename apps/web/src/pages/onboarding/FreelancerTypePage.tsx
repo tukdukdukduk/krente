@@ -6,13 +6,15 @@ import { useAuth } from "../../auth/AuthProvider";
 import { apiPost } from "../../lib/apiClient";
 import { firebaseAuth } from "../../lib/firebase";
 
+import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
+
 export function FreelancerTypePage() {
   const navigate = useNavigate();
   const { token, refreshSession, session } = useAuth();
   const [submittingType, setSubmittingType] = useState<string | null>(null);
 
-  if (session && session.nextRoute && session.nextRoute !== "/onboarding/type") {
-    return <Navigate to={session.nextRoute} replace />;
+  if (session && shouldRedirectOnboarding("/onboarding/freelancer-type", session.nextRoute)) {
+    return <Navigate to={session.nextRoute!} replace />;
   }
 
   async function choose(freelancerType: FreelancerType) {

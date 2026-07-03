@@ -8,12 +8,14 @@ import { useAuth } from "../../auth/AuthProvider";
 import { apiGet, apiPost } from "../../lib/apiClient";
 import { firebaseAuth } from "../../lib/firebase";
 
+import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
+
 export function AvatarPage() {
   const navigate = useNavigate();
   const { refreshSession, session } = useAuth();
 
-  if (session && session.nextRoute && session.nextRoute !== "/onboarding/avatar") {
-    return <Navigate to={session.nextRoute} replace />;
+  if (session && shouldRedirectOnboarding("/onboarding/avatar", session.nextRoute)) {
+    return <Navigate to={session.nextRoute!} replace />;
   }
   
   const [isSubmitting, setIsSubmitting] = useState(false);
