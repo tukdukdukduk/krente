@@ -62,7 +62,7 @@ export function AppLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-muted/30 text-foreground font-sans">
+    <div className="min-h-screen overflow-x-clip bg-muted/30 text-foreground font-sans">
       <ThemeApplier />
       <aside className="fixed inset-y-0 left-0 hidden w-[260px] border-r border-border/40 bg-background/80 backdrop-blur-xl px-5 py-8 lg:flex lg:flex-col z-30">
         <div className="mb-10 pl-2 flex items-center gap-3">
@@ -73,15 +73,15 @@ export function AppLayout() {
         <SidebarNav logout={() => logout()} />
       </aside>
 
-      <main className="lg:pl-[260px] flex flex-col min-h-screen">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border/40 bg-background/80 px-4 sm:px-6 lg:px-8 backdrop-blur-xl">
-          <div className="flex items-center gap-4">
+      <main className="flex min-h-screen min-w-0 flex-col lg:pl-[260px]">
+        <header className="safe-area-x sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border/40 bg-background/80 sm:px-6 lg:px-8 backdrop-blur-xl">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <Sheet open={isMobileNavOpen} onOpenChange={setIsMobileNavOpen}>
               <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" />}>
                 <Menu className="h-5 w-5" />
                 <span className="sr-only">Toggle navigation menu</span>
               </SheetTrigger>
-              <SheetContent side="left" className="w-[300px] sm:w-[340px] flex flex-col p-5">
+              <SheetContent side="left" className="flex w-[min(20rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col p-5">
                 <SheetHeader className="text-left mb-6">
                   <div className="flex items-center gap-3 mb-2">
                     <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg brightness-0 dark:invert" />
@@ -94,12 +94,12 @@ export function AppLayout() {
                 />
               </SheetContent>
             </Sheet>
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-widest text-primary/80 mb-0.5 hidden sm:block">Workspace</p>
-              <p className="text-sm font-medium text-foreground">{userName}'s business</p>
+              <p className="truncate text-sm font-medium text-foreground">{userName}'s business</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <NotificationsDropdown />
             <DropdownMenu>
               <DropdownMenuTrigger className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full ring-2 ring-border/50 ring-offset-2 ring-offset-background transition-all hover:ring-primary/40 outline-none cursor-pointer">
@@ -130,7 +130,7 @@ export function AppLayout() {
             </DropdownMenu>
           </div>
         </header>
-        <div className="flex-1 p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto w-full">
+        <div className="safe-area-bottom mx-auto flex-1 w-full max-w-7xl min-w-0 p-4 sm:p-6 lg:p-10">
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}

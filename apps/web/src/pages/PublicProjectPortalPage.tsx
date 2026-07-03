@@ -343,7 +343,7 @@ export function PublicProjectPortalPage() {
                   />
                 </label>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block space-y-1.5 text-xs font-semibold text-slate-700">
                     <span>Starts At</span>
                     <input
