@@ -97,7 +97,7 @@ export function AppLayout() {
             </div>
           </div>
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-border/50 bg-card transition-colors hover:border-accent outline-none cursor-pointer">
+            <DropdownMenuTrigger className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full ring-2 ring-border/50 ring-offset-2 ring-offset-background transition-all hover:ring-primary/40 outline-none cursor-pointer">
               {session?.profile?.avatarUrl ? (
                 <img src={session.profile.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
               ) : (
