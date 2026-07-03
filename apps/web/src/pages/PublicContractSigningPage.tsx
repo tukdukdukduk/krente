@@ -1,6 +1,7 @@
 import type { PublicContractSigning } from "@centralee/shared";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import SignatureCanvas from "react-signature-canvas";
 import { apiGet, apiPost } from "../lib/apiClient";
 import {
   FileText,
@@ -25,6 +26,8 @@ export function PublicContractSigningPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const sigPad = useRef<SignatureCanvas>(null);
+
   useEffect(() => {
     if (!signingToken) return;
 
@@ -44,10 +47,15 @@ export function PublicContractSigningPage() {
     setIsSubmitting(true);
 
     try {
+      const drawnSignatureBase64 = sigPad.current && !sigPad.current.isEmpty() 
+        ? sigPad.current.getTrimmedCanvas().toDataURL("image/png")
+        : undefined;
+
       await apiPost(`/v1/public/contracts/${signingToken}/sign`, {
         signerName,
         signerEmail,
         typedSignature,
+        drawnSignatureBase64,
         consentAccepted
       });
       setStatus("Contract successfully executed and signed!");
@@ -172,15 +180,37 @@ export function PublicContractSigningPage() {
               </div>
             </div>
 
-            <div>
-              <label className="text-xs font-semibold text-foreground mb-1 block">Typed Digital Signature *</label>
-              <input
-                required
-                value={typedSignature}
-                onChange={(e) => setTypedSignature(e.target.value)}
-                placeholder="Type your full legal name as your signature..."
-                className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm font-serif italic text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 text-base"
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold text-foreground mb-1 block">Typed Digital Signature *</label>
+                <input
+                  required
+                  value={typedSignature}
+                  onChange={(e) => setTypedSignature(e.target.value)}
+                  placeholder="Type your full legal name as your signature..."
+                  className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm font-serif italic text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 text-base"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-foreground block">Draw Signature (Optional)</label>
+                  <button 
+                    type="button" 
+                    onClick={() => sigPad.current?.clear()} 
+                    className="text-[10px] text-muted-foreground hover:text-foreground font-semibold"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="rounded-xl border border-input bg-background overflow-hidden w-full h-[88px] cursor-crosshair">
+                  <SignatureCanvas
+                    ref={sigPad}
+                    penColor="black"
+                    canvasProps={{ className: "w-full h-full" }}
+                  />
+                </div>
+              </div>
             </div>
 
             <label className="flex items-start gap-2.5 text-xs text-muted-foreground pt-1">

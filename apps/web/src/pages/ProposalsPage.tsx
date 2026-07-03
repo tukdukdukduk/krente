@@ -799,6 +799,46 @@ export function ProposalsPage() {
           </DialogHeader>
 
           <form onSubmit={createProposal} className="space-y-6 mt-4">
+            {/* Step Indicators */}
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none w-full">
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(1)}
+                  className={`flex items-center gap-1.5 text-xs font-bold rounded-lg px-3 py-1 transition-all ${
+                    wizardStep === 1
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Step 1: Setup & Client
+                </button>
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(2)}
+                  className={`flex items-center gap-1.5 text-xs font-bold rounded-lg px-3 py-1 transition-all ${
+                    wizardStep === 2
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Step 2: Scope & Commercials
+                </button>
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(3)}
+                  className={`flex items-center gap-1.5 text-xs font-bold rounded-lg px-3 py-1 transition-all ${
+                    wizardStep === 3
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Step 3: Timeline & Terms
+                </button>
+              </div>
+            </div>
             {/* STEP 1: Basic Information */}
             {wizardStep === 1 && (
               <div className="space-y-4">

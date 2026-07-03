@@ -94,7 +94,7 @@ export function ContractsPage() {
   const [recipientEmail, setRecipientEmail] = useState("");
   const [wizardAnswers, setWizardAnswers] = useState<Record<string, string>>({});
   const [editableContent, setEditableContent] = useState("");
-  const [wizardStep, setWizardStep] = useState<1 | 2>(1);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
 
   async function loadData(authToken: string) {
     const [fetchedContracts, clientSummary, fetchedProjects, fetchedInvoices, fetchedProposals] = await Promise.all([
@@ -668,7 +668,7 @@ export function ContractsPage() {
           <form className="space-y-6 mt-3" onSubmit={createContract}>
             {/* Step Indicators */}
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none w-full">
                 <button
                   type="button"
                   onClick={() => setWizardStep(1)}
@@ -678,9 +678,9 @@ export function ContractsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 1: Template & Ecosystem Link
+                  Step 1: Setup & Ecosystem
                 </button>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                 <button
                   type="button"
                   onClick={() => setWizardStep(2)}
@@ -690,7 +690,19 @@ export function ContractsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 2: Legal Questionnaire & Content Review
+                  Step 2: Terms & Financials
+                </button>
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(3)}
+                  className={`flex items-center gap-1.5 text-xs font-bold rounded-lg px-3 py-1 transition-all ${
+                    wizardStep === 3
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Step 3: Review & Generate
                 </button>
               </div>
             </div>
@@ -880,11 +892,11 @@ export function ContractsPage() {
                     onClick={() => setWizardStep(2)}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 shadow-sm"
                   >
-                    Next: Questionnaire & Review <ArrowRight className="h-3.5 w-3.5" />
+                    Next: Terms & Financials <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
-            ) : (
+            ) : wizardStep === 2 ? (
               <div className="space-y-6">
                 {/* Guided Questions */}
                 <div>
@@ -922,6 +934,25 @@ export function ContractsPage() {
                   </div>
                 </div>
 
+                <div className="flex justify-between pt-4 border-t border-border/60">
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(1)}
+                    className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWizardStep(3)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 shadow-sm"
+                  >
+                    Next: Review Contract <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-6">
                 {/* Live Contract Content Editor */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -941,10 +972,10 @@ export function ContractsPage() {
                 <div className="flex justify-between pt-4 border-t border-border/60">
                   <button
                     type="button"
-                    onClick={() => setWizardStep(1)}
+                    onClick={() => setWizardStep(2)}
                     className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
                   >
-                    Back to Setup
+                    Back to Terms
                   </button>
                   <button
                     type="submit"

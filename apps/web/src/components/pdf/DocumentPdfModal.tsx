@@ -676,14 +676,34 @@ export function DocumentPdfModal({
                   </div>
 
                   {data.signedAt && (
-                    <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 text-emerald-900 flex items-center gap-3">
-                      <ShieldCheck className="h-6 w-6 text-emerald-600 flex-shrink-0" />
-                      <div>
-                        <p className="font-bold text-xs">Digitally Signed & Certified Audit Trail</p>
-                        <p className="text-[11px] text-emerald-700">
-                          Signed by {data.recipientName || "Client"} on {new Date(data.signedAt).toLocaleString()}
-                        </p>
+                    <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 text-emerald-900 flex flex-col gap-3">
+                      <div className="flex items-center gap-3">
+                        <ShieldCheck className="h-6 w-6 text-emerald-600 flex-shrink-0" />
+                        <div>
+                          <p className="font-bold text-xs">Digitally Signed & Certified Audit Trail</p>
+                          <p className="text-[11px] text-emerald-700">
+                            Signed by {data.signatureCertificate?.signerName || data.recipientName || "Client"} on {new Date(data.signedAt).toLocaleString()}
+                          </p>
+                          <p className="text-[10px] text-emerald-600/70 font-mono mt-0.5">
+                            IP: {data.signatureCertificate?.ipAddress || "Verified"}
+                          </p>
+                        </div>
                       </div>
+                      
+                      {data.signatureCertificate?.drawnSignatureBase64 && (
+                        <div className="mt-2 pt-3 border-t border-emerald-200/50">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/60 block mb-2">
+                            Electronic Signature
+                          </span>
+                          <div className="bg-white rounded-lg p-2 border border-emerald-100 inline-block">
+                            <img 
+                              src={data.signatureCertificate.drawnSignatureBase64} 
+                              alt="Client Signature" 
+                              className="h-16 w-auto object-contain"
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
