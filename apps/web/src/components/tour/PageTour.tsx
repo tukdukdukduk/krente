@@ -10,21 +10,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
-function measureTarget(step: PageTourStep) {
-  const element = document.querySelector(step.target) as HTMLElement | null;
-  if (!element) {
-    return null;
-  }
 
-  element.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
-  const rect = element.getBoundingClientRect();
-  return {
-    top: rect.top,
-    left: rect.left,
-    width: rect.width,
-    height: rect.height
-  };
-}
 
 function bubblePosition(rect: Rect, placement: PageTourStep["placement"], actualBubbleHeight: number) {
   const bubbleWidth = Math.min(340, window.innerWidth - 32);
@@ -85,20 +71,49 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
     }
 
     let frame = 0;
+    let hasScrolled = false;
 
     const update = () => {
-      const nextRect = measureTarget(steps[stepIndex]);
-      setTargetRect(nextRect);
+      const currentTarget = steps[stepIndex].target;
+      const element = document.querySelector(currentTarget) as HTMLElement | null;
+      
+      if (element) {
+        if (!hasScrolled) {
+          element.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+          hasScrolled = true;
+        }
+        
+        const rect = element.getBoundingClientRect();
+        const nextRect = {
+          top: rect.top,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height
+        };
+        
+        setTargetRect((prev) => {
+          if (!prev) return nextRect;
+          if (
+            prev.top === nextRect.top &&
+            prev.left === nextRect.left &&
+            prev.width === nextRect.width &&
+            prev.height === nextRect.height
+          ) {
+            return prev;
+          }
+          return nextRect;
+        });
+      } else {
+        setTargetRect(null);
+      }
+
+      frame = window.requestAnimationFrame(update);
     };
 
     frame = window.requestAnimationFrame(update);
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
 
     return () => {
       window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
     };
   }, [isOpen, stepIndex, steps]);
 
