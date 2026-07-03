@@ -82,7 +82,6 @@ export function DocumentPdfModal({
   const printRef = useRef<HTMLDivElement>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [removeBranding, setRemoveBranding] = useState(false);
 
   if (!data) return null;
 
@@ -175,16 +174,7 @@ export function DocumentPdfModal({
 
             {/* ACTION TOOLBAR */}
             <div className="flex items-center gap-2 flex-wrap">
-              {/* BRANDING TOGGLE */}
-              <label className="inline-flex items-center gap-2 mr-3 px-4 sm:px-3 py-2.5 sm:py-1.5 rounded-xl border border-border bg-muted/20 text-xs font-semibold cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={removeBranding}
-                  onChange={(e) => setRemoveBranding(e.target.checked)}
-                  className="h-4 w-4 rounded border-input text-primary focus:ring-primary"
-                />
-                <span>Remove Centralee Branding</span>
-              </label>
+              {/* BRANDING REMOVED FOR ENFORCEMENT */}
 
               <button
                 type="button"
@@ -381,13 +371,11 @@ export function DocumentPdfModal({
               <div className="flex justify-between items-start border-b border-slate-200 pb-6">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    {!removeBranding && (
-                      <img
-                        src="/logo.png"
-                        alt="Centralee Logo"
-                        className="h-8 w-auto object-contain block shrink-0 brightness-0"
-                      />
-                    )}
+                    <img
+                      src="/logo.png"
+                      alt="Centralee Logo"
+                      className="h-8 w-auto object-contain block shrink-0 brightness-0"
+                    />
                     <span className="font-bold text-base text-slate-900 tracking-tight">
                       {settings?.businessName || data.senderSnapshot?.companyName || data.senderSnapshot?.name || "Centralee Executive Studio"}
                     </span>
@@ -701,9 +689,9 @@ export function DocumentPdfModal({
                 </div>
               )}
 
-              {/* CENTRALEE EXECUTIVE BRANDING FOOTER */}
-              {!removeBranding && (
-                <div className="border-t border-slate-200 pt-6 mt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+              {/* CENTRALEE EXECUTIVE BRANDING & LEGAL FOOTER */}
+              <div className="border-t border-slate-200 pt-6 mt-8 space-y-4">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div className="flex items-center gap-2.5">
                     <img
                       src="/logo.png"
@@ -712,20 +700,24 @@ export function DocumentPdfModal({
                     />
                     <div className="text-left">
                       <span className="font-bold text-xs text-slate-900 tracking-tight block">
-                        Centralee Executive Studio
+                        Powered by Centralee
                       </span>
                       <span className="text-[10px] text-slate-400 font-medium">
-                        Verified Digital Certificate • https://centralee.com
+                        The Operating System for Freelancers • https://centralee.com
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
                     <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Verified & Powered by Centralee</span>
+                    <span>Verified Platform Document</span>
                   </div>
                 </div>
-              )}
+
+                <div className="text-[8.5px] text-slate-400 text-justify leading-relaxed border-t border-slate-100 pt-4 font-mono uppercase tracking-wider">
+                  <strong>Legal Disclaimer:</strong> Centralee is solely a software platform providing administrative tools for independent freelancers and businesses. Centralee is not a party to any agreement, contract, proposal, or invoice generated through this platform. We are entirely independent of the sender and do not guarantee, endorse, or assume any liability or responsibility for the quality, safety, legality, or delivery of their services, nor for any payments, disputes, or terms outlined in this document. All transactions and agreements are strictly between the sender and the recipient.
+                </div>
+              </div>
             </div>
           </div>
 
