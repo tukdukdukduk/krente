@@ -850,17 +850,34 @@ export function DashboardPage() {
                   </div>
                 </div>
 
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
-                    task.priority === "high"
-                      ? "bg-rose-500/10 text-rose-600 border border-rose-500/20"
-                      : task.priority === "medium"
-                      ? "bg-amber-500/10 text-amber-600 border border-amber-500/20"
-                      : "bg-slate-500/10 text-slate-600 border border-slate-500/20"
-                  }`}
-                >
-                  {task.priority}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                      task.priority === "high"
+                        ? "bg-rose-500/10 text-rose-600 border border-rose-500/20"
+                        : task.priority === "medium"
+                        ? "bg-amber-500/10 text-amber-600 border border-amber-500/20"
+                        : "bg-slate-500/10 text-slate-600 border border-slate-500/20"
+                    }`}
+                  >
+                    {task.priority}
+                  </span>
+                  
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={(e) => openTaskEditor(task, e)}
+                      className="p-1.5 text-muted-foreground hover:text-foreground bg-muted hover:bg-muted/80 rounded-md transition-colors"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={(e) => deleteTask(task.id, e)}
+                      className="p-1.5 text-rose-500/70 hover:text-rose-600 bg-rose-50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-950/40 rounded-md transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
               </motion.div>
             ))}
 
@@ -925,16 +942,33 @@ export function DashboardPage() {
                     <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5"><Calendar className="h-3 w-3" /> Due: {formatLongDate(reminder.date)}</p>
                   </div>
 
-                  {!isDone ? (
-                    <button
-                      onClick={() => markReminderDone(reminder.id)}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Done
-                    </button>
-                  ) : (
-                    <span className="text-[10px] font-bold uppercase text-muted-foreground">Done</span>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); openReminderEditor(reminder); }}
+                        className="p-1.5 text-muted-foreground hover:text-foreground bg-muted hover:bg-muted/80 rounded-md transition-colors"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={(e) => deleteReminder(reminder.id, e)}
+                        className="p-1.5 text-rose-500/70 hover:text-rose-600 bg-rose-50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-950/40 rounded-md transition-colors"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    {!isDone ? (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); markReminderDone(reminder.id); }}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:text-emerald-700 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity ml-2"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold uppercase text-muted-foreground ml-2">Done</span>
+                    )}
+                  </div>
                 </motion.div>
               );
             })}
