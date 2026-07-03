@@ -311,7 +311,6 @@ export function AccountPage() {
                 <User className="h-12 w-12 text-muted-foreground group-hover:text-primary transition-colors" />
               )}
             </button>
-            <p className="mt-4 text-xs text-muted-foreground">Square images work best. Max 5MB.</p>
           </div>
         </div>
 
