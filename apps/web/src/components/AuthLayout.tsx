@@ -23,7 +23,7 @@ export function AuthLayout({ children, heroImage, heroAlt = "Centralee", quote, 
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
         <div className="absolute inset-0 flex flex-col justify-between p-12">
           <div className="flex items-center">
-            <img fetchPriority="high" src="/logo.png" alt="Centralee" className="h-10 w-auto object-contain drop-shadow-md" />
+            <img fetchPriority="high" src="/logo.png" alt="Centralee" className="h-10 w-auto object-contain drop-shadow-md brightness-0 dark:invert" />
           </div>
           {quote && (
             <div className="max-w-md text-2xl font-medium leading-relaxed text-white drop-shadow-lg">
@@ -37,7 +37,7 @@ export function AuthLayout({ children, heroImage, heroAlt = "Centralee", quote, 
       <div className="flex w-full flex-col justify-center px-4 py-8 sm:px-6 sm:py-12 lg:w-1/2 lg:px-16 xl:px-24">
         <div className="mx-auto w-full max-w-md relative">
           <div className="mb-8 flex items-center lg:hidden">
-            <img src="/logo.png" alt="Centralee Logo" className="h-10 w-auto object-contain drop-shadow-sm" />
+            <img src="/logo.png" alt="Centralee Logo" className="h-10 w-auto object-contain drop-shadow-sm brightness-0 dark:invert" />
           </div>
           {onBack && (
             <button

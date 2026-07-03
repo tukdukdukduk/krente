@@ -63,7 +63,7 @@ export function AppLayout() {
     <div className="min-h-screen bg-muted/30 text-foreground font-sans">
       <aside className="fixed inset-y-0 left-0 hidden w-[260px] border-r border-border/40 bg-background/80 backdrop-blur-xl px-5 py-8 lg:flex lg:flex-col z-30">
         <div className="mb-10 pl-2 flex items-center gap-3">
-          <img fetchPriority="high" src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg" />
+          <img fetchPriority="high" src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg brightness-0 dark:invert" />
           <h1 className="text-xl font-display font-semibold tracking-tight text-foreground">Centralee</h1>
         </div>
 
@@ -81,7 +81,7 @@ export function AppLayout() {
               <SheetContent side="left" className="w-[300px] sm:w-[340px] flex flex-col p-5">
                 <SheetHeader className="text-left mb-6">
                   <div className="flex items-center gap-3 mb-2">
-                    <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg" />
+                    <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg brightness-0 dark:invert" />
                     <SheetTitle className="text-xl font-display font-semibold tracking-tight">Centralee</SheetTitle>
                   </div>
                 </SheetHeader>

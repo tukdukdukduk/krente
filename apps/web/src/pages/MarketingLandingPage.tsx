@@ -155,7 +155,7 @@ export function MarketingLandingPage() {
       <header className="sticky top-0 z-20 border-b border-border/40 bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-[72px] max-w-[1400px] items-center justify-between px-6 lg:px-12">
           <a className="flex items-center gap-3" href="#top" aria-label="Centralee home">
-            <img src="/logo.png" alt="" className="h-8 w-auto object-contain" />
+            <img src="/logo.png" alt="" className="h-8 w-auto object-contain brightness-0 dark:invert" />
             <span className="text-xl font-display font-semibold tracking-tight">Centralee</span>
           </a>
           <nav className="hidden items-center gap-8 text-sm font-medium text-muted-foreground md:flex" aria-label="Primary">
@@ -427,7 +427,7 @@ export function MarketingLandingPage() {
         <div className="mx-auto flex max-w-[1400px] flex-col gap-8 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="flex items-center gap-3">
-              <img src="/logo.png" alt="" className="h-8 w-auto object-contain" />
+              <img src="/logo.png" alt="" className="h-8 w-auto object-contain brightness-0 dark:invert" />
               <span className="text-xl font-display font-semibold tracking-tight text-foreground">Centralee</span>
             </div>
             <p className="mt-4 text-sm text-muted-foreground">The freelancer operating system for client work.</p>

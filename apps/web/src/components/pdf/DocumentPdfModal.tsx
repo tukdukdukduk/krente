@@ -385,7 +385,7 @@ export function DocumentPdfModal({
                       <img
                         src="/logo.png"
                         alt="Centralee Logo"
-                        className="h-8 w-auto object-contain block shrink-0"
+                        className="h-8 w-auto object-contain block shrink-0 brightness-0"
                       />
                     )}
                     <span className="font-bold text-base text-slate-900 tracking-tight">
@@ -708,7 +708,7 @@ export function DocumentPdfModal({
                     <img
                       src="/logo.png"
                       alt="Centralee Logo"
-                      className="h-6 w-auto object-contain block shrink-0"
+                      className="h-6 w-auto object-contain block shrink-0 brightness-0"
                     />
                     <div className="text-left">
                       <span className="font-bold text-xs text-slate-900 tracking-tight block">
