@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../u
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { motion } from "motion/react";
 import { PageTour } from "../tour/PageTour";
+import { NotificationsDropdown } from "./NotificationsDropdown";
 
 const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: () => void }) => (
   <>
@@ -96,8 +97,10 @@ export function AppLayout() {
               <p className="text-sm font-medium text-foreground">{userName}'s business</p>
             </div>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full ring-2 ring-border/50 ring-offset-2 ring-offset-background transition-all hover:ring-primary/40 outline-none cursor-pointer">
+          <div className="flex items-center gap-2">
+            <NotificationsDropdown />
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full ring-2 ring-border/50 ring-offset-2 ring-offset-background transition-all hover:ring-primary/40 outline-none cursor-pointer">
               {session?.profile?.avatarUrl ? (
                 <img src={session.profile.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
               ) : (
@@ -122,7 +125,8 @@ export function AppLayout() {
                 Log out
               </DropdownMenuItem>
             </DropdownMenuContent>
-          </DropdownMenu>
+            </DropdownMenu>
+          </div>
         </header>
         <div className="flex-1 p-4 sm:p-6 lg:p-10 max-w-7xl mx-auto w-full">
           <motion.div
