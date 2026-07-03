@@ -95,6 +95,7 @@ export function SettingsPage() {
   }
 
   function removePaymentMethod(index: number) {
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     setSettings((current) => ({
       ...current,
       paymentMethods: current.paymentMethods.filter((_, methodIndex) => methodIndex !== index)
@@ -111,6 +112,7 @@ export function SettingsPage() {
   }
 
   function removeTaxRate(index: number) {
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     setSettings((current) => ({
       ...current,
       taxRates: current.taxRates.filter((_, rateIndex) => rateIndex !== index)
@@ -647,15 +649,17 @@ export function SettingsPage() {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="submit"
-                form="settings-form"
-                disabled={isSubmitting}
-                className="inline-flex items-center gap-1 rounded-xl bg-background border border-border px-3.5 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-muted transition-colors disabled:opacity-50"
-              >
-                <Save className="h-3.5 w-3.5" />
-                {isSubmitting ? "Saving..." : (status ? "Payment Updated!" : "Save Methods")}
-              </button>
+              {settings.paymentMethods.some(pm => pm.label.trim() !== "" && pm.details.trim() !== "") && (
+                <button
+                  type="submit"
+                  form="settings-form"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1 rounded-xl bg-background border border-border px-3.5 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-muted transition-colors disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  {isSubmitting ? "Saving..." : (status ? "Payment Updated!" : "Save Methods")}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={addPaymentMethod}

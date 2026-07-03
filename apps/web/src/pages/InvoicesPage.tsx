@@ -234,6 +234,7 @@ export function InvoicesPage() {
 
   function removeLineItem(id: string) {
     if (lineItems.length <= 1) return;
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     setLineItems((prev) => prev.filter((item) => item.id !== id));
   }
 

@@ -306,6 +306,7 @@ export function LeadsPage() {
   }
 
   async function deleteLead(leadId: string) {
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     if (!token) {
       return;
     }

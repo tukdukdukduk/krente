@@ -329,6 +329,7 @@ export function PipelinePage() {
   }
 
   async function deleteSource(source: LeadSource) {
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     if (!token) return;
 
     setSourceError("");
@@ -400,6 +401,7 @@ export function PipelinePage() {
   }
 
   async function deleteSpendPlan(planId: string) {
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     if (!token || !selectedSource) return;
 
     setSpendError("");

@@ -334,6 +334,7 @@ export function ProposalsPage() {
   }
 
   async function deleteProposal(proposalId: string) {
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     if (!token) {
       return;
     }

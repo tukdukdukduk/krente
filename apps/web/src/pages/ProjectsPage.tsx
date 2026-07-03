@@ -359,6 +359,7 @@ export function ProjectsPage() {
   }
 
   function removeDraftTask(index: number) {
+    if (!window.confirm("Are you sure you want to delete this?")) return;
     updateDraft({
       draftTasks: draft.draftTasks.filter((_, idx) => idx !== index)
     });
