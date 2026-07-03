@@ -7,7 +7,7 @@ import Cropper from "react-easy-crop";
 import imageCompression from "browser-image-compression";
 import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2, ShieldCheck, Mail } from "lucide-react";
 import { freelancerTypeLabels, freelancerTypes, type FreelancerType } from "@centralee/shared";
-import { linkGoogleAccount, unlinkGoogleAccount, switchGoogleAccount, requestEmailChange, linkMicrosoftAccount, unlinkMicrosoftAccount, linkGithubAccount, unlinkGithubAccount } from "../auth/authActions";
+import { linkGoogleAccount, unlinkGoogleAccount, switchGoogleAccount, requestEmailChange } from "../auth/authActions";
 
 const genderOptions = [
   { value: "male", label: "Male" },
@@ -29,8 +29,6 @@ export function AccountPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
-  const [isLinkingMicrosoft, setIsLinkingMicrosoft] = useState(false);
-  const [isLinkingGithub, setIsLinkingGithub] = useState(false);
   const [isChangingEmail, setIsChangingEmail] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [newEmail, setNewEmail] = useState("");
@@ -38,8 +36,6 @@ export function AccountPage() {
   const providers = firebaseUser?.providerData.map(p => p.providerId) || [];
   const hasGoogleLinked = providers.includes("google.com");
   const hasPasswordLinked = providers.includes("password");
-  const hasMicrosoftLinked = providers.includes("microsoft.com");
-  const hasGithubLinked = providers.includes("github.com");
 
   async function handleLinkGoogle() {
     setIsLinkingGoogle(true);
@@ -83,66 +79,6 @@ export function AccountPage() {
       setError(e instanceof Error ? e.message : "Failed to switch Google account.");
     } finally {
       setIsLinkingGoogle(false);
-    }
-  }
-
-  async function handleLinkMicrosoft() {
-    setIsLinkingMicrosoft(true);
-    setError("");
-    try {
-      await linkMicrosoftAccount();
-      await refreshSession();
-      setStatus("Microsoft account linked successfully!");
-      setTimeout(() => setStatus(""), 4000);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to link Microsoft account.");
-    } finally {
-      setIsLinkingMicrosoft(false);
-    }
-  }
-
-  async function handleUnlinkMicrosoft() {
-    setIsLinkingMicrosoft(true);
-    setError("");
-    try {
-      await unlinkMicrosoftAccount();
-      await refreshSession();
-      setStatus("Microsoft account unlinked.");
-      setTimeout(() => setStatus(""), 4000);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to unlink Microsoft account.");
-    } finally {
-      setIsLinkingMicrosoft(false);
-    }
-  }
-
-  async function handleLinkGithub() {
-    setIsLinkingGithub(true);
-    setError("");
-    try {
-      await linkGithubAccount();
-      await refreshSession();
-      setStatus("GitHub account linked successfully!");
-      setTimeout(() => setStatus(""), 4000);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to link GitHub account.");
-    } finally {
-      setIsLinkingGithub(false);
-    }
-  }
-
-  async function handleUnlinkGithub() {
-    setIsLinkingGithub(true);
-    setError("");
-    try {
-      await unlinkGithubAccount();
-      await refreshSession();
-      setStatus("GitHub account unlinked.");
-      setTimeout(() => setStatus(""), 4000);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to unlink GitHub account.");
-    } finally {
-      setIsLinkingGithub(false);
     }
   }
 
@@ -530,80 +466,6 @@ export function AccountPage() {
                       className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
                     >
                       {isLinkingGoogle ? "Working..." : "Connect"}
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-background">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-sky-50 text-sky-600">
-                      <svg width="20" height="20" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M11.4 24H0V12.6h11.4V24zM24 24H12.6V12.6H24V24zM11.4 11.4H0V0h11.4v11.4zm12.6 0H12.6V0H24v11.4z" fill="#00a4ef"/>
-                      </svg>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-foreground">Microsoft Account</p>
-                      <p className="text-xs text-muted-foreground">
-                        {hasMicrosoftLinked ? "Connected" : "Not connected"}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  {hasMicrosoftLinked ? (
-                    <button
-                      type="button"
-                      onClick={handleUnlinkMicrosoft}
-                      disabled={isLinkingMicrosoft || providers.length === 1}
-                      title={providers.length === 1 ? "Cannot unlink your only login method" : ""}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                    >
-                      {isLinkingMicrosoft ? "Working..." : "Unlink"}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleLinkMicrosoft}
-                      disabled={isLinkingMicrosoft}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                    >
-                      {isLinkingMicrosoft ? "Working..." : "Connect"}
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between p-4 rounded-xl border border-border bg-background">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-800">
-                      <svg width="22" height="22" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" fill="currentColor"/>
-                      </svg>
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-foreground">GitHub Account</p>
-                      <p className="text-xs text-muted-foreground">
-                        {hasGithubLinked ? "Connected" : "Not connected"}
-                      </p>
-                    </div>
-                  </div>
-                  
-                  {hasGithubLinked ? (
-                    <button
-                      type="button"
-                      onClick={handleUnlinkGithub}
-                      disabled={isLinkingGithub || providers.length === 1}
-                      title={providers.length === 1 ? "Cannot unlink your only login method" : ""}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                    >
-                      {isLinkingGithub ? "Working..." : "Unlink"}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleLinkGithub}
-                      disabled={isLinkingGithub}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-                    >
-                      {isLinkingGithub ? "Working..." : "Connect"}
                     </button>
                   )}
                 </div>

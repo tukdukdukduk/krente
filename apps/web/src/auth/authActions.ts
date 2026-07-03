@@ -1,8 +1,6 @@
 import type { AuthEmailIntent } from "@centralee/shared";
 import {
   GoogleAuthProvider,
-  OAuthProvider,
-  GithubAuthProvider,
   isSignInWithEmailLink,
   signInWithEmailAndPassword,
   signInWithEmailLink,
@@ -94,34 +92,4 @@ export async function switchGoogleAccount() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
   return linkWithPopup(firebaseAuth.currentUser, provider);
-}
-
-export function linkMicrosoftAccount() {
-  if (!firebaseAuth.currentUser) {
-    throw new Error("You must be signed in to link an account.");
-  }
-  const provider = new OAuthProvider('microsoft.com');
-  provider.setCustomParameters({ prompt: "select_account" });
-  return linkWithPopup(firebaseAuth.currentUser, provider);
-}
-
-export function unlinkMicrosoftAccount() {
-  if (!firebaseAuth.currentUser) {
-    throw new Error("You must be signed in to unlink an account.");
-  }
-  return unlink(firebaseAuth.currentUser, "microsoft.com");
-}
-
-export function linkGithubAccount() {
-  if (!firebaseAuth.currentUser) {
-    throw new Error("You must be signed in to link an account.");
-  }
-  return linkWithPopup(firebaseAuth.currentUser, new GithubAuthProvider());
-}
-
-export function unlinkGithubAccount() {
-  if (!firebaseAuth.currentUser) {
-    throw new Error("You must be signed in to unlink an account.");
-  }
-  return unlink(firebaseAuth.currentUser, "github.com");
 }
