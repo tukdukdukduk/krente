@@ -12,12 +12,12 @@ import { motion } from "motion/react";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle
-} from "../components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
@@ -751,19 +751,19 @@ export function ProjectsPage() {
       </div>
 
       {/* CREATE / EDIT PROJECT STUDIO MODAL */}
-      <Sheet onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
-        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle className="text-xl font-bold text-foreground flex items-center justify-between">
+      <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
+        <DialogContent className="sm:max-w-2xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-primary" />
                 {composerMode === "create" ? "Project Studio Builder" : `Edit Project: ${activeProject?.name}`}
               </span>
-            </SheetTitle>
-            <SheetDescription className="text-xs text-muted-foreground">
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
               Configure project setup, worth, deadline, and delivery scope tasks.
-            </SheetDescription>
-          </SheetHeader>
+            </DialogDescription>
+          </DialogHeader>
 
           <form className="space-y-6 mt-3" onSubmit={saveProject}>
             {/* Project Type Toggle */}
@@ -1033,8 +1033,8 @@ export function ProjectsPage() {
               </button>
             </div>
           </form>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

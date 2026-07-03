@@ -4,12 +4,12 @@ import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle
-} from "../components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
 import { apiGet, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
@@ -661,16 +661,16 @@ export function ClientsPage() {
       </div>
 
       {/* ADD CLIENT / CONVERT LEAD MODAL DIALOG */}
-      <Sheet onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
-        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+      <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>
+        <DialogContent className="sm:max-w-2xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
               <UserPlus className="h-5 w-5 text-primary" /> Client Creation Studio
-            </SheetTitle>
-            <SheetDescription className="text-xs text-muted-foreground">
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
               Create a direct client or pick an existing lead to convert into a won client.
-            </SheetDescription>
-          </SheetHeader>
+            </DialogDescription>
+          </DialogHeader>
 
           <form className="space-y-5 mt-3" onSubmit={createClient}>
             {/* Mode Selector Tabs */}
@@ -847,8 +847,8 @@ export function ClientsPage() {
               </button>
             </div>
           </form>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

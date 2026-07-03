@@ -5,12 +5,12 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { motion } from "motion/react";
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle
-} from "../components/ui/sheet";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from "../components/ui/dialog";
 import {
   Plus,
   Search,
@@ -718,16 +718,16 @@ export function LeadsPage() {
       </div>
 
       {/* CREATE LEAD MODAL DIALOG */}
-      <Sheet open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <SheetContent className="w-full sm:max-w-xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <DialogContent className="sm:max-w-2xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
               <Plus className="h-5 w-5 text-primary" /> Create New Lead Opportunity
-            </SheetTitle>
-            <SheetDescription className="text-xs text-muted-foreground">
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
               Enter commercial details and contact information to track a new client prospect.
-            </SheetDescription>
-          </SheetHeader>
+            </DialogDescription>
+          </DialogHeader>
 
           <form onSubmit={createLead} className="space-y-4 mt-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -878,20 +878,20 @@ export function LeadsPage() {
               </button>
             </div>
           </form>
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
 
       {/* EDIT LEAD MODAL DIALOG */}
-      <Sheet open={Boolean(editingLead)} onOpenChange={(open) => !open && setEditingLead(null)}>
-        <SheetContent className="w-full sm:max-w-xl overflow-y-auto border-border bg-card p-6 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle className="text-xl font-bold text-foreground flex items-center gap-2">
+      <Dialog open={Boolean(editingLead)} onOpenChange={(open) => !open && setEditingLead(null)}>
+        <DialogContent className="sm:max-w-2xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
               <Edit3 className="h-5 w-5 text-primary" /> Edit Lead Opportunity
-            </SheetTitle>
-            <SheetDescription className="text-xs text-muted-foreground">
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
               Update lead title, status, commercial value, or contact info.
-            </SheetDescription>
-          </SheetHeader>
+            </DialogDescription>
+          </DialogHeader>
 
           {editingLead && (
             <form onSubmit={saveLead} className="space-y-4 mt-4">
@@ -1002,8 +1002,8 @@ export function LeadsPage() {
               </div>
             </form>
           )}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
