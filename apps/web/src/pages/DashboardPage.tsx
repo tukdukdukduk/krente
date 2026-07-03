@@ -224,6 +224,9 @@ export function DashboardPage() {
   const [taskCategory, setTaskCategory] = useState("Project");
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
 
+  // Deletion State
+  const [itemToDelete, setItemToDelete] = useState<{ id: string, type: "task" | "reminder", title: string } | null>(null);
+
   useEffect(() => {
     if (!token) return;
 
@@ -871,7 +874,7 @@ export function DashboardPage() {
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
-                      onClick={(e) => deleteTask(task.id, e)}
+                      onClick={(e) => { e.stopPropagation(); setItemToDelete({ id: task.id, type: "task", title: task.title }); }}
                       className="p-1.5 text-rose-500/70 hover:text-rose-600 bg-rose-50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-950/40 rounded-md transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -951,7 +954,7 @@ export function DashboardPage() {
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button
-                        onClick={(e) => deleteReminder(reminder.id, e)}
+                        onClick={(e) => { e.stopPropagation(); setItemToDelete({ id: reminder.id, type: "reminder", title: reminder.title }); }}
                         className="p-1.5 text-rose-500/70 hover:text-rose-600 bg-rose-50 dark:bg-rose-950/20 hover:bg-rose-100 dark:hover:bg-rose-950/40 rounded-md transition-colors"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -1240,6 +1243,45 @@ export function DashboardPage() {
               </button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE CONFIRMATION DIALOG */}
+      <Dialog open={!!itemToDelete} onOpenChange={(open) => !open && setItemToDelete(null)}>
+        <DialogContent className="sm:max-w-sm rounded-2xl border-border bg-card p-6 shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-rose-500" /> Delete {itemToDelete?.type === "task" ? "Task" : "Reminder"}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground mt-1.5">
+              Are you sure you want to delete "{itemToDelete?.title}"? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex justify-end gap-2 pt-4 border-t border-border/60 mt-4">
+            <button
+              type="button"
+              onClick={() => setItemToDelete(null)}
+              className="rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!itemToDelete) return;
+                if (itemToDelete.type === "task") {
+                  deleteTask(itemToDelete.id);
+                } else {
+                  deleteReminder(itemToDelete.id);
+                }
+                setItemToDelete(null);
+              }}
+              className="inline-flex items-center justify-center rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 transition-colors"
+            >
+              Delete
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
     </section>
