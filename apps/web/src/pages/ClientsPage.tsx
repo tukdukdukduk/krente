@@ -408,7 +408,7 @@ export function ClientsPage() {
         <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Expected Revenue</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 group-hover:scale-110 transition-transform">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/10 text-blue-500 group-hover:scale-110 transition-transform">
               <DollarSign className="h-4 w-4" />
             </div>
           </div>
@@ -421,13 +421,13 @@ export function ClientsPage() {
         <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Collected Revenue</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:scale-110 transition-transform">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500 group-hover:scale-110 transition-transform">
               <TrendingUp className="h-4 w-4" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-3xl font-extrabold tracking-tight text-foreground">{formatMoney(totals?.totalPaid ?? 0)}</span>
-            <span className="text-xs font-semibold text-emerald-600">{collectionRate}% paid</span>
+            <span className="text-xs font-semibold text-emerald-500">{collectionRate}% paid</span>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Collected to date</p>
         </div>
@@ -435,7 +435,7 @@ export function ClientsPage() {
         <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Outstanding</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 group-hover:scale-110 transition-transform">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500 group-hover:scale-110 transition-transform">
               <CreditCard className="h-4 w-4" />
             </div>
           </div>
@@ -589,7 +589,7 @@ export function ClientsPage() {
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs font-mono">
                               <span className="font-bold text-foreground">Expected: {formatMoney(expected)}</span>
-                              <span className="font-semibold text-emerald-600">{paidPct}%</span>
+                              <span className="font-semibold text-emerald-500">{paidPct}%</span>
                             </div>
 
                             {/* Progress Bar */}
@@ -603,9 +603,9 @@ export function ClientsPage() {
                             <div className="flex justify-between text-[11px] font-mono text-muted-foreground">
                               <span>Paid: ₹{paid.toLocaleString("en-IN")}</span>
                               {outstanding > 0 ? (
-                                <span className="text-amber-600 font-semibold">Left: ₹{outstanding.toLocaleString("en-IN")}</span>
+                                <span className="text-amber-500 font-semibold">Left: ₹{outstanding.toLocaleString("en-IN")}</span>
                               ) : (
-                                <span className="text-emerald-600 font-semibold">Fully paid</span>
+                                <span className="text-emerald-500 font-semibold">Fully paid</span>
                               )}
                             </div>
                           </div>

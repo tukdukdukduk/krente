@@ -102,28 +102,28 @@ const quickActions = [
     description: "Jump into delivery work, deadlines, and task schedules.",
     href: "/projects",
     icon: FolderKanban,
-    color: "bg-purple-50 text-purple-600 border-purple-200 dark:bg-purple-950/40"
+    color: "bg-purple-500/10 text-purple-500 border-purple-500/20"
   },
   {
     title: "Draft & Issue Invoice",
     description: "Convert completed milestones into billable client invoices.",
     href: "/invoices",
     icon: Receipt,
-    color: "bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-950/40"
+    color: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
   },
   {
     title: "Review Deal Pipeline",
     description: "Track sales stages, revenue at risk, and lead follow-ups.",
     href: "/pipeline",
     icon: TrendingUp,
-    color: "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/40"
+    color: "bg-blue-500/10 text-blue-500 border-blue-500/20"
   },
   {
     title: "Contracts & E-Sign",
     description: "Send legal agreements & track digital audit certificates.",
     href: "/contracts",
     icon: ShieldCheck,
-    color: "bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-950/40"
+    color: "bg-amber-500/10 text-amber-500 border-amber-500/20"
   }
 ] as const;
 
@@ -418,16 +418,16 @@ export function DashboardPage() {
     switch (type) {
       case "invoice":
       case "invoice_due":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40";
+        return "bg-emerald-500/10 text-emerald-500 border-emerald-500/20";
       case "meeting":
-        return "bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/40";
+        return "bg-pink-500/10 text-pink-500 border-pink-500/20";
       case "contract":
-        return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40";
+        return "bg-amber-500/10 text-amber-500 border-amber-500/20";
       case "project":
       case "milestone":
-        return "bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40";
+        return "bg-purple-500/10 text-purple-500 border-purple-500/20";
       default:
-        return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800";
+        return "bg-muted text-muted-foreground border-border";
     }
   }
 
@@ -538,13 +538,13 @@ export function DashboardPage() {
           <span className="text-[11px] text-muted-foreground mt-1 block">Pending payment</span>
         </div>
 
-        <div className="group rounded-2xl border border-rose-200/80 bg-rose-50/40 dark:bg-rose-950/20 p-4 shadow-sm hover:shadow-md transition-all">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 block">Overdue Revenue</span>
+        <div className="group rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 shadow-sm hover:shadow-md transition-all">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-500 block">Overdue Revenue</span>
           <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-2xl font-extrabold text-rose-700">{dashboard.metrics.overdueInvoices}</span>
-            <AlertTriangle className="h-4 w-4 text-rose-600" />
+            <span className="text-2xl font-extrabold text-rose-500">{dashboard.metrics.overdueInvoices}</span>
+            <AlertTriangle className="h-4 w-4 text-rose-500" />
           </div>
-          <span className="text-[11px] text-rose-600/80 font-semibold mt-1 block">Immediate action required</span>
+          <span className="text-[11px] text-rose-500/80 font-semibold mt-1 block">Immediate action required</span>
         </div>
 
         <div className="group rounded-2xl border border-border/80 bg-card p-4 shadow-sm hover:shadow-md transition-all">
@@ -577,15 +577,15 @@ export function DashboardPage() {
 
       {/* Pending Meeting Requests Banner */}
       {meetingRequests.length > 0 && (
-        <div className="rounded-2xl border border-pink-200 bg-pink-50/50 dark:bg-pink-950/20 p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-pink-200/60 pb-3">
+        <div className="rounded-2xl border border-pink-500/20 bg-pink-500/5 p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-pink-500/20 pb-3">
             <div className="flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-pink-600" />
-              <h3 className="font-bold text-sm text-pink-950 dark:text-pink-200">
+              <Calendar className="h-4 w-4 text-pink-500" />
+              <h3 className="font-bold text-sm text-pink-500">
                 Pending Client Meeting Requests ({meetingRequests.length})
               </h3>
             </div>
-            <span className="text-xs text-pink-700 dark:text-pink-300 font-medium">Action required</span>
+            <span className="text-xs text-pink-500 font-medium">Action required</span>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -652,8 +652,8 @@ export function DashboardPage() {
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                       item.status === "overdue"
-                        ? "bg-rose-50 text-rose-700 border border-rose-200"
-                        : "bg-amber-50 text-amber-700 border border-amber-200"
+                        ? "bg-rose-500/10 text-rose-500 border border-rose-500/20"
+                        : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
                     }`}
                   >
                     {item.status.replace(/_/g, " ")}

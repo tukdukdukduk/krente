@@ -52,15 +52,19 @@ const config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        ink: "#0f172a", 
-        paper: "#ffffff", 
-        surface: "#f8fafc", 
-        line: "#e2e8f0",
+        ink: "hsl(var(--foreground))", 
+        paper: "hsl(var(--background))", 
+        surface: "hsl(var(--card))", 
+        line: "hsl(var(--border))",
       },
       borderRadius: {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+      },
+      fontFamily: {
+        sans: ['Outfit', 'sans-serif'],
+        display: ['Space Grotesk', 'sans-serif'],
       },
       keyframes: {
         "accordion-down": {

@@ -13,84 +13,102 @@ import { SectionIntro } from "../ui/SectionIntro";
 const suites = [
   {
     title: "Command center",
-    description: "Open one dashboard for urgent items, deadlines, reminders, meetings, and business metrics.",
+    description: "Your operational hub for urgent items, deadlines, and core business metrics.",
     modules: ["Dashboard", "Calendar", "Reminders"],
     icon: LayoutDashboard
   },
   {
     title: "Growth",
-    description: "Capture raw leads, track source quality, plan acquisition spend, and move qualified work through the pipeline.",
-    modules: ["Leads", "Pipeline", "Source spend"],
+    description: "Capture leads, track source quality, and move work through the pipeline.",
+    modules: ["Leads", "Pipeline", "Acquisition"],
     icon: Workflow
   },
   {
     title: "Client operations",
-    description: "See converted clients, revenue, outstanding balances, project links, source costs, and client quality.",
-    modules: ["CRM", "Clients", "Revenue mix", "Balances"],
+    description: "Manage relationships, track outstanding balances, and monitor client quality.",
+    modules: ["CRM", "Clients", "Balances"],
     icon: Users
   },
   {
     title: "Delivery",
-    description: "Create client-linked or standalone projects with value, due dates, estimated hours, tasks, and subtasks.",
-    modules: ["Projects", "Tasks", "Project portal"],
+    description: "Structure client-linked projects with tracked hours, tasks, and subtasks.",
+    modules: ["Projects", "Tasks", "Portals"],
     icon: FolderKanban
   },
   {
     title: "Money",
-    description: "Draft linked invoices, choose saved payment methods, track overdue money, and keep monthly targets visible.",
-    modules: ["Invoices", "Payments", "Payment methods"],
+    description: "Draft invoices, handle payment methods, and monitor overdue targets.",
+    modules: ["Invoices", "Payments", "Targets"],
     icon: CircleDollarSign
   },
   {
-    title: "Agreements and scheduling",
-    description: "Prepare proposals and contracts, set meeting availability, review requests, and confirm Google Meet calls.",
-    modules: ["Proposals", "Contracts", "Meeting booking", "Google Meet"],
+    title: "Agreements",
+    description: "Prepare professional proposals, contracts, and schedule client meetings.",
+    modules: ["Proposals", "Contracts", "Meetings"],
     icon: FileSignature
   },
   {
-    title: "Workspace setup",
-    description: "Set up freelancer identity, profile, billing details, invoice defaults, tax labels, and account basics.",
-    modules: ["Settings", "Onboarding", "Invoice defaults"],
+    title: "Workspace",
+    description: "Configure identity, billing details, invoice defaults, and taxes.",
+    modules: ["Settings", "Defaults", "Taxes"],
     icon: SettingsIcon
   }
 ];
 
+const container = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.1 }
+  }
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.5 } }
+};
+
 export function Features() {
   return (
-    <section id="features" className="px-4 py-24 sm:px-6 lg:px-8 bg-background">
-      <div className="mx-auto max-w-7xl">
+    <section id="features" className="px-4 py-32 sm:px-6 lg:px-8 bg-background relative overflow-hidden">
+      {/* Background glow for Midnight Galaxy theme */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
+      
+      <div className="mx-auto max-w-7xl relative z-10">
         <SectionIntro
-          title="Everything covered, not everything complicated."
-          body="Centralee groups the freelancer business into practical suites that match how work actually moves."
+          title="Designed for momentum."
+          body="Practical suites that match how your work actually moves."
         />
-        <div className="mt-16 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        
+        <motion.div 
+          variants={container}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, margin: "-100px" }}
+          className="mt-24 grid gap-x-8 gap-y-16 md:grid-cols-2 xl:grid-cols-3"
+        >
           {suites.map((suite, index) => {
             const Icon = suite.icon;
 
             return (
               <motion.article
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-50px" }}
-                transition={{ duration: 0.5, delay: index * 0.05 }}
-                className={`group relative overflow-hidden rounded-2xl border border-line bg-card p-8 shadow-sm transition-all hover:shadow-xl hover:-translate-y-1 ${
-                  index === 0 ? "md:col-span-2 xl:col-span-1 xl:row-span-2" : ""
-                } ${index === 3 ? "bg-accent/10 border-accent/20" : ""}`}
+                variants={itemVariants}
+                className={`group flex flex-col ${index === 0 ? "md:col-span-2 xl:col-span-1 xl:row-span-2" : ""}`}
                 key={suite.title}
               >
-                <div className="absolute top-0 right-0 p-8 opacity-5 transition-transform group-hover:scale-150 group-hover:opacity-10 pointer-events-none">
-                  <Icon className="w-32 h-32 text-accent" />
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-card group-hover:bg-primary transition-colors duration-300">
+                    <Icon aria-hidden="true" className="h-5 w-5 text-primary group-hover:text-primary-foreground transition-colors duration-300" />
+                  </div>
+                  <h3 className="text-2xl font-bold tracking-tight text-foreground">{suite.title}</h3>
                 </div>
                 
-                <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-xl bg-accent text-white shadow-md">
-                  <Icon aria-hidden="true" className="h-6 w-6" />
-                </div>
-                <h3 className="mt-6 text-2xl font-bold tracking-tight text-foreground">{suite.title}</h3>
-                <p className="mt-3 text-sm leading-relaxed text-foreground/70">{suite.description}</p>
-                <div className="mt-8 flex flex-wrap gap-2 relative z-10">
+                <p className="text-base leading-relaxed text-foreground/60 mb-6">{suite.description}</p>
+                
+                <div className="mt-auto flex flex-wrap gap-2">
                   {suite.modules.map((module) => (
                     <span 
-                      className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-foreground/90 transition-colors group-hover:border-accent/30" 
+                      className="px-3 py-1 text-xs font-medium tracking-wide uppercase text-accent bg-accent/10 rounded-full" 
                       key={module}
                     >
                       {module}
@@ -100,7 +118,7 @@ export function Features() {
               </motion.article>
             );
           })}
-        </div>
+        </motion.div>
       </div>
     </section>
   );

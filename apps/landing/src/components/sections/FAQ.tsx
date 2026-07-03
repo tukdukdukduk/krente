@@ -33,7 +33,7 @@ export function FAQ() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-50px" }}
               transition={{ duration: 0.4, delay: index * 0.1 }}
-              className="group rounded-2xl border border-line bg-white p-6 shadow-sm transition-all hover:shadow-md hover:border-accent/30"
+              className="group rounded-2xl border border-line bg-card p-6 shadow-sm transition-all hover:shadow-md hover:border-accent/30"
             >
               <h3 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors">{item.question}</h3>
               <p className="mt-3 text-base leading-relaxed text-foreground/70">{item.answer}</p>
