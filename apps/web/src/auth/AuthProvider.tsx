@@ -74,7 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session: nextSession,
       cachedAt: Date.now()
     });
-    triggerBackgroundSync(idToken, nextSession.profile?.username ?? "default");
+    if (nextSession.profile?.onboardingStatus === "complete") {
+      triggerBackgroundSync(idToken, nextSession.profile?.username ?? "default");
+    }
 
     return nextSession;
   }, []);

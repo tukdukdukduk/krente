@@ -1,12 +1,16 @@
 import { apiGet } from "./apiClient";
 import { saveWorkspaceSnapshot } from "./workspaceSnapshots";
 
+import { loadStoredSessionSnapshot } from "../auth/sessionSnapshot";
+
 let syncInProgress = false;
 let lastSyncTime = 0;
 const MIN_SYNC_INTERVAL_MS = 3000; // Throttle background syncs
 
 export async function syncAllWorkspaceData(token: string, workspaceScope = "default") {
   if (!token || syncInProgress) return;
+  const session = loadStoredSessionSnapshot()?.session;
+  if (!session || session.profile?.onboardingStatus !== "complete") return;
   if (Date.now() - lastSyncTime < MIN_SYNC_INTERVAL_MS) return;
 
   syncInProgress = true;

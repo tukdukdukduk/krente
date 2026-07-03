@@ -1,0 +1,18 @@
+User-agent: *
+Disallow: /login
+Disallow: /signup
+Disallow: /dashboard
+Disallow: /crm
+Disallow: /projects
+Disallow: /clients
+Disallow: /invoices
+Disallow: /contracts
+Disallow: /leads
+Disallow: /pipeline
+Disallow: /settings
+Disallow: /payments
+Disallow: /proposals
+Disallow: /onboarding
+Disallow: /auth/
+
+Sitemap: https://centralee.com/sitemap.xml

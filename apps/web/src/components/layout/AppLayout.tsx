@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { motion } from "motion/react";
 import { PageTour } from "../tour/PageTour";
 import { NotificationsDropdown } from "./NotificationsDropdown";
+import { ThemeApplier } from "../ThemeProvider";
 
 const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: () => void }) => (
   <>
@@ -62,6 +63,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen bg-muted/30 text-foreground font-sans">
+      <ThemeApplier />
       <aside className="fixed inset-y-0 left-0 hidden w-[260px] border-r border-border/40 bg-background/80 backdrop-blur-xl px-5 py-8 lg:flex lg:flex-col z-30">
         <div className="mb-10 pl-2 flex items-center gap-3">
           <img fetchPriority="high" src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg brightness-0 dark:invert" />

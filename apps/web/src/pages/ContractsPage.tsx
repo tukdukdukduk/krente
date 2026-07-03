@@ -1,7 +1,7 @@
 import type { Contract, ContractSendResponse, CreateContract, ClientSummary, Project, Invoice, Proposal } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPost } from "../lib/apiClient";
+import { apiGet, apiPost, apiPatch, apiDelete } from "../lib/apiClient";
 import fpPromise from "@fingerprintjs/fingerprintjs";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
@@ -32,6 +32,8 @@ import {
   Send,
   Sparkles,
   Layers,
+  Edit3,
+  Trash2,
   Users,
   FolderKanban,
   Receipt,
@@ -75,6 +77,7 @@ export function ContractsPage() {
   const [signingPaths, setSigningPaths] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [editingContractId, setEditingContractId] = useState<string | null>(null);
   const [isSendingId, setIsSendingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pdfModalData, setPdfModalData] = useState<Contract | null>(null);
@@ -287,12 +290,43 @@ export function ContractsPage() {
     setWizardStep(1);
     setSenderSignature("");
     setSenderConsent(false);
+    setEditingContractId(null);
     setError("");
   }
 
-  function openComposer() {
+  function openComposer(contractToEdit?: Contract) {
     resetComposer();
+    if (contractToEdit) {
+      setEditingContractId(contractToEdit.id);
+      setSelectedPresetId(contractToEdit.templateId);
+      setTitle(contractToEdit.title);
+      setRecipientName(contractToEdit.recipientName || "");
+      setRecipientEmail(contractToEdit.recipientEmail || "");
+      if (contractToEdit.projectId) {
+        setEcosystemSource("project");
+        setSelectedProjectId(contractToEdit.projectId);
+      } else if (contractToEdit.invoiceId) {
+        setEcosystemSource("invoice");
+        setSelectedInvoiceId(contractToEdit.invoiceId);
+      } else {
+        setEcosystemSource("none");
+      }
+      setEditableContent(contractToEdit.content);
+      // Wait to populate the wizard step
+      setWizardStep(3); // skip straight to content
+    }
     setIsComposerOpen(true);
+  }
+
+  async function deleteContract(id: string) {
+    if (!token) return;
+    if (!window.confirm("Are you sure you want to delete this contract?")) return;
+    try {
+      await apiDelete(`/v1/contracts/${id}`, token);
+      await loadData(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete contract.");
+    }
   }
 
   function handleComposerOpenChange(nextOpen: boolean) {
@@ -317,9 +351,7 @@ export function ContractsPage() {
           ? "invoice"
           : "standalone";
 
-      const created = await apiPost<Contract>(
-        "/v1/contracts",
-        {
+      const payload = {
           title: title || selectedPreset.defaultTitle,
           templateId: selectedPreset.templateId,
           linkedMode,
@@ -328,36 +360,49 @@ export function ContractsPage() {
           invoiceId: selectedInvoiceId || undefined,
           content: editableContent,
           recipientName: recipientName || undefined,
-          recipientEmail: recipientEmail || undefined
-        },
-        token
-      );
+          recipientEmail: recipientEmail || undefined,
+          status: "draft"
+        };
 
-      setContracts((current) => [created, ...current]);
+        let contractForSigning: Contract | undefined;
+
+        if (editingContractId) {
+          const updated = await apiPatch<Contract>(`/v1/contracts/${editingContractId}`, payload, token);
+          setContracts((curr) => curr.map((c) => c.id === editingContractId ? updated : c));
+          contractForSigning = updated;
+        } else {
+          const created = await apiPost<Contract>("/v1/contracts", payload, token);
+          setContracts((curr) => [created, ...curr]);
+          contractForSigning = created;
+        }
+
+        setIsComposerOpen(false);
 
       // Automatically sign it as the sender immediately after creation
       try {
-        const fpTask = (async () => {
-          const fp = await fpPromise.load();
-          return await fp.get();
-        })();
-        
-        // Timeout after 2.5 seconds to prevent adblockers from hanging the UI forever
-        const fpResult = await Promise.race([
-          fpTask,
-          new Promise<any>((_, reject) => setTimeout(() => reject(new Error("timeout")), 2500))
-        ]).catch(() => ({ visitorId: "blocked-or-timeout" }));
-        
-        const deviceFingerprint = fpResult.visitorId;
+        if (!editingContractId && contractForSigning) {
+          const fpTask = (async () => {
+            const fp = await fpPromise.load();
+            return await fp.get();
+          })();
+          
+          // Timeout after 2.5 seconds to prevent adblockers from hanging the UI forever
+          const fpResult = await Promise.race([
+            fpTask,
+            new Promise<any>((_, reject) => setTimeout(() => reject(new Error("timeout")), 2500))
+          ]).catch(() => ({ visitorId: "blocked-or-timeout" }));
+          
+          const deviceFingerprint = fpResult.visitorId;
 
-        const signed = await apiPost<Contract>(`/v1/contracts/${created.id}/sign-sender`, {
-          signerName: session?.user?.email || "Provider",
-          signerEmail: session?.user?.email || "provider@example.com",
-          typedSignature: senderSignature,
-          deviceFingerprint,
-          consentAccepted: senderConsent
-        }, token);
-        setContracts((current) => current.map((item) => (item.id === signed.id ? signed : item)));
+          const signed = await apiPost<Contract>(`/v1/contracts/${contractForSigning.id}/sign-sender`, {
+            signerName: session?.user?.email || "Provider",
+            signerEmail: session?.user?.email || "provider@example.com",
+            typedSignature: senderSignature,
+            deviceFingerprint,
+            consentAccepted: senderConsent
+          }, token);
+          setContracts((current) => current.map((item) => (item.id === signed.id ? signed : item)));
+        }
       } catch (signErr) {
         console.error("Failed to sign as sender:", signErr);
       }
@@ -413,8 +458,8 @@ export function ContractsPage() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             data-tour="contracts-create"
-            onClick={openComposer}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
+            onClick={() => openComposer()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0"
             type="button"
           >
             <Plus className="h-4 w-4" />
@@ -659,6 +704,25 @@ export function ContractsPage() {
                             </a>
                           </>
                         )}
+                        {contract.status !== "signed" && contract.status !== "voided" && (
+                          <button
+                            onClick={() => openComposer(contract)}
+                            aria-label={`Edit contract ${contract.title}`}
+                            className="p-1.5 text-muted-foreground hover:text-primary hover:bg-muted/50 rounded-lg transition-colors"
+                            title="Edit Contract"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => deleteContract(contract.id)}
+                          aria-label={`Delete contract ${contract.title}`}
+                          className="p-1.5 text-muted-foreground hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
+                          title="Delete Contract"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -677,7 +741,7 @@ export function ContractsPage() {
                           : "Click 'Create Contract' to generate a legal contract from templates."}
                       </p>
                       <button
-                        onClick={openComposer}
+                        onClick={() => openComposer()}
                         className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
                       >
                         <Plus className="h-3.5 w-3.5" /> Create First Contract

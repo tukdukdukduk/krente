@@ -150,8 +150,22 @@ function RevealStagger({ children }: { children: React.ReactNode }) {
 }
 
 export function MarketingLandingPage() {
+  const faqSchema = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": faqItems.map(item => ({
+      "@type": "Question",
+      "name": item.question,
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": item.answer
+      }
+    }))
+  };
+
   return (
     <main className="min-h-screen bg-background text-foreground font-sans">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
       <header className="sticky top-0 z-20 border-b border-border/40 bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-[72px] max-w-[1400px] items-center justify-between px-6 lg:px-12">
           <a className="flex items-center gap-3" href="#top" aria-label="Centralee home">
@@ -189,7 +203,7 @@ export function MarketingLandingPage() {
           <div className="max-w-xl">
             <RevealStagger>
               <h1 className="text-5xl font-display font-medium text-foreground tracking-tighter leading-[1.1] md:text-6xl lg:text-[72px]">
-                Run your entire freelance business in one place.
+                Run your entire freelance business from one unified workspace.
               </h1>
               <p className="mt-8 text-lg leading-relaxed text-muted-foreground [text-wrap:balance]">
                 Centralee brings leads, projects, invoices, contracts, payments, meetings, and client delivery into one calm workspace.
@@ -218,7 +232,7 @@ export function MarketingLandingPage() {
       <section className="px-6 py-24 lg:px-12 bg-card">
         <div className="mx-auto grid max-w-[1400px] gap-12 lg:grid-cols-[1fr_1.2fr]">
           <RevealStagger>
-            <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Your work is good.<br />Your system should match.</h2>
+            <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Freelance operations, truly centralized.</h2>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground">
               Most freelancers run the business from messages, sheets, notes, calendar reminders, and invoice files. That works until a lead, deadline, or payment slips.
             </p>
@@ -246,7 +260,7 @@ export function MarketingLandingPage() {
       <section className="border-y border-border/40 bg-background px-6 py-24 lg:px-12">
         <div className="mx-auto max-w-[1400px]">
           <RevealStagger>
-            <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">One operating system for client work.</h2>
+            <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Built for consultants, developers, and solo agencies.</h2>
             <p className="mt-4 max-w-2xl text-lg text-muted-foreground">From first inquiry to final payment, each workflow hands cleanly into the next.</p>
           </RevealStagger>
           <div className="mt-16 grid gap-6 md:grid-cols-5">
@@ -278,7 +292,7 @@ export function MarketingLandingPage() {
         <div className="mx-auto max-w-[1400px]">
           <RevealStagger>
             <div className="max-w-2xl">
-              <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Everything covered, not everything complicated.</h2>
+              <h2 className="text-4xl font-display font-medium tracking-tight md:text-5xl">Everything you need to manage leads, clients, and revenue.</h2>
               <p className="mt-6 text-lg text-muted-foreground">Centralee groups the freelancer business into practical suites that match how work actually moves.</p>
             </div>
           </RevealStagger>

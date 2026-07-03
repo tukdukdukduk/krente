@@ -57,6 +57,7 @@ export function ProposalsPage() {
 
   // Dialog & Filtering states
   const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [editingProposalId, setEditingProposalId] = useState<string | null>(null);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [activeTab, setActiveTab] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
@@ -185,8 +186,28 @@ export function ProposalsPage() {
     setLineItems(tmpl.defaultLineItems);
     const computedVal = tmpl.defaultLineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
     setValue(String(computedVal || tmpl.estimatedValue));
+    setEditingProposalId(null);
     setIsWizardOpen(true);
     setWizardStep(1);
+  }
+
+  function openComposer(proposalToEdit?: Proposal) {
+    resetForm();
+    if (proposalToEdit) {
+      setEditingProposalId(proposalToEdit.id);
+      setTitle(proposalToEdit.title);
+      setContactName(proposalToEdit.contactName || "");
+      setContactEmail(proposalToEdit.contactEmail || "");
+      setContactPhone(proposalToEdit.contactPhone || "");
+      setValue(String(proposalToEdit.value));
+      setCurrency(proposalToEdit.currency || "INR");
+      setScope(proposalToEdit.scope || "");
+      setTimeline(proposalToEdit.timeline || "");
+      setTerms(proposalToEdit.terms || "");
+      setSourceLeadId(proposalToEdit.leadId || "");
+      setLineItems(proposalToEdit.lineItems && proposalToEdit.lineItems.length > 0 ? proposalToEdit.lineItems : [{ description: "Core Service Deliverable", quantity: 1, unitPrice: proposalToEdit.value || 0 }]);
+    }
+    setIsWizardOpen(true);
   }
 
   function prefillFromLead(leadId: string) {
@@ -272,12 +293,17 @@ export function ProposalsPage() {
     setError("");
 
     try {
-      const created = await apiPost<Proposal>("/v1/proposals", payload, token);
-      setProposals((current) => [created, ...current]);
+      if (editingProposalId) {
+        const updated = await apiPatch<Proposal>(`/v1/proposals/${editingProposalId}`, payload, token);
+        setProposals((current) => current.map((p) => p.id === editingProposalId ? updated : p));
+      } else {
+        const created = await apiPost<Proposal>("/v1/proposals", payload, token);
+        setProposals((current) => [created, ...current]);
+      }
       setIsWizardOpen(false);
       resetForm();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create proposal.");
+      setError(err instanceof Error ? err.message : "Could not save proposal.");
     }
   }
 
@@ -292,6 +318,7 @@ export function ProposalsPage() {
     setTerms("");
     setSourceLeadId("");
     setSelectedTemplateId("");
+    setEditingProposalId(null);
     setWizardStep(1);
     setLineItems([{ description: "Core Service Deliverable", quantity: 1, unitPrice: 50000 }]);
   }
@@ -401,10 +428,7 @@ export function ProposalsPage() {
 
         <button
           data-tour="proposals-create"
-          onClick={() => {
-            resetForm();
-            setIsWizardOpen(true);
-          }}
+          onClick={() => openComposer()}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0"
           type="button"
         >
@@ -742,6 +766,17 @@ export function ProposalsPage() {
                             className="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg transition-colors"
                           >
                             Mark Accepted
+                          </button>
+                        )}
+
+                        {proposal.status !== "accepted" && proposal.status !== "declined" && (
+                          <button
+                            onClick={() => openComposer(proposal)}
+                            aria-label={`Edit proposal ${proposal.title}`}
+                            className="p-1.5 text-muted-foreground hover:text-primary hover:bg-muted/50 rounded-lg transition-colors"
+                            title="Edit Proposal"
+                          >
+                            <Edit3 className="h-4 w-4" />
                           </button>
                         )}
 

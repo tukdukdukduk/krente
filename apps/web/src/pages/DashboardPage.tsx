@@ -246,15 +246,16 @@ export function DashboardPage() {
     // 2. Silent background revalidation
     Promise.all([
       apiGet<DashboardSummary>("/v1/dashboard", token),
-      apiGet<MeetingNotification[]>("/v1/notifications", token)
+      apiGet<MeetingNotification[]>("/v1/meetings", token)
     ])
-      .then(([data, notifications]) => {
+      .then(([data, meetings]) => {
         const nextDashboard = withDerivedSlices(data);
+        const pendingMeetings = meetings.filter(m => m.status === "pending").sort((a, b) => a.requestedStartAt.localeCompare(b.requestedStartAt));
         setDashboard(nextDashboard);
-        setMeetingRequests(notifications);
+        setMeetingRequests(pendingMeetings);
         saveWorkspaceSnapshot(snapshotScope, DASHBOARD_PAGE_SNAPSHOT_NAME, {
           dashboard: nextDashboard,
-          notifications,
+          notifications: pendingMeetings,
           tasks
         });
       })

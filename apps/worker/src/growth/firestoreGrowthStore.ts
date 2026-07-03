@@ -57,7 +57,8 @@ import type {
   UpdateSourceSpendPlan,
   UpdateLead,
   UpdateLeadSource,
-  UpdatePipelineLead
+  UpdatePipelineLead,
+  PlatformNotification
 } from "@centralee/shared";
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
@@ -1625,6 +1626,39 @@ async function listMeetingDocuments(env: Env, workspaceId: string) {
   return listDocuments(env, `workspaces/${workspaceId}/meetings`);
 }
 
+function notificationFromDocument(document: FirestoreDocument): PlatformNotification {
+  const fields = document.fields;
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    workspaceId: readString(fields, "workspaceId") ?? "",
+    type: readString(fields, "type") as PlatformNotification["type"],
+    title: readString(fields, "title") ?? "",
+    message: readString(fields, "message") ?? "",
+    isRead: readBoolean(fields, "isRead") ?? false,
+    createdAt: readString(fields, "createdAt") ?? "",
+    linkUrl: readString(fields, "linkUrl"),
+    metadata: readJson(fields, "metadataJson", undefined)
+  };
+}
+
+function notificationFields(workspaceId: string, notificationId: string, notification: PlatformNotification): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: notificationId },
+    workspaceId: { stringValue: workspaceId },
+    type: { stringValue: notification.type },
+    title: { stringValue: notification.title },
+    message: { stringValue: notification.message },
+    isRead: { booleanValue: notification.isRead },
+    createdAt: { stringValue: notification.createdAt },
+    linkUrl: stringValue(notification.linkUrl),
+    metadataJson: notification.metadata ? jsonStringValue(notification.metadata) : { nullValue: null }
+  };
+}
+
+async function listNotificationDocuments(env: Env, workspaceId: string) {
+  return listDocuments(env, `workspaces/${workspaceId}/notifications`);
+}
+
 async function requireMeeting(env: Env, workspaceId: string, meetingId: string) {
   const document = await getDocument(env, `workspaces/${workspaceId}/meetings/${meetingId}`);
 
@@ -1959,7 +1993,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       const now = new Date().toISOString();
-      return this.updateProposal(workspaceId, proposalId, "public_proposal", {
+      const updated = await this.updateProposal(workspaceId, proposalId, "public_proposal", {
         status: "accepted",
         acceptedAt: now,
         conversionTaskStatus: "open",
@@ -1969,6 +2003,20 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         signedAt: now,
         signatureIp: signaturePayload?.signatureIp
       });
+
+      await this.createNotification(workspaceId, {
+        id: crypto.randomUUID(),
+        workspaceId,
+        type: "proposal_accepted",
+        title: `Proposal Accepted: ${proposal.title}`,
+        message: `${updated.signerName || "Client"} has accepted the proposal.`,
+        isRead: false,
+        createdAt: now,
+        linkUrl: `/proposals`,
+        metadata: { proposalId: proposal.id }
+      });
+
+      return updated;
     },
 
     async declinePublicProposal(workspaceId, proposalId, publicToken) {
@@ -2090,6 +2138,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           contentHash: contract.contentHash,
           signatureHash,
           auditHash: signedEvent.hash,
+          typedSignature: input.typedSignature,
           drawnSignatureBase64: input.drawnSignatureBase64,
           deviceFingerprint: input.deviceFingerprint
         },
@@ -2097,8 +2146,22 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         updatedAt: now
       };
 
+      const notificationId = crypto.randomUUID();
+      const notification: PlatformNotification = {
+        id: notificationId,
+        workspaceId,
+        type: "contract_signed",
+        title: `Contract Signed: ${contract.title}`,
+        message: `${input.signerName} has signed the contract.`,
+        isRead: false,
+        createdAt: now,
+        linkUrl: `/contracts`,
+        metadata: { contractId: contract.id }
+      };
+
       await commit(env, [
-        patchWrite(env, `workspaces/${workspaceId}/contracts/${contract.id}`, contractFields(workspaceId, contract.id, "public_signer", next, now))
+        patchWrite(env, `workspaces/${workspaceId}/contracts/${contract.id}`, contractFields(workspaceId, contract.id, "public_signer", next, now)),
+        patchWrite(env, `workspaces/${workspaceId}/notifications/${notificationId}`, notificationFields(workspaceId, notificationId, notification))
       ]);
 
       return requireContract(env, workspaceId, contract.id);
@@ -2152,12 +2215,55 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       return requireMeeting(env, workspaceId, meetingId);
     },
 
-    async listMeetingNotifications(workspaceId) {
-      const documents = await listMeetingDocuments(env, workspaceId);
-      return documents
+    async listNotifications(workspaceId) {
+      const meetingDocs = await listMeetingDocuments(env, workspaceId);
+      const pendingMeetings = meetingDocs
         .map(meetingFromDocument)
-        .filter((meeting) => meeting.status === "pending")
-        .sort((left, right) => left.requestedStartAt.localeCompare(right.requestedStartAt));
+        .filter((meeting) => meeting.status === "pending");
+
+      const meetingNotifications: PlatformNotification[] = pendingMeetings.map((m) => ({
+        id: m.id,
+        workspaceId,
+        type: "meeting_request",
+        title: `Meeting request from ${m.clientName}`,
+        message: `For project: ${m.projectName}`,
+        isRead: false,
+        createdAt: m.requestedStartAt,
+        linkUrl: "/dashboard",
+        metadata: { meetingId: m.id }
+      }));
+
+      const notificationDocs = await listNotificationDocuments(env, workspaceId);
+      const storedNotifications = notificationDocs.map(notificationFromDocument);
+
+      const all = [...meetingNotifications, ...storedNotifications];
+      // Sort newest first
+      return all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+
+    async createNotification(workspaceId, notification) {
+      const now = new Date().toISOString();
+      const n: PlatformNotification = {
+        ...notification,
+        createdAt: now
+      };
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/notifications/${n.id}`, notificationFields(workspaceId, n.id, n))
+      ]);
+      return n;
+    },
+
+    async markNotificationRead(workspaceId, notificationId) {
+      const doc = await getDocument(env, `workspaces/${workspaceId}/notifications/${notificationId}`);
+      if (!doc) throw new Error("Notification not found");
+
+      const notification = notificationFromDocument(doc);
+      notification.isRead = true;
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/notifications/${notificationId}`, notificationFields(workspaceId, notificationId, notification))
+      ]);
     },
 
     async listMeetings(workspaceId) {
@@ -2427,6 +2533,23 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       return requireInvoice(env, workspaceId, invoiceId);
     },
 
+    async deleteInvoice(workspaceId, invoiceId, userId) {
+      const existing = await requireInvoice(env, workspaceId, invoiceId);
+      const writes: unknown[] = [
+        deleteWrite(env, `workspaces/${workspaceId}/invoices/${invoiceId}`)
+      ];
+
+      if (existing.projectId) {
+        writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${existing.projectId}`, "linkedInvoiceCount", -1));
+      }
+      if (existing.contractId) {
+        writes.push(transformWrite(env, `workspaces/${workspaceId}/contracts/${existing.contractId}`, "linkedInvoiceCount", -1));
+      }
+
+      await commit(env, writes);
+      return existing as any;
+    },
+
     async listContracts(workspaceId) {
       const documents = await listDocuments(env, `workspaces/${workspaceId}/contracts`);
       return documents
@@ -2514,8 +2637,21 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
-
       return requireContract(env, workspaceId, contractId);
+    },
+
+    async deleteContract(workspaceId, contractId, userId) {
+      const existing = await requireContract(env, workspaceId, contractId);
+      const writes: unknown[] = [
+        deleteWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`)
+      ];
+
+      if (existing.projectId) {
+        writes.push(transformWrite(env, `workspaces/${workspaceId}/projects/${existing.projectId}`, "linkedContractCount", -1));
+      }
+
+      await commit(env, writes);
+      return existing as any;
     },
 
     async signContractAsSender(workspaceId, contractId, userId, input, metadata) {
@@ -2568,6 +2704,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           signatureHash,
           auditHash: signedEvent.hash,
           typedSignature: input.typedSignature,
+          drawnSignatureBase64: input.drawnSignatureBase64,
           deviceFingerprint: input.deviceFingerprint
         },
         auditTrail: [...contract.auditTrail, signedEvent],
@@ -3140,8 +3277,67 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         totalExpectedRevenue: input.totalExpectedRevenue,
         totalPaid: 0,
         totalOutstanding: input.totalExpectedRevenue,
-        quality: "new"
-      };
+      } as any as ClientSummary["items"][number];
+    },
+
+    async updateClient(workspaceId, clientId, userId, input) {
+      const existing = await requireClient(env, workspaceId, clientId);
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, {
+          ...input.name && { name: { stringValue: input.name } },
+          ...input.companyName !== undefined && { companyName: { stringValue: input.companyName } },
+          ...input.email !== undefined && { email: { stringValue: input.email } },
+          ...input.phone !== undefined && { phone: { stringValue: input.phone } },
+          ...input.status && { status: { stringValue: input.status } },
+          ...input.notes !== undefined && { notes: { stringValue: input.notes } },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      ]);
+
+      const updated = await requireClient(env, workspaceId, clientId);
+      invalidateGrowthCache(workspaceId);
+      const allClients = await this.listClients(workspaceId);
+      const updatedClient = allClients.items.find((c) => c.id === clientId);
+      
+      // Fallback if not found (e.g. if archived)
+      return updatedClient ?? {
+        ...updated,
+        sourceName: input.sourceName ?? "",
+        sourceCostType: input.sourceCostType ?? "free",
+        acquisitionCost: input.acquisitionCost ?? 0,
+        totalExpectedRevenue: input.totalExpectedRevenue ?? 0,
+        totalPaid: 0,
+        totalOutstanding: input.totalExpectedRevenue ?? 0,
+        quality: "active" as const
+      } as any as ClientSummary["items"][number];
+    },
+
+    async deleteClient(workspaceId, clientId, userId) {
+      const now = new Date().toISOString();
+
+      await commit(env, [
+        patchWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, {
+          status: { stringValue: "archived" },
+          updatedAt: { stringValue: now },
+          updatedBy: { stringValue: userId }
+        })
+      ]);
+
+      invalidateGrowthCache(workspaceId);
+      const existing = await requireClient(env, workspaceId, clientId);
+      return {
+        ...existing,
+        sourceName: "",
+        sourceCostType: "free",
+        acquisitionCost: 0,
+        totalExpectedRevenue: 0,
+        totalPaid: 0,
+        totalOutstanding: 0,
+        quality: "active" as const
+      } as any as ClientSummary["items"][number];
     },
 
     async listLeadSources(workspaceId) {
@@ -3543,6 +3739,16 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
       await commit(env, writes);
       return requireProposal(env, workspaceId, proposalId);
+    },
+
+    async deleteProposal(workspaceId, proposalId, userId) {
+      const existing = await requireProposal(env, workspaceId, proposalId);
+      const writes: unknown[] = [
+        deleteWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`)
+      ];
+
+      await commit(env, writes);
+      return existing as any;
     },
 
     async convertProposal(workspaceId, proposalId, userId, input) {

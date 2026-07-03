@@ -67,6 +67,8 @@ import {
   type LeadClientConversion,
   type LeadSource,
   type MeetingNotification,
+  platformNotificationSchema,
+  type PlatformNotification,
   type MoneyEntry,
   type MoneySummary,
   type Project,
@@ -89,7 +91,9 @@ import {
   type UpdateLeadSource,
   type UpdatePipelineLead,
   type UpdateProposal,
-  updateProposalSchema
+  updateProposalSchema,
+  type UpdateClient,
+  updateClientSchema
 } from "@centralee/shared";
 import type { Env } from "../env";
 import { errorResponse, jsonResponse } from "../responses";
@@ -157,7 +161,9 @@ export type GrowthStore = {
   getPublicContractSigning(signingToken: string): Promise<PublicContractSigning | null>;
   signPublicContract(signingToken: string, input: PublicContractSignature, metadata: PublicSignatureMetadata): Promise<Contract>;
   createPublicMeetingRequest(workspaceId: string, projectSlug: string, input: CreateMeetingRequest): Promise<MeetingNotification>;
-  listMeetingNotifications(workspaceId: string): Promise<MeetingNotification[]>;
+  listNotifications(workspaceId: string): Promise<PlatformNotification[]>;
+  createNotification(workspaceId: string, notification: PlatformNotification): Promise<PlatformNotification>;
+  markNotificationRead(workspaceId: string, notificationId: string): Promise<void>;
   listMeetings(workspaceId: string): Promise<MeetingNotification[]>;
   confirmMeeting(workspaceId: string, meetingId: string, userId: string, googleMeetUrl?: string): Promise<ConfirmMeetingResult>;
   declineMeeting(workspaceId: string, meetingId: string, userId: string): Promise<MeetingNotification>;
@@ -173,7 +179,9 @@ export type GrowthStore = {
   updateInvoice(workspaceId: string, invoiceId: string, userId: string, input: UpdateInvoice): Promise<Invoice>;
   listContracts(workspaceId: string): Promise<Contract[]>;
   createContract(workspaceId: string, userId: string, input: CreateContract): Promise<Contract>;
+  deleteInvoice(workspaceId: string, invoiceId: string, userId: string): Promise<Invoice>;
   updateContract(workspaceId: string, contractId: string, userId: string, input: UpdateContract): Promise<Contract>;
+  deleteContract(workspaceId: string, contractId: string, userId: string): Promise<Contract>;
   signContractAsSender(workspaceId: string, contractId: string, userId: string, input: SenderContractSigning, metadata: PublicSignatureMetadata): Promise<Contract>;
   sendContract(workspaceId: string, contractId: string, userId: string): Promise<ContractSendResponse>;
   getMoneySummary(workspaceId: string): Promise<MoneySummary>;
@@ -190,6 +198,8 @@ export type GrowthStore = {
   deleteProject(workspaceId: string, projectId: string, userId: string): Promise<Project>;
   listClients(workspaceId: string): Promise<ClientSummary>;
   createClient(workspaceId: string, userId: string, input: CreateClient): Promise<ClientSummary["items"][number]>;
+  updateClient(workspaceId: string, clientId: string, userId: string, input: UpdateClient): Promise<ClientSummary["items"][number]>;
+  deleteClient(workspaceId: string, clientId: string, userId: string): Promise<ClientSummary["items"][number]>;
   listLeadSources(workspaceId: string): Promise<LeadSource[]>;
   createLeadSource(workspaceId: string, userId: string, input: CreateLeadSource): Promise<LeadSource>;
   updateLeadSource(workspaceId: string, sourceId: string, userId: string, input: UpdateLeadSource): Promise<LeadSource>;
@@ -211,6 +221,7 @@ export type GrowthStore = {
   listProposals(workspaceId: string): Promise<Proposal[]>;
   createProposal(workspaceId: string, userId: string, input: CreateProposal): Promise<Proposal>;
   updateProposal(workspaceId: string, proposalId: string, userId: string, input: UpdateProposal): Promise<Proposal>;
+  deleteProposal(workspaceId: string, proposalId: string, userId: string): Promise<Proposal>;
   convertProposal(workspaceId: string, proposalId: string, userId: string, input: ProposalConversion): Promise<Proposal>;
   listWorkspaces(): Promise<string[]>;
   markMeetingReminderSent(workspaceId: string, meetingId: string): Promise<void>;
@@ -503,7 +514,16 @@ export async function routeGrowthRequest(
         return errorResponse("method_not_allowed", "Use GET for notifications.", 405);
       }
 
-      return jsonResponse((await store.listMeetingNotifications(workspaceId)).map((item) => meetingNotificationSchema.parse(item)));
+      return jsonResponse((await store.listNotifications(workspaceId)).map((item) => platformNotificationSchema.parse(item)));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "notifications" && parts[2] && parts[3] === "read" && parts.length === 4) {
+      if (request.method !== "POST") {
+        return errorResponse("method_not_allowed", "Use POST to mark notification as read.", 405);
+      }
+
+      await store.markNotificationRead(workspaceId, parts[2]);
+      return jsonResponse({ success: true });
     }
 
     if (url.pathname === "/v1/meetings") {
@@ -808,9 +828,31 @@ export async function routeGrowthRequest(
       return errorResponse("method_not_allowed", "Use PATCH or DELETE for lead source updates.", 405);
     }
 
+    if (parts[0] === "v1" && parts[1] === "clients" && parts[2] && parts.length === 3) {
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteClient(workspaceId, parts[2], user.uid));
+      }
+
+      if (request.method === "PATCH") {
+        const parsed = updateClientSchema.safeParse(await jsonBody(request));
+
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Check the client fields and try again.", 400);
+        }
+
+        return jsonResponse(await store.updateClient(workspaceId, parts[2], user.uid, parsed.data));
+      }
+
+      return errorResponse("method_not_allowed", "Use PATCH or DELETE for client updates.", 405);
+    }
+
     if (parts[0] === "v1" && parts[1] === "invoices" && parts[2] && parts.length === 3) {
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteInvoice(workspaceId, parts[2], user.uid));
+      }
+
       if (request.method !== "PATCH") {
-        return errorResponse("method_not_allowed", "Use PATCH for invoice updates.", 405);
+        return errorResponse("method_not_allowed", "Use PATCH or DELETE for invoice updates.", 405);
       }
 
       const parsed = updateInvoiceSchema.safeParse(await jsonBody(request));
@@ -894,8 +936,12 @@ export async function routeGrowthRequest(
     }
 
     if (parts[0] === "v1" && parts[1] === "contracts" && parts[2] && parts.length === 3) {
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteContract(workspaceId, parts[2], user.uid));
+      }
+
       if (request.method !== "PATCH") {
-        return errorResponse("method_not_allowed", "Use PATCH for contract updates.", 405);
+        return errorResponse("method_not_allowed", "Use PATCH or DELETE for contract updates.", 405);
       }
 
       const parsed = updateContractSchema.safeParse(await jsonBody(request));
@@ -1116,8 +1162,12 @@ export async function routeGrowthRequest(
     }
 
     if (parts[0] === "v1" && parts[1] === "proposals" && parts[2] && parts.length === 3) {
+      if (request.method === "DELETE") {
+        return jsonResponse(await store.deleteProposal(workspaceId, parts[2], user.uid));
+      }
+
       if (request.method !== "PATCH") {
-        return errorResponse("method_not_allowed", "Use PATCH for proposal updates.", 405);
+        return errorResponse("method_not_allowed", "Use PATCH or DELETE for proposal updates.", 405);
       }
 
       const parsed = updateProposalSchema.safeParse(await jsonBody(request));

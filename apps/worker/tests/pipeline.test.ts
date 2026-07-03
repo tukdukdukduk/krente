@@ -48,7 +48,9 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     }),
     getPublicProjectPortal: vi.fn(),
     createPublicMeetingRequest: vi.fn(),
-    listMeetingNotifications: vi.fn().mockResolvedValue([]),
+    listNotifications: vi.fn().mockResolvedValue([]),
+    createNotification: vi.fn(),
+    markNotificationRead: vi.fn(),
     listMeetings: vi.fn().mockResolvedValue([]),
     confirmMeeting: vi.fn(),
     declineMeeting: vi.fn(),
@@ -109,6 +111,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listProposals: vi.fn().mockResolvedValue([]),
     createProposal: vi.fn(),
     updateProposal: vi.fn(),
+    deleteProposal: vi.fn(),
     convertProposal: vi.fn(),
     getPublicProposal: vi.fn(),
     acceptPublicProposal: vi.fn(),
@@ -116,6 +119,7 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     listContracts: vi.fn().mockResolvedValue([]),
     createContract: vi.fn(),
     updateContract: vi.fn(),
+    deleteContract: vi.fn(),
     sendContract: vi.fn(),
     getPublicContractSigning: vi.fn(),
     signPublicContract: vi.fn(),
@@ -127,6 +131,10 @@ function createStore(overrides: Partial<GrowthStore> = {}) {
     createAccountingAccount: vi.fn(),
     listJournalEntries: vi.fn().mockResolvedValue([]),
     createJournalEntry: vi.fn(),
+
+    updateClient: vi.fn(),
+    deleteClient: vi.fn(),
+    deleteInvoice: vi.fn(),
     getCrmSummary: vi.fn(),
     listWorkspaces: vi.fn().mockResolvedValue(["apoorvdesigns"]),
     markMeetingReminderSent: vi.fn(),
@@ -197,20 +205,19 @@ describe("growth routes", () => {
     );
   });
 
-  it("lists pending meeting notifications for freelancer approvals", async () => {
+  it("lists pending notifications for freelancer approvals", async () => {
     const store = createStore({
-      listMeetingNotifications: vi.fn().mockResolvedValue([
+      listNotifications: vi.fn().mockResolvedValue([
         {
           id: "meeting_1",
-          projectId: "project_1",
-          projectName: "Orbit Site",
-          projectSlug: "orbit-site",
-          clientName: "Client X",
-          clientEmail: "client@example.com",
-          requestedStartAt: "2026-07-01T10:00:00.000Z",
-          requestedEndAt: "2026-07-01T11:00:00.000Z",
-          requestedTimezone: "Asia/Kolkata",
-          status: "pending"
+          workspaceId: "apoorvdesigns",
+          type: "meeting_request",
+          title: "Meeting request from Client X",
+          message: "For project: Orbit Site",
+          isRead: false,
+          createdAt: "2026-07-01T10:00:00.000Z",
+          linkUrl: "/dashboard",
+          metadata: { meetingId: "meeting_1" }
         }
       ])
     });
@@ -222,8 +229,8 @@ describe("growth routes", () => {
     expect(body.data).toEqual([
       expect.objectContaining({
         id: "meeting_1",
-        status: "pending",
-        projectName: "Orbit Site"
+        type: "meeting_request",
+        title: "Meeting request from Client X"
       })
     ]);
   });

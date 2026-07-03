@@ -45,8 +45,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  return (
+    <ThemeContext.Provider value={{ theme, setTheme, updateVariable }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}
+
+export const useTheme = () => useContext(ThemeContext);
+
+export function ThemeApplier() {
+  const { theme } = useTheme();
+
   useEffect(() => {
     const root = document.documentElement;
+    const oldVars = Object.keys(theme.variables).map((k) => `--${k}`);
     
     // Set color mode (dark/light)
     if (theme.mode === "dark") {
@@ -59,13 +72,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     Object.entries(theme.variables).forEach(([key, value]) => {
       root.style.setProperty(`--${key}`, value as string);
     });
+
+    return () => {
+      root.classList.remove("dark");
+      oldVars.forEach((v) => root.style.removeProperty(v));
+    };
   }, [theme]);
 
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme, updateVariable }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return null;
 }
-
-export const useTheme = () => useContext(ThemeContext);

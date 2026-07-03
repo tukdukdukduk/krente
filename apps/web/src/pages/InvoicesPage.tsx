@@ -1,7 +1,7 @@
 import type { CreateInvoice, Invoice, InvoiceSettings, Project, Contract } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import { apiGet, apiPatch, apiPost, apiDelete } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { blockNonNumericKeystrokes, isValidEmail } from "../lib/inputValidation";
 import {
@@ -43,7 +43,8 @@ import {
   FolderKanban,
   FileCode,
   ArrowUpRight,
-  XCircle
+  XCircle,
+  Edit3
 } from "lucide-react";
 
 const emptySettings: InvoiceSettings = {
@@ -98,6 +99,7 @@ export function InvoicesPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   // Search & Filter State
   const [searchQuery, setSearchQuery] = useState("");
@@ -272,6 +274,55 @@ export function InvoicesPage() {
     setDueDate(addDays(nextIssueDate, settings.defaultDueDays));
   }
 
+  function openComposer(invoiceToEdit?: Invoice) {
+    if (invoiceToEdit) {
+      setEditingId(invoiceToEdit.id);
+      setLinkedMode(invoiceToEdit.contractId ? "project_and_contract" : invoiceToEdit.projectId ? "project" : "standalone");
+      setProjectId(invoiceToEdit.projectId || "");
+      setContractId(invoiceToEdit.contractId || "");
+      setRecipientName(invoiceToEdit.recipientSnapshot.name);
+      setRecipientCompany(invoiceToEdit.recipientSnapshot.companyName || "");
+      setRecipientEmail(invoiceToEdit.recipientSnapshot.email || "");
+      setLineItems(invoiceToEdit.lineItems.map(li => ({ ...li, id: crypto.randomUUID() })));
+      setIssueDate(invoiceToEdit.issueDate);
+      setDueDate(invoiceToEdit.dueDate);
+      setNotes(invoiceToEdit.notes || "");
+      setSelectedPaymentMethodIds(invoiceToEdit.paymentMethodsSnapshot.map(pm => pm.id));
+    } else {
+      setEditingId(null);
+      setLinkedMode("standalone");
+      setRecipientName("");
+      setRecipientCompany("");
+      setRecipientEmail("");
+      setLineItems([{ id: "1", description: "Design & Development Retainer", quantity: 1, unitPrice: 25000 }]);
+      setProjectId("");
+      setContractId("");
+      setNotes(settings.defaultNotes ?? "");
+      setSelectedPaymentMethodIds([]);
+    }
+    setIsCreateModalOpen(true);
+  }
+
+  async function deleteInvoice(id: string) {
+    if (!token) return;
+    if (!window.confirm("Are you sure you want to delete this invoice?")) return;
+    try {
+      await apiDelete(`/v1/invoices/${id}`, token);
+      const updatedInvoices = invoices.filter(i => i.id !== id);
+      setInvoices(updatedInvoices);
+      saveWorkspaceSnapshot(snapshotScope, INVOICES_PAGE_SNAPSHOT_NAME, {
+        settings,
+        invoices: updatedInvoices,
+        projects,
+        contracts
+      });
+      setStatusMessage("Invoice deleted successfully.");
+      setTimeout(() => setStatusMessage(""), 4000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete invoice.");
+    }
+  }
+
   async function createInvoice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!token) return;
@@ -313,7 +364,7 @@ export function InvoicesPage() {
     }
 
     const payload: any = {
-      status: "draft",
+      status: editingId ? undefined : "draft",
       linkedMode,
       ...(linkedMode === "project" || linkedMode === "project_and_contract" ? { projectId } : {}),
       ...(linkedMode === "contract" || linkedMode === "project_and_contract" ? { contractId } : {}),
@@ -350,8 +401,17 @@ export function InvoicesPage() {
     };
 
     try {
-      const created = await apiPost<Invoice>("/v1/invoices", payload, token);
-      const updatedInvoices = [created, ...invoices];
+      let created;
+      if (editingId) {
+        created = await apiPatch<Invoice>(`/v1/invoices/${editingId}`, payload, token);
+      } else {
+        created = await apiPost<Invoice>("/v1/invoices", payload, token);
+      }
+      
+      const updatedInvoices = editingId 
+        ? invoices.map(i => i.id === editingId ? created : i)
+        : [created, ...invoices];
+        
       setInvoices(updatedInvoices);
       saveWorkspaceSnapshot(snapshotScope, INVOICES_PAGE_SNAPSHOT_NAME, {
         settings,
@@ -360,23 +420,11 @@ export function InvoicesPage() {
         contracts
       });
 
-      // Reset form
-      setRecipientName("");
-      setRecipientCompany("");
-      setRecipientEmail("");
-      setLineItems([{ id: "1", description: "Design & Development Retainer", quantity: 1, unitPrice: 25000 }]);
-      setProjectId("");
-      setContractId("");
-      setSelectedPaymentMethodIds([]);
-      setIsSplitPaymentsEnabled(false);
-      setPaymentPartsDraft([]);
-      setLinkedMode("standalone");
-      setNotes(settings.defaultNotes ?? "");
       setIsCreateModalOpen(false);
-      setStatusMessage("Invoice created successfully as Draft.");
+      setStatusMessage(editingId ? "Invoice updated successfully." : "Invoice created successfully as Draft.");
       setTimeout(() => setStatusMessage(""), 4000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create invoice.");
+      setError(err instanceof Error ? err.message : "Could not save invoice.");
     } finally {
       setIsSubmitting(false);
     }
@@ -426,7 +474,7 @@ export function InvoicesPage() {
           data-tour="invoices-create"
           onClick={() => {
             setError("");
-            setIsCreateModalOpen(true);
+            openComposer();
           }}
           className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
         >
@@ -642,6 +690,24 @@ export function InvoicesPage() {
                           title="View / Export PDF"
                         >
                           <Download className="h-4 w-4" />
+                        </button>
+                        
+                        {invoice.status === "draft" && (
+                          <button
+                            onClick={() => openComposer(invoice)}
+                            className="p-1.5 text-muted-foreground hover:text-primary transition-colors bg-muted/30 hover:bg-muted/80 rounded-lg"
+                            title="Edit Invoice"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </button>
+                        )}
+                        
+                        <button
+                          onClick={() => deleteInvoice(invoice.id)}
+                          className="p-1.5 text-muted-foreground hover:text-rose-500 transition-colors bg-muted/30 hover:bg-rose-500/10 rounded-lg"
+                          title="Delete Invoice"
+                        >
+                          <Trash2 className="h-4 w-4" />
                         </button>
 
                         {invoice.status === "draft" && (

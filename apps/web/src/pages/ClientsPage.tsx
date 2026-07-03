@@ -11,7 +11,7 @@ import {
   DialogTitle
 } from "../components/ui/dialog";
 import { Button } from "../components/ui/button";
-import { apiGet, apiPost } from "../lib/apiClient";
+import { apiGet, apiPost, apiDelete, apiPatch } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
   Users,
@@ -33,7 +33,9 @@ import {
   UserPlus,
   ExternalLink,
   ShieldCheck,
-  Zap
+  Zap,
+  Edit3,
+  Trash2
 } from "lucide-react";
 
 const chartColors = [
@@ -159,6 +161,7 @@ export function ClientsPage() {
 
   // Form composer states
   const [clientMode, setClientMode] = useState<ClientComposerMode>("new");
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
@@ -261,13 +264,37 @@ export function ClientsPage() {
     setSourceCostType("free");
     setExpectedRevenue("");
     setSelectedLeadId("");
+    setEditingClientId(null);
     setIsSaving(false);
     setError("");
   }
 
-  function openComposer() {
+  function openComposer(clientToEdit?: any) {
     resetComposer();
+    if (clientToEdit) {
+      setClientMode("new");
+      setEditingClientId(clientToEdit.id);
+      setName(clientToEdit.name);
+      setCompanyName(clientToEdit.companyName || "");
+      setEmail(clientToEdit.email || "");
+      setPhone(clientToEdit.phone || "");
+      setSelectedSourceId(clientToEdit.sourceName === "Manual" ? MANUAL_SOURCE_ID : (sources.find(s => s.name === clientToEdit.sourceName)?.id || MANUAL_SOURCE_ID));
+      setSourceName(clientToEdit.sourceName || "Manual");
+      setSourceCostType(clientToEdit.sourceCostType || "free");
+      setExpectedRevenue(clientToEdit.totalExpectedRevenue ? String(clientToEdit.totalExpectedRevenue) : "");
+    }
     setIsComposerOpen(true);
+  }
+
+  async function deleteClient(id: string) {
+    if (!token) return;
+    if (!window.confirm("Are you sure you want to delete this client?")) return;
+    try {
+      await apiDelete(`/v1/clients/${id}`, token);
+      await loadData(token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete client.");
+    }
   }
 
   function handleComposerOpenChange(nextOpen: boolean) {
@@ -318,19 +345,35 @@ export function ClientsPage() {
         return;
       }
 
-      await apiPost(
-        "/v1/clients",
-        {
-          name,
-          companyName: companyName || undefined,
-          email: email || undefined,
-          phone: phone || undefined,
-          sourceName,
-          sourceCostType,
-          totalExpectedRevenue: expectedRevenue ? Number(expectedRevenue) : 0
-        },
-        token
-      );
+      if (editingClientId) {
+        await apiPatch(
+          `/v1/clients/${editingClientId}`,
+          {
+            name,
+            companyName: companyName || undefined,
+            email: email || undefined,
+            phone: phone || undefined,
+            sourceName,
+            sourceCostType,
+            totalExpectedRevenue: expectedRevenue ? Number(expectedRevenue) : 0
+          },
+          token
+        );
+      } else {
+        await apiPost(
+          "/v1/clients",
+          {
+            name,
+            companyName: companyName || undefined,
+            email: email || undefined,
+            phone: phone || undefined,
+            sourceName,
+            sourceCostType,
+            totalExpectedRevenue: expectedRevenue ? Number(expectedRevenue) : 0
+          },
+          token
+        );
+      }
 
       await loadData(token);
       handleComposerOpenChange(false);
@@ -372,7 +415,7 @@ export function ClientsPage() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             data-tour="clients-create"
-            onClick={openComposer}
+            onClick={() => openComposer()}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
             type="button"
           >
@@ -492,6 +535,7 @@ export function ClientsPage() {
                     <th className="px-5 py-3.5">Linked Projects</th>
                     <th className="px-5 py-3.5">Acquisition Source</th>
                     <th className="px-5 py-3.5">Financial Progress</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">
@@ -595,6 +639,26 @@ export function ClientsPage() {
                             </div>
                           </div>
                         </td>
+
+                        {/* Actions */}
+                        <td className="px-5 py-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => openComposer(client)}
+                              className="p-2 text-muted-foreground hover:text-primary transition-colors bg-muted/30 hover:bg-muted/80 rounded-lg"
+                              title="Edit Client"
+                            >
+                              <Edit3 className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => deleteClient(client.id)}
+                              className="p-2 text-muted-foreground hover:text-rose-500 transition-colors bg-muted/30 hover:bg-rose-500/10 rounded-lg"
+                              title="Delete Client"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
@@ -618,7 +682,7 @@ export function ClientsPage() {
                             </p>
                           </div>
                           <button
-                            onClick={openComposer}
+                            onClick={() => openComposer()}
                             className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 relative z-10"
                           >
                             <Plus className="h-4 w-4" /> Add First Client

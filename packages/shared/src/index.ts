@@ -41,6 +41,10 @@ export const createClientSchema = z.object({
   notes: z.string().trim().optional()
 });
 
+export const updateClientSchema = createClientSchema.partial().extend({
+  status: z.enum(["lead", "active", "archived"]).optional()
+});
+
 export const clientQualitySchema = z.enum(["new", "active", "paid"]);
 export const projectTaskStatusSchema = z.enum(["todo", "in_progress", "done"]);
 export const projectStatusSchema = z.enum(["new", "active", "on_hold", "completed", "archived"]);
@@ -57,6 +61,7 @@ export const contractAuditEventTypeSchema = z.enum(["created", "updated", "sent"
 export const moneyEntryTypeSchema = z.enum(["income", "payment", "expense", "tax", "write_off", "adjustment"]);
 export const accountingAccountTypeSchema = z.enum(["asset", "liability", "equity", "income", "expense"]);
 export const meetingStatusSchema = z.enum(["pending", "confirmed", "declined", "auto_declined", "cancelled", "completed"]);
+export const notificationTypeSchema = z.enum(["meeting_request", "contract_signed", "proposal_accepted"]);
 export const dashboardEventTypeSchema = z.enum([
   "project_deadline",
   "invoice_due",
@@ -551,6 +556,18 @@ export const meetingNotificationSchema = z.object({
   reminderSent20m: z.boolean().default(false)
 });
 
+export const platformNotificationSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.string().min(1),
+  type: notificationTypeSchema,
+  title: z.string().min(1),
+  message: z.string().min(1),
+  isRead: z.boolean().default(false),
+  createdAt: z.string().datetime(),
+  linkUrl: z.string().optional(),
+  metadata: z.record(z.unknown()).optional()
+});
+
 export const createMeetingRequestSchema = z
   .object({
     clientName: z.string().trim().min(1),
@@ -757,6 +774,7 @@ export const senderContractSigningSchema = z
     signerName: z.string().trim().min(1),
     signerEmail: z.string().trim().email(),
     typedSignature: z.string().trim().min(1),
+    drawnSignatureBase64: z.string().optional(),
     deviceFingerprint: z.string().optional(),
     consentAccepted: z.boolean()
   })
@@ -996,6 +1014,7 @@ export const imageKitSignatureRequestSchema = z.object({
 
 export type Client = z.infer<typeof clientSchema>;
 export type CreateClient = z.infer<typeof createClientSchema>;
+export type UpdateClient = z.infer<typeof updateClientSchema>;
 export type ClientSummaryItem = z.infer<typeof clientSummaryItemSchema>;
 export type ClientSummary = z.infer<typeof clientSummarySchema>;
 export type ProjectSubtask = z.infer<typeof projectSubtaskSchema>;
@@ -1022,6 +1041,7 @@ export type InvoiceDefaultsSnapshot = z.infer<typeof invoiceDefaultsSnapshotSche
 export type InvoiceSettings = z.infer<typeof invoiceSettingsSchema>;
 export type UpdateInvoiceSettings = z.infer<typeof updateInvoiceSettingsSchema>;
 export type MeetingNotification = z.infer<typeof meetingNotificationSchema>;
+export type PlatformNotification = z.infer<typeof platformNotificationSchema>;
 export type CreateMeetingRequest = z.infer<typeof createMeetingRequestSchema>;
 export type DashboardEvent = z.infer<typeof dashboardEventSchema>;
 export type DashboardMetrics = z.infer<typeof dashboardMetricsSchema>;
