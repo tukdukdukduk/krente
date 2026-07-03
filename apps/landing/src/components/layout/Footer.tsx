@@ -2,23 +2,33 @@ import { appLinks } from "../../lib/constants";
 
 export function Footer() {
   return (
-    <footer className="border-t border-line bg-surface px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mx-auto flex max-w-7xl flex-col gap-8 md:flex-row md:items-center md:justify-between">
+    <footer className="border-t border-border/80 bg-card px-4 py-14 sm:px-6 lg:px-8">
+      <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1.1fr_0.9fr]">
         <div>
           <div className="flex items-center gap-3">
             <img src="/logo.png" alt="" className="h-7 w-auto object-contain invert brightness-0" />
-            <span className="text-lg font-bold tracking-tight text-foreground">Centralee</span>
+            <span className="text-lg font-semibold tracking-[-0.02em] text-foreground">Centralee</span>
           </div>
-          <p className="mt-3 text-sm text-foreground/50 max-w-xs">The premium freelancer operating system for high-end client work.</p>
+          <p className="mt-4 max-w-md text-sm leading-6 text-foreground/64">
+            All-in-one freelance operations for client work that needs one record of demand, delivery,
+            agreements, invoicing, and follow-through.
+          </p>
+          <p className="mt-6 text-xs uppercase tracking-[0.16em] text-foreground/42">
+            Software only. Professional judgment remains with the user.
+          </p>
         </div>
-        <nav className="flex flex-wrap gap-x-8 gap-y-4 text-sm font-medium text-foreground/70" aria-label="Footer">
-          <a className="transition-colors hover:text-primary" href={appLinks.login}>Login</a>
-          <a className="transition-colors hover:text-primary" href={appLinks.signup}>Start free trial</a>
-          <a className="transition-colors hover:text-primary" href="/privacy">Privacy</a>
-          <a className="transition-colors hover:text-primary" href="/terms">Terms</a>
-          <a className="transition-colors hover:text-primary" href="/security">Security</a>
-          <a className="transition-colors hover:text-primary" href="mailto:support@centralee.com">Contact</a>
-        </nav>
+        <div className="grid gap-8 sm:grid-cols-2">
+          <nav className="flex flex-col gap-3 text-sm font-medium text-foreground/68" aria-label="Footer access">
+            <a className="transition-colors hover:text-foreground" href={appLinks.login}>Log in</a>
+            <a className="transition-colors hover:text-foreground" href={appLinks.signup}>Start free</a>
+          </nav>
+          <nav className="flex flex-col gap-3 text-sm font-medium text-foreground/68" aria-label="Footer legal">
+            <a className="transition-colors hover:text-foreground" href="/privacy">Privacy</a>
+            <a className="transition-colors hover:text-foreground" href="/terms">Terms</a>
+            <a className="transition-colors hover:text-foreground" href="/security">Security</a>
+            <a className="transition-colors hover:text-foreground" href="mailto:support@centralee.com">Contact</a>
+          </nav>
+        </div>
       </div>
     </footer>
   );

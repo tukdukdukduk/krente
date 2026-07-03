@@ -2,51 +2,67 @@ import { motion } from "framer-motion";
 import { CheckCircle2 } from "lucide-react";
 import { SectionIntro } from "../ui/SectionIntro";
 
-const steps = ["Lead", "Pipeline", "Client", "Project", "Payment"];
-const descriptions = [
-  "Capture demand before it disappears.",
-  "Qualify the work and source.",
-  "Track the relationship and value.",
-  "Deliver with tasks and deadlines.",
-  "Invoice, track, and follow up."
+const steps = [
+  {
+    title: "Lead",
+    description: "Capture the inquiry, source, and first signal before it disappears into a thread.",
+  },
+  {
+    title: "Pipeline",
+    description: "Qualify the work, estimate its value, and track what still needs a commercial decision.",
+  },
+  {
+    title: "Client",
+    description: "Promote real work into an account record with balances, notes, and active context.",
+  },
+  {
+    title: "Project",
+    description: "Deliver against a connected project record instead of rebuilding context from scratch.",
+  },
+  {
+    title: "Payment",
+    description: "Invoice, follow up, and keep recovery and visibility attached to the same operating chain.",
+  },
 ];
 
 export function Workflow() {
   return (
-    <section id="workflow" className="border-y border-line bg-background px-4 py-24 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* Decorative gradient line */}
-      <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-accent to-transparent opacity-20" />
-      
-      <div className="mx-auto max-w-7xl relative z-10">
+    <section id="workflow" className="border-b border-border/80 bg-background px-4 py-24 sm:px-6 lg:px-8 lg:py-28">
+      <div className="mx-auto max-w-7xl">
         <SectionIntro
-          title="One operating system for serious client work."
-          body="From first inquiry to final payment, each stage stays connected so you can move faster with less manual admin."
+          alignment="left"
+          title="The operating chain stays connected from first inquiry to final payment."
+          body="Centralee is designed so the business does not need a new spreadsheet, document, or inbox search every time the work changes stage."
         />
-        
-        <div className="mt-16 grid gap-4 md:grid-cols-5">
-          {steps.map((step, index) => (
-            <motion.div 
-              key={step}
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-50px" }}
-              transition={{ duration: 0.5, delay: index * 0.1 }}
-              className="relative rounded-2xl border border-line bg-surface p-6 hover:shadow-lg transition-shadow duration-300 group"
-            >
-              {/* Connector line for desktop */}
-              {index !== steps.length - 1 && (
-                <div className="hidden md:block absolute top-1/2 -right-4 w-4 h-[1px] bg-line z-0" />
-              )}
-              
-              <div className="relative z-10 flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-white shadow-[0_4px_12px_rgba(15,118,110,0.3)] transition-transform group-hover:scale-110">
-                <CheckCircle2 aria-hidden="true" className="h-5 w-5" />
-              </div>
-              <h3 className="mt-6 text-xl font-bold tracking-tight">{step}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-foreground/70">
-                {descriptions[index]}
-              </p>
-            </motion.div>
-          ))}
+
+        <div className="mt-14 grid gap-6 lg:grid-cols-[0.65fr_1.35fr]">
+          <div className="rounded-[18px] border border-border/80 bg-card px-5 py-6 sm:px-6">
+            <p className="rule-label">What changes</p>
+            <p className="mt-4 text-lg leading-8 text-foreground/72">
+              Instead of treating lead management, delivery, paperwork, and money as separate admin
+              jobs, the system keeps them in one operational sequence with shared context.
+            </p>
+          </div>
+
+          <div className="grid gap-px overflow-hidden rounded-[18px] border border-border/80 bg-border/80 md:grid-cols-5">
+            {steps.map((step, index) => (
+              <motion.article
+                key={step.title}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-40px" }}
+                transition={{ duration: 0.5, delay: index * 0.06 }}
+                className="bg-card px-5 py-6"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <CheckCircle2 aria-hidden="true" className="h-5 w-5 text-primary" />
+                  <span className="rule-label">{String(index + 1).padStart(2, "0")}</span>
+                </div>
+                <h3 className="mt-6 text-2xl tracking-[-0.03em] text-foreground">{step.title}</h3>
+                <p className="mt-3 text-sm leading-6 text-foreground/62">{step.description}</p>
+              </motion.article>
+            ))}
+          </div>
         </div>
       </div>
     </section>

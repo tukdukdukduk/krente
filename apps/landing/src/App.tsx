@@ -4,7 +4,6 @@ import { FAQ } from "./components/sections/FAQ";
 import { Features } from "./components/sections/Features";
 import { Hero } from "./components/sections/Hero";
 import { Problem } from "./components/sections/Problem";
-import { SearchCluster } from "./components/sections/SearchCluster";
 import { Workflow } from "./components/sections/Workflow";
 
 export default function App() {
@@ -13,7 +12,6 @@ export default function App() {
       <Header />
       <main>
         <Hero />
-        <SearchCluster />
         <Problem />
         <Features />
         <Workflow />

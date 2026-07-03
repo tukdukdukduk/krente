@@ -1,67 +1,51 @@
 import { motion } from "framer-motion";
 
-const problems = [
-  "Leads hiding in chat threads",
-  "Pipeline notes split across sheets",
-  "Projects disconnected from invoices",
-  "Contracts and payments tracked manually",
-  "Clients asking for the same links again",
-  "Meetings approved outside the project context"
+const frictionPoints = [
+  "Leads vanish into email and DMs before they become pipeline.",
+  "Client notes, balances, and next actions live in different places.",
+  "Project execution loses commercial context once work starts.",
+  "Contracts, invoices, and payment follow-up become side systems.",
 ];
-
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 }
-  }
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, x: -20 },
-  show: { opacity: 1, x: 0, transition: { duration: 0.5 } }
-};
 
 export function Problem() {
   return (
-    <section className="px-4 py-32 sm:px-6 lg:px-8 bg-background relative border-b border-border/50">
-      <div className="absolute top-1/2 left-0 w-[500px] h-[500px] bg-accent/5 blur-[100px] rounded-full pointer-events-none -translate-y-1/2" />
-      
-      <div className="mx-auto grid max-w-7xl gap-16 lg:grid-cols-[1.1fr_0.9fr] items-center relative z-10">
-        <motion.div 
-          initial={{ opacity: 0, y: 30 }}
+    <section className="border-b border-border/80 bg-background px-4 py-24 sm:px-6 lg:px-8 lg:py-28">
+      <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8 }}
+          viewport={{ once: true, margin: "-80px" }}
+          transition={{ duration: 0.7 }}
         >
-          <h2 className="text-4xl font-bold tracking-tight md:text-5xl leading-[1.15]">
-            Most freelancer admin is not hard.
-            <br />
-            <span className="font-normal text-foreground/40">It is just fragmented.</span>
+          <p className="rule-label">Why operations sprawl</p>
+          <h2 className="mt-5 max-w-[10ch] text-4xl leading-[1.02] tracking-[-0.04em] text-foreground md:text-5xl">
+            Freelance admin is not difficult. It is distributed.
           </h2>
-          <p className="mt-8 max-w-xl text-lg leading-relaxed text-foreground/60">
-            Most solo professionals still run their business from inbox threads, scattered notes, loose documents, and spreadsheet tabs. That breaks once you are handling multiple clients, retainers, deadlines, and overdue revenue at the same time.
-          </p>
         </motion.div>
-        
-        <motion.div 
-          variants={container}
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, margin: "-100px" }}
-          className="flex flex-col gap-6 pl-0 lg:pl-12 border-l-0 lg:border-l border-border/50"
-        >
-          {problems.map((item, index) => (
-            <motion.div 
+
+        <div className="grid gap-px overflow-hidden rounded-[16px] border border-border/80 bg-border/80">
+          {frictionPoints.map((item, index) => (
+            <motion.article
               key={item}
-              variants={itemVariants}
-              className="flex items-center gap-4 text-base font-medium text-foreground/80 group"
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-50px" }}
+              transition={{ duration: 0.55, delay: index * 0.08 }}
+              className="bg-card px-5 py-6 sm:px-6"
             >
-              <div className="w-1.5 h-1.5 rounded-full bg-accent/50 group-hover:bg-accent group-hover:scale-150 transition-all duration-300 shrink-0" />
-              <span className="group-hover:text-foreground transition-colors duration-300">{item}</span>
-            </motion.div>
+              <div className="flex items-start gap-4">
+                <span className="rule-label pt-1">0{index + 1}</span>
+                <p className="max-w-[50ch] text-[1.02rem] leading-7 text-foreground/72">{item}</p>
+              </div>
+            </motion.article>
           ))}
-        </motion.div>
+          <article className="bg-secondary px-5 py-6 sm:px-6">
+            <p className="max-w-[56ch] text-sm leading-6 text-foreground/62">
+              Centralee treats operations as one chain, from inquiry to invoice, so the business does
+              not need a separate record at each stage.
+            </p>
+          </article>
+        </div>
       </div>
     </section>
   );

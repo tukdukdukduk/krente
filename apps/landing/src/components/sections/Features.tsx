@@ -1,124 +1,115 @@
 import { motion } from "framer-motion";
 import {
-  LayoutDashboard,
-  Workflow,
-  Users,
-  FolderKanban,
   CircleDollarSign,
   FileSignature,
+  FolderKanban,
+  LayoutDashboard,
   Settings as SettingsIcon,
+  Users,
+  Workflow,
 } from "lucide-react";
 import { SectionIntro } from "../ui/SectionIntro";
 
 const suites = [
   {
     title: "Command center",
-    description: "Your operational hub for urgent items, deadlines, and core business metrics.",
+    description: "Urgent items, calendar pressure, reminders, and the numbers that tell you which commercial tasks need attention next.",
     modules: ["Dashboard", "Calendar", "Reminders"],
-    icon: LayoutDashboard
+    icon: LayoutDashboard,
   },
   {
     title: "Growth",
-    description: "Capture leads, track source quality, and move work through the pipeline.",
+    description: "Lead capture, source quality, and pipeline movement without losing what brought the work in.",
     modules: ["Leads", "Pipeline", "Acquisition"],
-    icon: Workflow
+    icon: Workflow,
   },
   {
     title: "Client operations",
-    description: "Manage relationships, track outstanding balances, and monitor client quality.",
+    description: "Relationship history, balances, and active account context for people paying you to deliver.",
     modules: ["CRM", "Clients", "Balances"],
-    icon: Users
+    icon: Users,
   },
   {
     title: "Delivery",
-    description: "Structure client-linked projects with tracked hours, tasks, and subtasks.",
+    description: "Project records, tasks, subtasks, and portals tied back to the client and agreement record.",
     modules: ["Projects", "Tasks", "Portals"],
-    icon: FolderKanban
+    icon: FolderKanban,
   },
   {
     title: "Money",
-    description: "Draft invoices, handle payment methods, and monitor overdue targets.",
+    description: "Invoices, payment methods, due dates, overdue follow-through, and visibility into incoming cash.",
     modules: ["Invoices", "Payments", "Targets"],
-    icon: CircleDollarSign
+    icon: CircleDollarSign,
   },
   {
     title: "Agreements",
-    description: "Prepare professional proposals, contracts, and schedule client meetings.",
+    description: "Proposals, contracts, and meetings kept inside the operating chain instead of stored as isolated documents.",
     modules: ["Proposals", "Contracts", "Meetings"],
-    icon: FileSignature
+    icon: FileSignature,
   },
   {
     title: "Workspace",
-    description: "Configure identity, billing details, invoice defaults, and taxes.",
+    description: "Identity, billing defaults, tax settings, and the background rules that make client operations consistent.",
     modules: ["Settings", "Defaults", "Taxes"],
-    icon: SettingsIcon
-  }
+    icon: SettingsIcon,
+  },
 ];
-
-const container = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 }
-  }
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5 } }
-};
 
 export function Features() {
   return (
-    <section id="features" className="px-4 py-32 sm:px-6 lg:px-8 bg-background relative overflow-hidden">
-      {/* Background glow for Midnight Galaxy theme */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-primary/5 rounded-full blur-[120px] pointer-events-none" />
-      
-      <div className="mx-auto max-w-7xl relative z-10">
+    <section id="features" className="border-b border-border/80 bg-card px-4 py-24 sm:px-6 lg:px-8 lg:py-28">
+      <div className="mx-auto max-w-7xl">
         <SectionIntro
-          title="Built around the full freelancer operating chain."
-          body="Each suite maps to a real commercial workflow: acquisition, client management, delivery, agreements, and money."
+          alignment="left"
+          title="Every suite maps to a real operational responsibility."
+          body="Centralee is structured around what freelance businesses actually have to run: demand, delivery, agreements, money, and the settings that hold the system together."
         />
-        
-        <motion.div 
-          variants={container}
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, margin: "-100px" }}
-          className="mt-24 grid gap-x-8 gap-y-16 md:grid-cols-2 xl:grid-cols-3"
-        >
+
+        <div className="mt-14 grid gap-px overflow-hidden rounded-[18px] border border-border/80 bg-border/80 lg:grid-cols-[1.2fr_0.8fr_0.8fr]">
           {suites.map((suite, index) => {
             const Icon = suite.icon;
+            const featured = index === 0;
 
             return (
               <motion.article
-                variants={itemVariants}
-                className={`group flex flex-col ${index === 0 ? "md:col-span-2 xl:col-span-1 xl:row-span-2" : ""}`}
                 key={suite.title}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-60px" }}
+                transition={{ duration: 0.55, delay: index * 0.05 }}
+                className={`flex h-full flex-col bg-background px-5 py-6 sm:px-6 ${
+                  featured ? "lg:row-span-2 lg:min-h-[340px]" : ""
+                }`}
               >
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-card group-hover:bg-primary transition-colors duration-300">
-                    <Icon aria-hidden="true" className="h-5 w-5 text-primary group-hover:text-primary-foreground transition-colors duration-300" />
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-[12px] border border-border/80 bg-card">
+                    <Icon aria-hidden="true" className="h-[18px] w-[18px] text-primary" />
                   </div>
-                  <h3 className="text-2xl font-bold tracking-tight text-foreground">{suite.title}</h3>
+                  <span className="rule-label">{String(index + 1).padStart(2, "0")}</span>
                 </div>
-                
-                <p className="text-base leading-relaxed text-foreground/60 mb-6">{suite.description}</p>
-                
-                <div className="mt-auto flex flex-wrap gap-2">
-                  {suite.modules.map((module) => (
-                    <span 
-                      className="px-3 py-1 text-xs font-medium tracking-wide uppercase text-accent bg-accent/10 rounded-full" 
-                      key={module}
-                    >
-                      {module}
-                    </span>
-                  ))}
+                <h3 className="mt-7 text-2xl leading-tight tracking-[-0.03em] text-foreground">
+                  {suite.title}
+                </h3>
+                <p className="mt-3 max-w-[32ch] text-[0.98rem] leading-7 text-foreground/64">
+                  {suite.description}
+                </p>
+                <div className="mt-auto pt-6">
+                  <div className="editorial-rule mb-5" />
+                  <div className="flex flex-wrap gap-2">
+                    {suite.modules.map((module) => (
+                      <span
+                        key={module}
+                        className="rounded-[10px] border border-border/80 bg-card px-3 py-1.5 text-xs font-medium uppercase tracking-[0.12em] text-foreground/56"
+                      >
+                        {module}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </motion.article>
             );
           })}
-        </motion.div>
+        </div>
       </div>
     </section>
   );

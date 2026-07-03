@@ -14,7 +14,7 @@ export function SectionIntro({ title, body, alignment = "center" }: SectionIntro
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-100px" }}
         transition={{ duration: 0.6 }}
-        className="text-3xl font-semibold tracking-tight text-foreground md:text-5xl"
+        className="text-3xl font-semibold leading-[1.05] tracking-[-0.03em] text-foreground md:text-5xl"
       >
         {title}
       </motion.h2>
@@ -24,7 +24,7 @@ export function SectionIntro({ title, body, alignment = "center" }: SectionIntro
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: "-100px" }}
           transition={{ duration: 0.6, delay: 0.1 }}
-          className={`mt-5 max-w-2xl text-lg leading-relaxed text-foreground/70 ${alignment === "center" ? "mx-auto" : ""}`}
+          className={`mt-5 max-w-2xl text-[1.02rem] leading-7 text-foreground/66 ${alignment === "center" ? "mx-auto" : ""}`}
         >
           {body}
         </motion.p>
