@@ -4,34 +4,33 @@
 
 @layer base {
   :root {
-    /* Midnight Galaxy Theme */
-    --background: 255 30% 6%;
+    --background: 212 36% 8%;
     --foreground: 210 40% 98%;
 
-    --card: 255 30% 9%;
+    --card: 212 30% 11%;
     --card-foreground: 210 40% 98%;
 
-    --popover: 255 30% 9%;
+    --popover: 212 30% 11%;
     --popover-foreground: 210 40% 98%;
 
-    --primary: 260 100% 65%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 158 63% 60%;
+    --primary-foreground: 210 40% 8%;
 
-    --secondary: 255 25% 15%;
+    --secondary: 213 27% 15%;
     --secondary-foreground: 210 40% 98%;
 
-    --muted: 255 25% 15%;
+    --muted: 213 27% 15%;
     --muted-foreground: 215 20.2% 65.1%;
 
-    --accent: 320 100% 60%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 199 84% 69%;
+    --accent-foreground: 210 40% 8%;
 
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 255 25% 15%;
-    --input: 255 25% 15%;
-    --ring: 260 100% 65%;
+    --border: 214 27% 18%;
+    --input: 214 27% 18%;
+    --ring: 158 63% 60%;
 
     --radius: 0.5rem;
   }
@@ -52,7 +51,6 @@
   }
 }
 
-/* Premium utility classes */
 @layer utilities {
   .bg-grid-pattern {
     background-image: linear-gradient(to right, hsl(var(--border)) 1px, transparent 1px),

@@ -1,0 +1,587 @@
+{
+  "generatedAt": "2026-07-03T14:44:17.627Z",
+  "groups": [
+    {
+      "key": "product",
+      "title": "Product",
+      "description": "Core product and feature pages for serious freelancers.",
+      "pages": [
+        {
+          "slug": "/product",
+          "title": "Freelance Business Management Software"
+        },
+        {
+          "slug": "/product/crm",
+          "title": "Freelance CRM Software"
+        },
+        {
+          "slug": "/product/lead-capture",
+          "title": "Lead Capture for Freelancers"
+        },
+        {
+          "slug": "/product/invoices",
+          "title": "Invoice Software for Freelancers"
+        },
+        {
+          "slug": "/product/contracts",
+          "title": "Contract Software for Freelancers"
+        },
+        {
+          "slug": "/product/project-tracking",
+          "title": "Project Management for Freelancers"
+        },
+        {
+          "slug": "/product/money-tracking",
+          "title": "Freelance Income Tracking"
+        },
+        {
+          "slug": "/product/payments",
+          "title": "Payment Tracking for Freelancers"
+        },
+        {
+          "slug": "/product/meetings",
+          "title": "Meeting Management for Freelancers"
+        },
+        {
+          "slug": "/product/client-links",
+          "title": "Client Portal Links for Freelancers"
+        },
+        {
+          "slug": "/product/email-communication",
+          "title": "Email Communication for Freelancers"
+        },
+        {
+          "slug": "/product/proposals",
+          "title": "Proposal Software for Freelancers"
+        },
+        {
+          "slug": "/product/retainers",
+          "title": "Retainer Management Software"
+        }
+      ]
+    },
+    {
+      "key": "solutions",
+      "title": "Solutions",
+      "description": "Persona pages for high-value solo professionals and solo agencies.",
+      "pages": [
+        {
+          "slug": "/solutions",
+          "title": "Freelancer Solutions"
+        },
+        {
+          "slug": "/solutions/consultants",
+          "title": "Client Management Software for Consultants"
+        },
+        {
+          "slug": "/solutions/freelance-developers",
+          "title": "Freelance Developer CRM and Operations"
+        },
+        {
+          "slug": "/solutions/designers",
+          "title": "Design Business Software for Freelancers"
+        },
+        {
+          "slug": "/solutions/marketers",
+          "title": "Marketing Consultant Workflow Software"
+        },
+        {
+          "slug": "/solutions/copywriters",
+          "title": "Copywriter Client Management Software"
+        },
+        {
+          "slug": "/solutions/fractional-operators",
+          "title": "Business Management for Fractional Operators"
+        },
+        {
+          "slug": "/solutions/solo-agencies",
+          "title": "Solo Agency Management Software"
+        }
+      ]
+    },
+    {
+      "key": "use-cases",
+      "title": "Use Cases",
+      "description": "Operational pages around high-intent workflows.",
+      "pages": [
+        {
+          "slug": "/use-cases",
+          "title": "Freelancer Use Cases"
+        },
+        {
+          "slug": "/use-cases/retainer-management",
+          "title": "Retainer Management for Freelancers"
+        },
+        {
+          "slug": "/use-cases/client-onboarding",
+          "title": "Client Onboarding Software for Consultants"
+        },
+        {
+          "slug": "/use-cases/proposal-to-payment",
+          "title": "Proposal to Payment Workflow"
+        },
+        {
+          "slug": "/use-cases/freelance-agency-ops",
+          "title": "Freelance Agency Operating System"
+        },
+        {
+          "slug": "/use-cases/consultant-workflow-automation",
+          "title": "Consultant Client Workflow Automation"
+        },
+        {
+          "slug": "/use-cases/global-freelancer-ops",
+          "title": "Global Freelancer Business Management"
+        },
+        {
+          "slug": "/use-cases/high-ticket-client-management",
+          "title": "High-Ticket Client Management Software"
+        }
+      ]
+    },
+    {
+      "key": "compare",
+      "title": "Comparisons",
+      "description": "Commercial comparison pages for active tool evaluators.",
+      "pages": [
+        {
+          "slug": "/compare",
+          "title": "Centralee Comparisons"
+        },
+        {
+          "slug": "/compare/honeybook-alternatives",
+          "title": "HoneyBook Alternatives"
+        },
+        {
+          "slug": "/compare/moxie-alternatives",
+          "title": "Moxie Alternatives"
+        },
+        {
+          "slug": "/compare/bonsai-alternatives",
+          "title": "Bonsai Alternatives"
+        },
+        {
+          "slug": "/compare/plutio-alternatives",
+          "title": "Plutio Alternatives"
+        },
+        {
+          "slug": "/compare/indy-alternatives",
+          "title": "Indy Alternatives"
+        },
+        {
+          "slug": "/compare/dubsado-alternatives",
+          "title": "Dubsado Alternatives"
+        },
+        {
+          "slug": "/compare/freelancer-crm-software",
+          "title": "Best CRM Software for Freelancers"
+        },
+        {
+          "slug": "/compare/bonsai-vs-honeybook-vs-dubsado",
+          "title": "Bonsai vs HoneyBook vs Dubsado"
+        }
+      ]
+    },
+    {
+      "key": "resources",
+      "title": "Resources",
+      "description": "Top-of-funnel educational pages and evergreen content.",
+      "pages": [
+        {
+          "slug": "/resources",
+          "title": "Freelancer Resources"
+        },
+        {
+          "slug": "/resources/billable-hours-calculator",
+          "title": "Billable Hours Calculator"
+        },
+        {
+          "slug": "/resources/freelance-business-workflow-template",
+          "title": "Freelance Business Workflow Template"
+        },
+        {
+          "slug": "/resources/client-onboarding-checklist",
+          "title": "Freelance Client Onboarding Checklist"
+        },
+        {
+          "slug": "/resources/track-income-and-expenses",
+          "title": "How to Track Freelance Income and Expenses"
+        },
+        {
+          "slug": "/resources/manage-freelance-clients",
+          "title": "How to Manage Freelance Clients"
+        },
+        {
+          "slug": "/resources/run-freelance-business-like-agency",
+          "title": "How to Run a Freelance Business Like an Agency"
+        },
+        {
+          "slug": "/resources/consultant-client-workflow",
+          "title": "Consultant Client Workflow Guide"
+        },
+        {
+          "slug": "/resources/retainer-pricing-guide",
+          "title": "Retainer Pricing Guide"
+        }
+      ]
+    },
+    {
+      "key": "templates",
+      "title": "Templates",
+      "description": "Template-style pages mapped to SEO demand and product fit.",
+      "pages": [
+        {
+          "slug": "/templates",
+          "title": "Freelance Templates"
+        },
+        {
+          "slug": "/templates/freelance-contract-template",
+          "title": "Freelance Contract Template"
+        },
+        {
+          "slug": "/templates/freelance-proposal-template",
+          "title": "Freelance Proposal Template"
+        },
+        {
+          "slug": "/templates/freelance-invoice-template",
+          "title": "Freelance Invoice Template"
+        },
+        {
+          "slug": "/templates/client-onboarding-template",
+          "title": "Client Onboarding Template"
+        },
+        {
+          "slug": "/templates/change-order-template",
+          "title": "Change Order Template"
+        },
+        {
+          "slug": "/templates/retainer-agreement-template",
+          "title": "Retainer Agreement Template"
+        },
+        {
+          "slug": "/templates/statement-of-work-template",
+          "title": "Statement of Work Template"
+        },
+        {
+          "slug": "/templates/project-kickoff-template",
+          "title": "Project Kickoff Template"
+        },
+        {
+          "slug": "/templates/client-portal-template",
+          "title": "Client Portal Template"
+        }
+      ]
+    },
+    {
+      "key": "guides",
+      "title": "Guides",
+      "description": "Longer-form evergreen pages for operational education.",
+      "pages": [
+        {
+          "slug": "/guides",
+          "title": "Freelancer Guides"
+        },
+        {
+          "slug": "/guides/freelance-crm-guide",
+          "title": "Freelance CRM Guide"
+        },
+        {
+          "slug": "/guides/client-management-guide",
+          "title": "Client Management Guide for Freelancers"
+        },
+        {
+          "slug": "/guides/consulting-retainer-guide",
+          "title": "B2B Consulting Retainer Guide"
+        },
+        {
+          "slug": "/guides/fractional-operator-systems",
+          "title": "Systems for Fractional Operators"
+        },
+        {
+          "slug": "/guides/freelance-agency-systems",
+          "title": "Solo Agency Systems Guide"
+        },
+        {
+          "slug": "/guides/scope-creep-prevention",
+          "title": "Scope Creep Prevention Guide"
+        }
+      ]
+    },
+    {
+      "key": "company",
+      "title": "Company",
+      "description": "Core utility and trust pages linked in the landing footer.",
+      "pages": [
+        {
+          "slug": "/pricing",
+          "title": "Centralee Pricing"
+        },
+        {
+          "slug": "/privacy",
+          "title": "Centralee Privacy"
+        },
+        {
+          "slug": "/terms",
+          "title": "Centralee Terms"
+        },
+        {
+          "slug": "/security",
+          "title": "Centralee Security"
+        }
+      ]
+    }
+  ],
+  "featuredHomeLinks": [
+    {
+      "slug": "/product",
+      "title": "Freelance Business Management Software",
+      "summary": "Run your CRM, projects, invoices, contracts, meetings, and client operations from one calm freelancer workspace.",
+      "group": "product",
+      "keywords": [
+        "freelance business management software",
+        "freelance operating system",
+        "all-in-one freelancer platform"
+      ],
+      "bullets": [
+        "Freelance Business Management Software should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about freelance business management software?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need freelance business management software that keeps the real operational chain intact from inquiry to payment.",
+        "Run your CRM, projects, invoices, contracts, meetings, and client operations from one calm freelancer workspace. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    },
+    {
+      "slug": "/product/crm",
+      "title": "Freelance CRM Software",
+      "summary": "Track leads, active clients, pipeline stages, notes, balances, and next steps without scattered spreadsheets.",
+      "group": "product",
+      "keywords": [],
+      "bullets": [
+        "Freelance CRM Software should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about freelance crm software?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need freelance crm software that keeps the real operational chain intact from inquiry to payment.",
+        "Track leads, active clients, pipeline stages, notes, balances, and next steps without scattered spreadsheets. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    },
+    {
+      "slug": "/solutions/consultants",
+      "title": "Client Management Software for Consultants",
+      "summary": "Run discovery, onboarding, retainers, invoices, and client delivery in one operating system for consultants.",
+      "group": "solutions",
+      "keywords": [],
+      "bullets": [
+        "Client Management Software for Consultants should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about client management software for consultants?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need client management software for consultants that keeps the real operational chain intact from inquiry to payment.",
+        "Run discovery, onboarding, retainers, invoices, and client delivery in one operating system for consultants. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    },
+    {
+      "slug": "/solutions/freelance-developers",
+      "title": "Freelance Developer CRM and Operations",
+      "summary": "Manage software projects, change requests, scope, invoices, and client updates without chaos.",
+      "group": "solutions",
+      "keywords": [],
+      "bullets": [
+        "Freelance Developer CRM and Operations should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about freelance developer crm and operations?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need freelance developer crm and operations that keeps the real operational chain intact from inquiry to payment.",
+        "Manage software projects, change requests, scope, invoices, and client updates without chaos. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    },
+    {
+      "slug": "/use-cases/retainer-management",
+      "title": "Retainer Management for Freelancers",
+      "summary": "Track ongoing scopes, monthly delivery, hours, and recurring invoices for retainer clients.",
+      "group": "use-cases",
+      "keywords": [],
+      "bullets": [
+        "Retainer Management for Freelancers should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about retainer management for freelancers?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need retainer management for freelancers that keeps the real operational chain intact from inquiry to payment.",
+        "Track ongoing scopes, monthly delivery, hours, and recurring invoices for retainer clients. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    },
+    {
+      "slug": "/compare/honeybook-alternatives",
+      "title": "HoneyBook Alternatives",
+      "summary": "Evaluate quieter, workflow-first alternatives for serious freelancers and solo agencies.",
+      "group": "compare",
+      "keywords": [],
+      "bullets": [
+        "HoneyBook Alternatives should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about honeybook alternatives?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need honeybook alternatives that keeps the real operational chain intact from inquiry to payment.",
+        "Evaluate quieter, workflow-first alternatives for serious freelancers and solo agencies. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    },
+    {
+      "slug": "/templates/freelance-contract-template",
+      "title": "Freelance Contract Template",
+      "summary": "A contract template structure covering scope, payment terms, IP, revisions, and termination.",
+      "group": "templates",
+      "keywords": [],
+      "bullets": [
+        "Freelance Contract Template should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about freelance contract template?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need freelance contract template that keeps the real operational chain intact from inquiry to payment.",
+        "A contract template structure covering scope, payment terms, IP, revisions, and termination. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    },
+    {
+      "slug": "/resources/billable-hours-calculator",
+      "title": "Billable Hours Calculator",
+      "summary": "Estimate required billable output, client capacity, and workload targets for your freelance business.",
+      "group": "resources",
+      "keywords": [],
+      "bullets": [
+        "Billable Hours Calculator should reduce admin time, not create another dashboard to babysit.",
+        "Serious freelancers need one place for lead context, delivery details, approvals, and billing visibility.",
+        "Centralee is positioned for B2B solo professionals who want dependable systems without enterprise bloat."
+      ],
+      "faqs": [
+        {
+          "question": "Who should care about billable hours calculator?",
+          "answer": "Consultants, developers, designers, marketers, fractional operators, and solo agencies managing multiple active client relationships."
+        },
+        {
+          "question": "Why not just keep using spreadsheets and inbox search?",
+          "answer": "Those tools break once you are handling several retainers, multiple stages of work, overdue invoices, approvals, and recurring project communication."
+        },
+        {
+          "question": "How does Centralee fit in?",
+          "answer": "Centralee is meant to centralize operational context so your sales, client, delivery, and money workflows stay connected."
+        }
+      ],
+      "body": [
+        "Serious freelancers do not need more scattered tools. They need billable hours calculator that keeps the real operational chain intact from inquiry to payment.",
+        "Estimate required billable output, client capacity, and workload targets for your freelance business. This matters most when a solo operator is juggling several clients, recurring retainers, and fast-moving delivery work at the same time.",
+        "The best operating systems remove re-entry, reduce follow-up friction, and make the current state of a client relationship obvious within seconds."
+      ]
+    }
+  ]
+}
