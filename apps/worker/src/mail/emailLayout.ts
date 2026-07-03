@@ -142,7 +142,7 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
 export const AUTH_FOOTER_HTML = `
   If you did not request this, you can ignore this email. No changes will be made to your account.
   <div class="footer-links">
-    <a href="https://app.centralee.com/support">Support</a> &nbsp;|&nbsp; <a href="https://app.centralee.com/security">Security</a>
+    <a href="mailto:support@centralee.com">Support</a> &nbsp;|&nbsp; <a href="https://centralee.com/security">Security</a>
   </div>
 `;
 
