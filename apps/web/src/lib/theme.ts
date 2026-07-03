@@ -129,6 +129,84 @@ export const predefinedThemes: AppTheme[] = [
       input: "20 5.9% 90%",
       ring: "24 9.8% 10%"
     }
+  },
+  {
+    id: "amoled-black",
+    name: "AMOLED Black",
+    mode: "dark",
+    variables: {
+      background: "0 0% 0%",
+      foreground: "0 0% 98%",
+      card: "0 0% 4%",
+      "card-foreground": "0 0% 98%",
+      popover: "0 0% 4%",
+      "popover-foreground": "0 0% 98%",
+      primary: "0 0% 98%",
+      "primary-foreground": "0 0% 0%",
+      secondary: "0 0% 12%",
+      "secondary-foreground": "0 0% 98%",
+      muted: "0 0% 12%",
+      "muted-foreground": "0 0% 63%",
+      accent: "0 0% 12%",
+      "accent-foreground": "0 0% 98%",
+      destructive: "0 62.8% 30.6%",
+      "destructive-foreground": "0 0% 98%",
+      border: "0 0% 12%",
+      input: "0 0% 12%",
+      ring: "0 0% 98%"
+    }
+  },
+  {
+    id: "cyberpunk",
+    name: "Cyberpunk Neon",
+    mode: "dark",
+    variables: {
+      background: "280 40% 10%",
+      foreground: "300 20% 95%",
+      card: "280 40% 14%",
+      "card-foreground": "300 20% 95%",
+      popover: "280 40% 14%",
+      "popover-foreground": "300 20% 95%",
+      primary: "315 100% 50%",
+      "primary-foreground": "280 40% 10%",
+      secondary: "185 100% 50%",
+      "secondary-foreground": "280 40% 10%",
+      muted: "280 30% 20%",
+      "muted-foreground": "300 10% 70%",
+      accent: "45 100% 50%",
+      "accent-foreground": "280 40% 10%",
+      destructive: "0 100% 50%",
+      "destructive-foreground": "0 0% 100%",
+      border: "315 50% 30%",
+      input: "280 30% 20%",
+      ring: "315 100% 50%"
+    }
+  },
+  {
+    id: "nordic-ice",
+    name: "Nordic Ice",
+    mode: "light",
+    variables: {
+      background: "210 33% 99%",
+      foreground: "214 32% 19%",
+      card: "0 0% 100%",
+      "card-foreground": "214 32% 19%",
+      popover: "0 0% 100%",
+      "popover-foreground": "214 32% 19%",
+      primary: "221 83% 53%",
+      "primary-foreground": "210 40% 98%",
+      secondary: "210 40% 96%",
+      "secondary-foreground": "222 47% 11%",
+      muted: "210 40% 96%",
+      "muted-foreground": "215 16% 47%",
+      accent: "210 40% 96%",
+      "accent-foreground": "222 47% 11%",
+      destructive: "0 84% 60%",
+      "destructive-foreground": "210 40% 98%",
+      border: "214 32% 91%",
+      input: "214 32% 91%",
+      ring: "221 83% 53%"
+    }
   }
 ];
 
