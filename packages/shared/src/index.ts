@@ -673,7 +673,7 @@ export const contractSignatureCertificateSchema = z.object({
   signedAt: z.string().datetime(),
   ipAddress: z.string().min(1),
   userAgent: z.string().min(1),
-  contentHash: z.string().min(1),
+  contentHash: z.string(),
   signatureHash: z.string().min(1),
   auditHash: z.string().min(1),
   drawnSignatureBase64: z.string().optional(),

@@ -2528,9 +2528,11 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const now = new Date().toISOString();
       const previousHash = contract.auditTrail.at(-1)?.hash;
 
+      const activeContentHash = contract.contentHash || await sha256Hex(contract.content);
+
       const signatureHash = await sha256Hex(JSON.stringify({
         contractId: contract.id,
-        contentHash: contract.contentHash || "",
+        contentHash: activeContentHash,
         signerName: input.signerName,
         signerEmail: input.signerEmail,
         typedSignature: input.typedSignature,
@@ -2562,7 +2564,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           signedAt: now,
           ipAddress: metadata.ipAddress,
           userAgent: metadata.userAgent,
-          contentHash: contract.contentHash || "",
+          contentHash: activeContentHash,
           signatureHash,
           auditHash: signedEvent.hash,
           typedSignature: input.typedSignature,

@@ -655,7 +655,20 @@ export async function routeGrowthRequest(
 
     if (url.pathname === "/v1/contracts") {
       if (request.method === "GET") {
-        return jsonResponse((await store.listContracts(workspaceId)).map((contract) => contractSchema.parse(contract)));
+        try {
+          const contracts = await store.listContracts(workspaceId);
+          return jsonResponse(contracts.map((contract) => {
+            const parsed = contractSchema.safeParse(contract);
+            if (!parsed.success) {
+              console.error("Zod validation error for contract", contract.id, parsed.error);
+              throw new Error("Validation error");
+            }
+            return parsed.data;
+          }));
+        } catch (err: any) {
+          console.error("Failed to parse contracts:", err);
+          return errorResponse("validation_error", "Failed to parse contracts.", 500);
+        }
       }
 
       if (request.method === "POST") {
