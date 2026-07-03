@@ -34,6 +34,7 @@ export function AccountPage() {
   const [newEmail, setNewEmail] = useState("");
 
   const providers = firebaseUser?.providerData.map(p => p.providerId) || [];
+  const googleProvider = firebaseUser?.providerData.find(p => p.providerId === "google.com");
   const hasGoogleLinked = providers.includes("google.com");
   const hasPasswordLinked = providers.includes("password");
 
@@ -283,7 +284,7 @@ export function AccountPage() {
       )}
 
       <div className="grid gap-8 lg:grid-cols-3">
-        <div className="lg:col-span-1 space-y-6">
+        <div className="lg:col-span-1 space-y-6 lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm flex flex-col items-center text-center">
             <h3 className="font-bold text-base text-foreground flex items-center gap-2 w-full justify-center mb-6">
               <ImageIcon className="h-5 w-5 text-primary" /> Profile Picture
@@ -433,7 +434,7 @@ export function AccountPage() {
                     <div>
                       <p className="text-sm font-bold text-foreground">Google Account</p>
                       <p className="text-xs text-muted-foreground">
-                        {hasGoogleLinked ? "Connected" : "Not connected"}
+                        {hasGoogleLinked ? (googleProvider?.email || "Connected") : "Not connected"}
                       </p>
                     </div>
                   </div>
