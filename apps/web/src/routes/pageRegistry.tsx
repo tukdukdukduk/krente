@@ -13,7 +13,9 @@ const ContractsPage = lazy(() => import("../pages/ContractsPage").then((m) => ({
 const PaymentsPage = lazy(() => import("../pages/PaymentsPage").then((m) => ({ default: m.PaymentsPage })));
 const SettingsPage = lazy(() => import("../pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
-export const pageRegistry: Record<AppRoutePath, ComponentType> = {
+const ThemePage = lazy(() => import("../pages/ThemePage").then((m) => ({ default: m.ThemePage })));
+
+export const pageRegistry: Record<AppRoutePath | "/theme", ComponentType> = {
   "/dashboard": DashboardPage,
   "/crm": CrmPage,
   "/pipeline": PipelinePage,
@@ -24,5 +26,6 @@ export const pageRegistry: Record<AppRoutePath, ComponentType> = {
   "/invoices": InvoicesPage,
   "/contracts": ContractsPage,
   "/payments": PaymentsPage,
-  "/settings": SettingsPage
+  "/settings": SettingsPage,
+  "/theme": ThemePage
 };

@@ -113,7 +113,7 @@ export function AppLayout() {
               <DropdownMenuItem render={<Link to="/settings" />}>
                 Settings
               </DropdownMenuItem>
-              <DropdownMenuItem>
+              <DropdownMenuItem render={<Link to="/theme" />}>
                 Theme
               </DropdownMenuItem>
               <DropdownMenuSeparator />

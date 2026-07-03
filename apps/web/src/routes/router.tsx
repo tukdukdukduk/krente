@@ -79,14 +79,20 @@ export const router = createBrowserRouter([
       // Authenticated app shell
       {
         element: <AppLayout />,
-        children: appRoutes.map((route) => {
-          const Page = pageRegistry[route.path];
+        children: [
+          ...appRoutes.map((route) => {
+            const Page = pageRegistry[route.path];
 
-          return {
-            path: route.path.slice(1),
-            element: withSuspense(createElement(Page))
-          };
-        })
+            return {
+              path: route.path.slice(1),
+              element: withSuspense(createElement(Page))
+            };
+          }),
+          {
+            path: "theme",
+            element: withSuspense(createElement(pageRegistry["/theme"]))
+          }
+        ]
       },
 
       { path: "*", element: <NotFoundPage /> }

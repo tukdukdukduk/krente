@@ -4,6 +4,7 @@ import { AuthProvider } from "../auth/AuthProvider";
 import { MarketingLandingPage } from "../pages/MarketingLandingPage";
 import { isMarketingHostname } from "../routes/hostMode";
 import { router } from "../routes/router";
+import { ThemeProvider } from "../components/ThemeProvider";
 
 const queryClient = new QueryClient();
 const marketingRouter = createBrowserRouter([{ path: "*", element: <MarketingLandingPage /> }]);
@@ -19,9 +20,11 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
