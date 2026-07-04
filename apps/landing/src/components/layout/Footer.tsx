@@ -6,7 +6,9 @@ export function Footer() {
       <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1.1fr_0.9fr]">
         <div>
           <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="" className="h-7 w-auto object-contain invert brightness-0" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground shadow-sm">
+              <img src="/logo.png" alt="" className="h-7 w-7 object-contain" />
+            </span>
             <span className="text-lg font-semibold tracking-[-0.02em] text-foreground">Centralee</span>
           </div>
           <p className="mt-4 max-w-md text-sm leading-6 text-foreground/64">

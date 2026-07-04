@@ -6,7 +6,9 @@ export function Header() {
     <header className="sticky top-0 z-50 border-b border-border/80 bg-background/88 backdrop-blur-md">
       <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <a className="flex items-center gap-3 transition-opacity hover:opacity-80" href="#top" aria-label="Centralee home">
-          <img src="/logo.png" alt="" className="h-7 w-auto object-contain invert brightness-0" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-foreground shadow-sm">
+            <img src="/logo.png" alt="" className="h-7 w-7 object-contain" />
+          </span>
           <span className="text-lg font-semibold tracking-[-0.02em] text-foreground">Centralee</span>
         </a>
         <div className="flex items-center gap-4">
