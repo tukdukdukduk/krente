@@ -19,10 +19,16 @@ export function Footer() {
         </div>
         <div className="grid gap-8 sm:grid-cols-2">
           <nav className="flex flex-col gap-3 text-sm font-medium text-foreground/68" aria-label="Footer access">
+            <a className="transition-colors hover:text-foreground" href="/product/">Product</a>
+            <a className="transition-colors hover:text-foreground" href="/solutions/">Solutions</a>
+            <a className="transition-colors hover:text-foreground" href="/compare/">Compare</a>
+            <a className="transition-colors hover:text-foreground" href="/pricing/">Pricing</a>
             <a className="transition-colors hover:text-foreground" href={appLinks.login}>Log in</a>
             <a className="transition-colors hover:text-foreground" href={appLinks.signup}>Start free</a>
           </nav>
           <nav className="flex flex-col gap-3 text-sm font-medium text-foreground/68" aria-label="Footer legal">
+            <a className="transition-colors hover:text-foreground" href="/about/">About</a>
+            <a className="transition-colors hover:text-foreground" href="/contact/">Contact</a>
             <a className="transition-colors hover:text-foreground" href="/privacy">Privacy</a>
             <a className="transition-colors hover:text-foreground" href="/terms">Terms</a>
             <a className="transition-colors hover:text-foreground" href="/security">Security</a>

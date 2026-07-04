@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-03T16:54:53.116Z",
+  "generatedAt": "2026-07-04T09:04:05.020Z",
   "groups": [
     {
       "key": "product",
@@ -379,6 +379,16 @@
           "slug": "/pricing",
           "title": "Centralee Pricing",
           "summary": "Simple pricing language for a freelancer operating system built around serious solo work."
+        },
+        {
+          "slug": "/about",
+          "title": "About Centralee",
+          "summary": "Learn what Centralee is, who it serves, and how it positions itself in freelancer operations software."
+        },
+        {
+          "slug": "/contact",
+          "title": "Contact Centralee",
+          "summary": "Reach Centralee support for product, account, and general questions."
         },
         {
           "slug": "/privacy",

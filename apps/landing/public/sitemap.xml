@@ -326,6 +326,16 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://centralee.com/about</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/contact</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://centralee.com/privacy</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>

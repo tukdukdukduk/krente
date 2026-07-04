@@ -9,6 +9,15 @@ export function Header() {
           <img src="/logo.png" alt="" className="h-7 w-auto object-contain invert brightness-0" />
           <span className="text-lg font-semibold tracking-[-0.02em] text-foreground">Centralee</span>
         </a>
+        <nav className="hidden items-center gap-6 text-sm font-medium text-foreground/64 lg:flex" aria-label="Primary">
+          <a className="transition-colors hover:text-foreground" href="/product/">Product</a>
+          <a className="transition-colors hover:text-foreground" href="/solutions/">Solutions</a>
+          <a className="transition-colors hover:text-foreground" href="/compare/">Compare</a>
+          <a className="transition-colors hover:text-foreground" href="/resources/">Resources</a>
+          <a className="transition-colors hover:text-foreground" href="/pricing/">Pricing</a>
+          <a className="transition-colors hover:text-foreground" href="/about/">About</a>
+          <a className="transition-colors hover:text-foreground" href="/contact/">Contact</a>
+        </nav>
         <div className="flex items-center gap-4">
           <a className="hidden text-sm font-semibold text-foreground/62 transition-colors hover:text-foreground sm:inline-flex" href={appLinks.login}>
             Log in

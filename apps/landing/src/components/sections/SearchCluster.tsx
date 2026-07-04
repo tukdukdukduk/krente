@@ -19,6 +19,21 @@ const clusterCards = [
     description: "Commercial pages for people evaluating fragmented freelancer stacks against a connected system.",
     href: "/compare/",
   },
+  {
+    title: "Pricing",
+    description: "Brand-query destination for buyers checking fit, plan expectations, and product value.",
+    href: "/pricing/",
+  },
+  {
+    title: "About",
+    description: "A clean entity page explaining what Centralee is, who it serves, and why the brand exists.",
+    href: "/about/",
+  },
+  {
+    title: "Contact",
+    description: "Direct support and contact page that gives Google and users a stable brand destination.",
+    href: "/contact/",
+  },
 ];
 
 export function SearchCluster() {
@@ -32,7 +47,7 @@ export function SearchCluster() {
             intent connected without changing your SEO publishing flow.
           </p>
         </div>
-        <div className="grid gap-px overflow-hidden rounded-[16px] border border-border/80 bg-border/80 sm:grid-cols-2">
+        <div className="grid gap-px overflow-hidden rounded-[16px] border border-border/80 bg-border/80 sm:grid-cols-2 xl:grid-cols-4">
           {clusterCards.map((card) => (
             <a
               key={card.href}

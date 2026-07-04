@@ -364,6 +364,75 @@ const contentOverrides = {
       "Buyers care most about saved time, reduced leakage, and clearer client control.",
       "The strongest pricing message is usually fit, not volume."
     ]
+  },
+  "/about": {
+    keywords: [
+      "Centralee",
+      "about Centralee",
+      "Centralee freelancer software"
+    ],
+    audience: "Brand-query searchers and evaluators validating what Centralee is.",
+    intent: "Entity and brand understanding page.",
+    sections: [
+      section(
+        "What Centralee is",
+        [
+          "Centralee is freelance business management software built around one central idea: serious solo professionals need one operating layer for demand, delivery, agreements, billing, and follow-through.",
+          "The brand is aimed at consultants, developers, marketers, designers, fractional operators, and lean solo agencies that have outgrown scattered admin tools."
+        ]
+      ),
+      section(
+        "Why the brand position matters",
+        [
+          "The category is crowded with generic all-in-one claims. Centralee is trying to own a narrower and clearer position: the freelancer operating system for high-value B2B client work.",
+          "That positioning helps both users and search engines understand what kind of problem the site is meant to solve."
+        ]
+      )
+    ],
+    checklistTitle: "What this brand page should clarify",
+    checklist: [
+      "Who the product is for",
+      "What operational problems it solves",
+      "How the public site differs from the app host",
+      "Why the brand is distinct inside the freelancer software category"
+    ]
+  },
+  "/contact": {
+    keywords: [
+      "contact Centralee",
+      "Centralee support",
+      "Centralee contact"
+    ],
+    audience: "Users and searchers looking for a clear support or contact destination.",
+    intent: "Support and contact discovery page.",
+    sections: [
+      section(
+        "How to reach Centralee",
+        [
+          "For product questions, account questions, and general support, the primary contact route is support@centralee.com.",
+          "This page exists as a stable public destination for brand searches, user trust, and support discovery."
+        ]
+      ),
+      section(
+        "When people usually visit this page",
+        [
+          "Contact pages matter for more than direct support. They help search engines understand that the brand has a real support destination and they give users a reliable path when they want to validate legitimacy.",
+          "That makes contact information part of brand SERP ownership, not just customer service."
+        ]
+      )
+    ],
+    checklistTitle: "Best ways to use this page",
+    checklist: [
+      "Use it for support and general questions",
+      "Link to it from footer, homepage, and structured data",
+      "Keep contact details stable and public",
+      "Use the same support email consistently across the site"
+    ],
+    faqs: [
+      faq("How do I contact Centralee?", "Email support@centralee.com for product and account questions."),
+      faq("Where do I sign up?", "Signup happens at https://app.centralee.com/signup while the marketing site stays on centralee.com."),
+      faq("Why have a separate contact page?", "A dedicated contact page helps users and search engines find a stable support destination for the brand.")
+    ]
   }
 };
 
@@ -489,6 +558,8 @@ const pageGroups = [
     description: "Core utility and trust pages linked in the landing footer.",
     pages: [
       page("/pricing", "Centralee Pricing", "Simple pricing language for a freelancer operating system built around serious solo work.", "company"),
+      page("/about", "About Centralee", "Learn what Centralee is, who it serves, and how it positions itself in freelancer operations software.", "company"),
+      page("/contact", "Contact Centralee", "Reach Centralee support for product, account, and general questions.", "company"),
       page("/privacy", "Centralee Privacy", "Privacy information for visitors using the public Centralee marketing site.", "company"),
       page("/terms", "Centralee Terms", "General terms for accessing the Centralee public website and related materials.", "company"),
       page("/security", "Centralee Security", "Security overview for the Centralee public marketing presence and application boundaries.", "company")
@@ -787,6 +858,9 @@ function renderPage(pageItem, group) {
           <a href="/compare/">Comparisons</a>
           <a href="/resources/">Resources</a>
           <a href="/templates/">Templates</a>
+          <a href="/pricing/">Pricing</a>
+          <a href="/about/">About</a>
+          <a href="/contact/">Contact</a>
         </nav>
         <a class="cta" href="${signupUrl}">Get started</a>
       </div>
@@ -890,6 +964,29 @@ function buildSchema(pageItem, canonical) {
         price: "0",
         priceCurrency: "USD"
       }
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      name: "Centralee",
+      alternateName: "Centralee Freelancer",
+      url: "https://centralee.com/",
+      logo: "https://centralee.com/logo.png",
+      contactPoint: [
+        {
+          "@type": "ContactPoint",
+          contactType: "customer support",
+          email: "support@centralee.com",
+          url: "https://centralee.com/contact/"
+        }
+      ]
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      url: "https://centralee.com/",
+      name: "Centralee",
+      alternateName: "Centralee Freelancer"
     },
     {
       "@context": "https://schema.org",
