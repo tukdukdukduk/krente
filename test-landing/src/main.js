@@ -1,4 +1,5 @@
 import "./styles.css";
+import { createScene } from "./scene/app.js";
 
 const root = document.querySelector("#canvas-root");
 
@@ -6,4 +7,7 @@ if (!root) {
   throw new Error("Missing #canvas-root");
 }
 
-root.innerHTML = '<div style="color:white;padding:24px">Anime scenery shell ready.</div>';
+createScene(root).catch((error) => {
+  console.error(error);
+  root.innerHTML = '<div style="color:white;padding:24px">Scene failed to load.</div>';
+});
