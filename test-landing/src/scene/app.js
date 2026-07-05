@@ -2,6 +2,7 @@ import { Application, Container, Sprite } from "pixi.js";
 import { loadSceneTextures } from "./assets.js";
 import { attachIdleMotion } from "./idle.js";
 import { coverRect, placeSprite } from "./layout.js";
+import { attachScrollTimeline } from "./timeline.js";
 
 export async function createScene(root) {
   const app = new Application();
@@ -80,6 +81,7 @@ export async function createScene(root) {
   resize();
   window.addEventListener("resize", resize);
   const stopIdleMotion = attachIdleMotion(app, sprites);
+  const stopScrollTimeline = attachScrollTimeline({ day, night, sprites });
 
   return {
     app,
@@ -88,6 +90,7 @@ export async function createScene(root) {
     overlays,
     sprites,
     destroy() {
+      stopScrollTimeline();
       stopIdleMotion();
       window.removeEventListener("resize", resize);
       app.destroy(true, { children: true, texture: false });
