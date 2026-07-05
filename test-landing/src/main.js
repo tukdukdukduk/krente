@@ -9,5 +9,6 @@ if (!root) {
 
 createScene(root).catch((error) => {
   console.error(error);
-  root.innerHTML = '<div style="color:white;padding:24px">Scene failed to load.</div>';
+  const message = error instanceof Error ? error.message : String(error);
+  root.textContent = `Scene failed to load: ${message}`;
 });

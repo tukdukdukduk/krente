@@ -16,5 +16,9 @@ export const sceneAssets = {
 };
 
 export async function loadSceneTextures() {
-  return Assets.load(sceneAssets);
+  return Assets.load(
+    Object.entries(sceneAssets).map(([alias, src]) => {
+      return { alias, src };
+    })
+  );
 }
