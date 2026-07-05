@@ -1,4 +1,4 @@
-import { Application, Container, Sprite } from "pixi.js";
+import { Application, Container, Graphics, Sprite } from "pixi.js";
 import { loadSceneTextures } from "./assets.js";
 import { attachIdleMotion } from "./idle.js";
 import { coverRect, placeSprite } from "./layout.js";
@@ -22,9 +22,12 @@ export async function createScene(root) {
   const day = new Container();
   const night = new Container();
   const overlays = new Container();
+  const nightWash = new Graphics();
 
   app.stage.addChild(stage);
   stage.addChild(day, night, overlays);
+  overlays.addChild(nightWash);
+  nightWash.alpha = 0;
 
   const sprites = {
     forestDayBg: new Sprite(textures.forestDayBg),
@@ -60,6 +63,10 @@ export async function createScene(root) {
     const viewWidth = app.renderer.width / app.renderer.resolution;
     const viewHeight = app.renderer.height / app.renderer.resolution;
 
+    nightWash.clear();
+    nightWash.rect(0, 0, viewWidth, viewHeight);
+    nightWash.fill({ color: 0x071329, alpha: 0.42 });
+
     for (const key of ["forestDayBg", "campfireNightBg"]) {
       const sprite = sprites[key];
       const rect = coverRect(viewWidth, viewHeight, sprite.texture.width, sprite.texture.height);
@@ -81,12 +88,13 @@ export async function createScene(root) {
   resize();
   window.addEventListener("resize", resize);
   const stopIdleMotion = attachIdleMotion(app, sprites);
-  const stopScrollTimeline = attachScrollTimeline({ day, night, sprites });
+  const stopScrollTimeline = attachScrollTimeline({ day, night, nightWash, sprites });
 
   return {
     app,
     day,
     night,
+    nightWash,
     overlays,
     sprites,
     destroy() {

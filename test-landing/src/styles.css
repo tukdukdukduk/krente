@@ -42,3 +42,11 @@ body {
 #scroll-track {
   height: 420vh;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  #experience,
+  #scroll-track {
+    min-height: 160vh;
+    height: 160vh;
+  }
+}
