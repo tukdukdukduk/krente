@@ -12,8 +12,8 @@ export function Footer() {
             <span className="text-lg font-semibold tracking-[-0.02em] text-foreground">Centralee</span>
           </div>
           <p className="mt-4 max-w-md text-sm leading-6 text-foreground/64">
-            All-in-one freelance operations for client work that needs one record of demand, delivery,
-            agreements, invoicing, and follow-through.
+            A calm, connected operating layer for client work that needs one record of demand,
+            delivery, agreements, invoicing, and follow-through.
           </p>
           <p className="mt-6 text-xs uppercase tracking-[0.16em] text-foreground/42">
             Software only. Professional judgment remains with the user.
@@ -30,6 +30,7 @@ export function Footer() {
           </nav>
           <nav className="flex flex-col gap-3 text-sm font-medium text-foreground/68" aria-label="Footer legal">
             <a className="transition-colors hover:text-foreground" href="/about/">About</a>
+            <a className="transition-colors hover:text-foreground" href="/founder/">Founder</a>
             <a className="transition-colors hover:text-foreground" href="/contact/">Contact</a>
             <a className="transition-colors hover:text-foreground" href="/privacy">Privacy</a>
             <a className="transition-colors hover:text-foreground" href="/terms">Terms</a>

@@ -66,6 +66,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://centralee.com/product/freelance-operating-system</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://centralee.com/solutions</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -102,6 +107,11 @@
   </url>
   <url>
     <loc>https://centralee.com/solutions/solo-agencies</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/solutions/consultant-crm</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -146,6 +156,21 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://centralee.com/use-cases/client-portal-for-freelancers</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/use-cases/proposal-software-for-consultants</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/use-cases/invoice-contract-software-for-freelancers</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://centralee.com/compare</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -182,6 +207,46 @@
   </url>
   <url>
     <loc>https://centralee.com/compare/freelancer-crm-software</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/bonsai-vs-honeybook</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/bonsai-vs-dubsado</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/honeybook-vs-dubsado</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/bonsai-vs-moxie</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/plutio-vs-bonsai</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/indy-vs-bonsai</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/17hats-vs-honeybook</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/compare/suitedash-vs-dubsado</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -327,6 +392,11 @@
   </url>
   <url>
     <loc>https://centralee.com/about</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://centralee.com/founder</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

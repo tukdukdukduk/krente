@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-04T09:20:28.769Z",
+  "generatedAt": "2026-07-05T06:44:27.115Z",
   "groups": [
     {
       "key": "product",
@@ -70,6 +70,11 @@
           "slug": "/product/retainers",
           "title": "Retainer Management Software",
           "summary": "Handle monthly retainers, recurring scopes, and ongoing client delivery with less admin overhead."
+        },
+        {
+          "slug": "/product/freelance-operating-system",
+          "title": "The Freelance Operating System for Serious Client Work",
+          "summary": "Define a connected operating system for freelancers instead of another fragmented suite of modules."
         }
       ]
     },
@@ -115,8 +120,13 @@
         },
         {
           "slug": "/solutions/solo-agencies",
-          "title": "Solo Agency Management Software",
-          "summary": "Move from freelancer mode to solo agency operations with cleaner systems for delivery and revenue."
+          "title": "Business Management Software for Solo Agencies",
+          "summary": "Run a solo agency like a firm without enterprise-grade complexity or per-seat friction."
+        },
+        {
+          "slug": "/solutions/consultant-crm",
+          "title": "CRM for Consultants",
+          "summary": "Use a consultant CRM that connects pipeline, agreements, invoicing, and delivery context."
         }
       ]
     },
@@ -164,6 +174,21 @@
           "slug": "/use-cases/high-ticket-client-management",
           "title": "High-Ticket Client Management Software",
           "summary": "Support larger retainers and higher-stakes client work with cleaner internal controls."
+        },
+        {
+          "slug": "/use-cases/client-portal-for-freelancers",
+          "title": "Best Client Portal for Freelancers",
+          "summary": "Give clients one professional portal for status, approvals, documents, and payment visibility."
+        },
+        {
+          "slug": "/use-cases/proposal-software-for-consultants",
+          "title": "Proposal Software for Consultants",
+          "summary": "Move consulting proposals cleanly into agreements, invoices, and project setup."
+        },
+        {
+          "slug": "/use-cases/invoice-contract-software-for-freelancers",
+          "title": "Invoice and Contract Software for Freelancers",
+          "summary": "Keep contracts and invoices in one connected workflow instead of separate tools."
         }
       ]
     },
@@ -179,8 +204,8 @@
         },
         {
           "slug": "/compare/honeybook-alternatives",
-          "title": "HoneyBook Alternatives",
-          "summary": "Evaluate quieter, workflow-first alternatives for serious freelancers and solo agencies."
+          "title": "Best HoneyBook Alternative for Consultants and Freelancers (2026)",
+          "summary": "HoneyBook's 2025 pricing changes pushed many freelancers to look elsewhere. See a calmer, more connected alternative."
         },
         {
           "slug": "/compare/moxie-alternatives",
@@ -189,8 +214,8 @@
         },
         {
           "slug": "/compare/bonsai-alternatives",
-          "title": "Bonsai Alternatives",
-          "summary": "See how Centralee differs from broader business management suites built for larger team motion."
+          "title": "The Best Bonsai Alternative for Solo Consultants and Freelancers (2026)",
+          "summary": "Tired of Bonsai's per-seat pricing and workflow sprawl? See a calmer alternative built for serious solo professionals."
         },
         {
           "slug": "/compare/plutio-alternatives",
@@ -204,13 +229,53 @@
         },
         {
           "slug": "/compare/dubsado-alternatives",
-          "title": "Dubsado Alternatives",
-          "summary": "Explore a more B2B-oriented alternative for consultants, developers, and solo operators."
+          "title": "Best Dubsado Alternative That Works Out of the Box (2026)",
+          "summary": "Dubsado is powerful, but many freelancers want less setup tax. See a calmer alternative built to work on day one."
         },
         {
           "slug": "/compare/freelancer-crm-software",
           "title": "Best CRM Software for Freelancers",
           "summary": "A practical comparison framework for evaluating freelancer CRM and business management tools."
+        },
+        {
+          "slug": "/compare/bonsai-vs-honeybook",
+          "title": "Bonsai vs HoneyBook",
+          "summary": "Compare two category leaders and see where Centralee fits for serious solo professionals."
+        },
+        {
+          "slug": "/compare/bonsai-vs-dubsado",
+          "title": "Bonsai vs Dubsado",
+          "summary": "See the simplicity-versus-setup trade-off and where Centralee fits as a calmer option."
+        },
+        {
+          "slug": "/compare/honeybook-vs-dubsado",
+          "title": "HoneyBook vs Dubsado",
+          "summary": "Compare ease of use, automation, and audience fit, then see where Centralee fits."
+        },
+        {
+          "slug": "/compare/bonsai-vs-moxie",
+          "title": "Bonsai vs Moxie",
+          "summary": "Compare budget and brand trade-offs, then see what Centralee offers serious solo professionals."
+        },
+        {
+          "slug": "/compare/plutio-vs-bonsai",
+          "title": "Plutio vs Bonsai",
+          "summary": "Compare customization and simplicity, then evaluate Centralee as a coherence-first option."
+        },
+        {
+          "slug": "/compare/indy-vs-bonsai",
+          "title": "Indy vs Bonsai",
+          "summary": "Compare starter affordability against broader workflow coverage and see where Centralee fits."
+        },
+        {
+          "slug": "/compare/17hats-vs-honeybook",
+          "title": "17hats vs HoneyBook",
+          "summary": "Compare two SMB-oriented platforms and where Centralee fits for serious solo operators."
+        },
+        {
+          "slug": "/compare/suitedash-vs-dubsado",
+          "title": "SuiteDash vs Dubsado",
+          "summary": "Compare two heavier systems and see why Centralee is the calmer route for solo professionals."
         },
         {
           "slug": "/compare/bonsai-vs-honeybook-vs-dubsado",
@@ -384,6 +449,11 @@
           "slug": "/about",
           "title": "About Centralee",
           "summary": "Learn what Centralee is, who it serves, and how it positions itself in freelancer operations software."
+        },
+        {
+          "slug": "/founder",
+          "title": "About the Founder | Centralee",
+          "summary": "Read the founder story behind Centralee and the freelance experience that shaped the product."
         },
         {
           "slug": "/contact",
@@ -720,8 +790,8 @@
     },
     {
       "slug": "/compare/honeybook-alternatives",
-      "title": "HoneyBook Alternatives",
-      "summary": "Evaluate quieter, workflow-first alternatives for serious freelancers and solo agencies.",
+      "title": "Best HoneyBook Alternative for Consultants and Freelancers (2026)",
+      "summary": "HoneyBook's 2025 pricing changes pushed many freelancers to look elsewhere. See a calmer, more connected alternative.",
       "group": "compare",
       "keywords": [
         "HoneyBook alternatives",
@@ -760,7 +830,7 @@
       ],
       "faqs": [
         {
-          "question": "Who is honeybook alternatives usually for?",
+          "question": "Who is best honeybook alternative for consultants and freelancers (2026) usually for?",
           "answer": "Usually for freelancers, consultants, developers, designers, marketers, and solo agencies that need more operational control."
         },
         {
@@ -784,32 +854,32 @@
           "tool": "HoneyBook",
           "notes": [
             "Strong client experience tooling",
-            "Popular with creative and event businesses",
-            "More region-limited than a global-first positioning"
+            "2025 pricing increase created visible switching intent",
+            "Better known in creative and event businesses than in B2B consulting workflows"
           ]
         },
         {
           "tool": "Centralee",
           "notes": [
-            "Quiet operating-system positioning",
-            "Built around connected client workflows",
-            "Better fit for consultants, developers, and solo agencies"
+            "Calm operating-layer positioning",
+            "Built around the connected commercial chain",
+            "Better fit for consultants, developers, fractional operators, and solo agencies"
           ]
         },
         {
           "tool": "Bonsai",
           "notes": [
-            "Broad business suite",
-            "Well known in freelancer search",
-            "Leans wider toward service businesses and teams"
+            "Broad service-business suite",
+            "Per-seat pricing and payment reliability complaints show up in buyer research",
+            "Leans wider toward teams and service businesses than serious solo specialists"
           ]
         },
         {
           "tool": "Moxie",
           "notes": [
-            "Clear freelancer-first messaging",
-            "Solid feature surface",
-            "Less differentiated around high-ticket B2B operational positioning"
+            "Budget-friendly freelancer tool",
+            "Good starter option for cost-sensitive buyers",
+            "Feels less premium and less differentiated for higher-value B2B client work"
           ]
         }
       ]

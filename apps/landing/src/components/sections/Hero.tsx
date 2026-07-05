@@ -27,7 +27,7 @@ export function Hero() {
           className="relative z-10 max-w-xl"
         >
           <motion.p variants={fadeInUp} className="rule-label mb-7">
-            All-in-one freelance operations
+            Calm operating layer for serious client work
           </motion.p>
           <motion.h1
             variants={fadeInUp}
@@ -39,8 +39,8 @@ export function Hero() {
             variants={fadeInUp}
             className="mt-7 max-w-[34rem] text-lg leading-8 text-foreground/68"
           >
-            Centralee brings lead flow, client work, agreements, invoicing, and follow-up into one
-            quiet operating layer so overhead stops multiplying with every project.
+            Centralee connects lead capture, pipeline, proposals, contracts, invoicing, projects,
+            and client follow-through in one calm operating layer so fragmentation stops compounding.
           </motion.p>
           <motion.div variants={fadeInUp} className="mt-10 flex flex-col gap-4 sm:flex-row">
             <Button

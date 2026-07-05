@@ -8,13 +8,15 @@ const siteUrl = "https://centralee.com";
 const signupUrl = "https://app.centralee.com/signup";
 
 const compareRowsByTool = {
-  HoneyBook: ["Strong client experience tooling", "Popular with creative and event businesses", "More region-limited than a global-first positioning"],
-  Bonsai: ["Broad business suite", "Well known in freelancer search", "Leans wider toward service businesses and teams"],
-  Moxie: ["Clear freelancer-first messaging", "Solid feature surface", "Less differentiated around high-ticket B2B operational positioning"],
-  Dubsado: ["Strong creative-business audience", "Good onboarding story", "Less naturally aligned to consultants and developers"],
-  Plutio: ["All-in-one positioning", "Useful for generalists", "Messaging is less focused on serious B2B solo operations"],
-  Indy: ["Simple and affordable", "Good for earlier-stage freelancers", "Less depth for complex retainers and multi-client operations"],
-  Centralee: ["Quiet operating-system positioning", "Built around connected client workflows", "Better fit for consultants, developers, and solo agencies"]
+  HoneyBook: ["Strong client experience tooling", "2025 pricing increase created visible switching intent", "Better known in creative and event businesses than in B2B consulting workflows"],
+  Bonsai: ["Broad service-business suite", "Per-seat pricing and payment reliability complaints show up in buyer research", "Leans wider toward teams and service businesses than serious solo specialists"],
+  Moxie: ["Budget-friendly freelancer tool", "Good starter option for cost-sensitive buyers", "Feels less premium and less differentiated for higher-value B2B client work"],
+  Dubsado: ["Deep automation and workflow power", "Commonly associated with long setup time and configuration overhead", "Stronger in creative-service setups than consultant and developer positioning"],
+  Plutio: ["Flexible and highly customizable", "Useful for white-label and power-user workflows", "Steeper learning curve than buyers who want coherence over control"],
+  Indy: ["Simple and affordable", "Good for earlier-stage freelancers", "Less depth for complex retainers, portals, and multi-client commercial chains"],
+  "17hats": ["Broad SMB audience", "Flat-rate appeal for all-inclusive buyers", "Less specific positioning for serious solo consultants and developers"],
+  SuiteDash: ["Agency-grade white-label platform", "Unlimited-user economics can suit larger setups", "Overbuilt for the solo professional use case"],
+  Centralee: ["Calm operating-layer positioning", "Built around the connected commercial chain", "Better fit for consultants, developers, fractional operators, and solo agencies"]
 };
 
 const contentOverrides = {
@@ -229,7 +231,8 @@ const contentOverrides = {
   "/compare/bonsai-alternatives": {
     keywords: [
       "Bonsai alternatives",
-      "best Bonsai alternative for freelancers"
+      "best Bonsai alternative for freelancers",
+      "bonsai alternative for consultants"
     ],
     audience: "People evaluating alternatives to Bonsai.",
     intent: "Commercial comparison page.",
@@ -237,19 +240,204 @@ const contentOverrides = {
       section(
         "Why people look for alternatives to Bonsai",
         [
-          "Bonsai is a major player in freelancer and service-business software, so alternative searches usually come from buyers who already understand the category and want a better fit. They may want calmer operations, stronger B2B positioning, or a product that feels less stretched across wider team use cases.",
-          "That makes this a valuable term if the page clearly explains how tools differ by audience, workflow style, and operational depth."
+          "Bonsai is a major player in freelancer and service-business software, so alternative searches usually come from buyers who already understand the category and want a better fit. The most common triggers are per-seat pricing, payment reliability worries, and a product direction that increasingly feels broader than what a serious solo consultant or developer actually needs.",
+          "That makes this keyword valuable because current search results are often generic listicles. A sharper page can win by speaking directly to the switching moment and the exact kind of buyer behind it."
         ]
       ),
       section(
-        "The differentiation opportunity for Centralee",
+        "What to look for in a Bonsai alternative",
         [
-          "Centralee can compete here by positioning itself as a freelancer operating system for serious solo professionals rather than a broad business-management suite. The page should speak to consultants, developers, marketers, and solo agencies who care about connected workflows and account visibility.",
-          "The right comparison is not just feature count. It is whether the product makes the day-to-day commercial chain easier to run."
+          "A strong Bonsai alternative should keep the full commercial chain connected without charging a solo operator like a growing team. It should handle CRM, proposals, contracts, invoices, projects, and client visibility without forcing buyers into a pricing model that punishes them the moment they add a collaborator.",
+          "The right comparison is not just feature count. It is whether the tool feels more dependable, more coherent, and more clearly designed for serious solo professionals."
+        ]
+      ),
+      section(
+        "Where Centralee differentiates",
+        [
+          "Centralee can compete here by positioning itself around a calm, connected operating layer for serious client work. Instead of mirroring broad service-business language, the product can speak directly to consultants, developers, marketers, and solo agencies that want less workflow friction and more commercial clarity.",
+          "That makes the page strongest when it ties every comparison back to one promise: fewer stitched-together steps between lead, proposal, contract, invoice, project, and client portal."
         ]
       )
     ],
-    compareTable: buildCompareTable(["Bonsai", "Centralee", "HoneyBook", "Indy"])
+    compareTable: buildCompareTable(["Bonsai", "Centralee", "HoneyBook", "Indy"]),
+    checklistTitle: "What to compare before leaving Bonsai",
+    checklist: [
+      "Whether core features are usable without moving up multiple pricing tiers",
+      "Whether the pricing model still fits a solo operator adding light support",
+      "Whether the proposal, contract, invoice, and project chain actually stays connected",
+      "Whether the product feels calmer and more dependable for day-to-day client work"
+    ]
+  },
+  "/compare/dubsado-alternatives": {
+    keywords: [
+      "Dubsado alternatives",
+      "best Dubsado alternative that works out of the box",
+      "simpler than Dubsado"
+    ],
+    audience: "Freelancers leaving Dubsado because the setup cost feels too high.",
+    intent: "Commercial comparison page for complexity-driven switching intent.",
+    sections: [
+      section(
+        "Why people search for Dubsado alternatives",
+        [
+          "Dubsado alternative searches usually come from people who believe in the value of automation but do not want to spend weeks configuring their operating system. The repeated pain point is setup tax: too much time spent becoming an expert in the tool before the tool becomes useful.",
+          "That makes this term attractive for Centralee because the comparison can be framed around usability, coherence, and operational readiness rather than raw power alone."
+        ]
+      ),
+      section(
+        "What a better alternative looks like",
+        [
+          "A better Dubsado alternative should still support proposals, contracts, invoices, projects, and client visibility, but it should do so in a way that feels understandable on day one. Serious freelancers want fewer moving parts, not a second career as their own systems administrator.",
+          "Centralee can position itself here as the calmer route to the same commercial chain."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["Dubsado", "Centralee", "HoneyBook", "Bonsai"])
+  },
+  "/compare/bonsai-vs-honeybook": {
+    keywords: [
+      "Bonsai vs HoneyBook",
+      "HoneyBook vs Bonsai",
+      "Bonsai or HoneyBook for freelancers"
+    ],
+    audience: "Freelancers comparing two popular category leaders.",
+    intent: "Direct comparison query with high commercial intent.",
+    sections: [
+      section(
+        "Why people compare Bonsai and HoneyBook",
+        [
+          "This comparison usually comes down to fit. Buyers are weighing Bonsai's broader service-business positioning against HoneyBook's stronger client experience reputation and creative-business popularity.",
+          "Centralee fits into this query by clarifying the trade-off both tools leave unresolved for serious solo consultants and developers: a calm, connected operating layer built around B2B client work."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["Bonsai", "HoneyBook", "Centralee"])
+  },
+  "/compare/bonsai-vs-dubsado": {
+    keywords: [
+      "Bonsai vs Dubsado",
+      "Dubsado vs Bonsai"
+    ],
+    audience: "Freelancers balancing simplicity against automation depth.",
+    intent: "Mid-to-bottom-funnel comparison search.",
+    sections: [
+      section(
+        "Where the trade-off sits",
+        [
+          "Bonsai is usually the simpler path and Dubsado is usually the more configurable path. The decision often becomes simplicity versus depth rather than which product actually keeps the whole commercial chain coherent.",
+          "Centralee can insert itself here as the third option for buyers who want connection without weeks of setup."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["Bonsai", "Dubsado", "Centralee"])
+  },
+  "/compare/honeybook-vs-dubsado": {
+    keywords: [
+      "HoneyBook vs Dubsado",
+      "Dubsado vs HoneyBook"
+    ],
+    audience: "Creative-service and freelancer buyers comparing ease of use against automation.",
+    intent: "Commercial comparison query.",
+    sections: [
+      section(
+        "What buyers are really choosing",
+        [
+          "This comparison usually sits between ease of use and automation depth. But for consultants, developers, and broader B2B service operators, the bigger issue is whether either tool was built with their workflow in mind in the first place.",
+          "That is how Centralee can enter the conversation: not as another generic option, but as the product built around a different professional profile."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["HoneyBook", "Dubsado", "Centralee"])
+  },
+  "/compare/bonsai-vs-moxie": {
+    keywords: [
+      "Bonsai vs Moxie",
+      "Moxie vs Bonsai"
+    ],
+    audience: "Budget-aware buyers comparing brand trust and price.",
+    intent: "Commercial comparison query.",
+    sections: [
+      section(
+        "What this comparison usually means",
+        [
+          "This search often comes from buyers who want a lower-cost tool than Bonsai but still want more than a basic stack. It is a price-versus-polish comparison as much as a feature comparison.",
+          "Centralee can sit above both by speaking to the freelancer who is not optimizing for cheapest entry price, but for the quality of the operating system behind serious client work."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["Bonsai", "Moxie", "Centralee"])
+  },
+  "/compare/plutio-vs-bonsai": {
+    keywords: [
+      "Plutio vs Bonsai",
+      "Bonsai vs Plutio"
+    ],
+    audience: "Power users comparing customization against simplicity.",
+    intent: "Commercial comparison query.",
+    sections: [
+      section(
+        "Control versus coherence",
+        [
+          "Plutio appeals to buyers who want heavy customization and white-label control. Bonsai appeals to buyers who want a more guided product. Neither comparison point fully addresses the solo professional who simply wants a calmer and more coherent system.",
+          "That is where Centralee can enter: less about maximum control, more about cleaner day-to-day operations."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["Plutio", "Bonsai", "Centralee"])
+  },
+  "/compare/indy-vs-bonsai": {
+    keywords: [
+      "Indy vs Bonsai",
+      "Bonsai vs Indy"
+    ],
+    audience: "Buyers comparing entry-level affordability against broader functionality.",
+    intent: "Commercial comparison query.",
+    sections: [
+      section(
+        "Starter tool versus broader suite",
+        [
+          "This comparison usually comes from freelancers trying to decide whether a lower-cost simpler tool is enough or whether they need something more complete. The bigger question is what happens when the business outgrows the starter setup.",
+          "Centralee can frame itself as the move for professionals who have already outgrown that stage."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["Indy", "Bonsai", "Centralee"])
+  },
+  "/compare/17hats-vs-honeybook": {
+    keywords: [
+      "17hats vs HoneyBook",
+      "HoneyBook vs 17hats"
+    ],
+    audience: "Small-business buyers comparing two established SMB platforms.",
+    intent: "Commercial comparison query.",
+    sections: [
+      section(
+        "Broad SMB comparison, narrow solo-professional opportunity",
+        [
+          "This query often compares two broad SMB-oriented platforms. That is useful context, but it also leaves an opening for a product that speaks more directly to serious solo consultants, developers, and lean agencies.",
+          "Centralee can position itself by narrowing the audience and sharpening the workflow promise."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["17hats", "HoneyBook", "Centralee"])
+  },
+  "/compare/suitedash-vs-dubsado": {
+    keywords: [
+      "SuiteDash vs Dubsado",
+      "Dubsado vs SuiteDash"
+    ],
+    audience: "Agency and power-user buyers comparing complex systems.",
+    intent: "Commercial comparison query.",
+    sections: [
+      section(
+        "When the category gets too heavy",
+        [
+          "SuiteDash and Dubsado both attract buyers willing to tolerate more setup for more control. That makes the comparison useful for buyers deciding whether they actually need that level of complexity at all.",
+          "Centralee can position itself for the user who wants the commercial chain connected without stepping into agency-grade software administration."
+        ]
+      )
+    ],
+    compareTable: buildCompareTable(["SuiteDash", "Dubsado", "Centralee"])
   },
   "/compare/freelancer-crm-software": {
     keywords: [
@@ -365,6 +553,138 @@ const contentOverrides = {
       "The strongest pricing message is usually fit, not volume."
     ]
   },
+  "/product/freelance-operating-system": {
+    keywords: [
+      "freelance operating system",
+      "operating system for freelancers",
+      "freelancer operating layer"
+    ],
+    audience: "Freelancers thinking about their workflow as a whole system instead of isolated features.",
+    intent: "Category-defining awareness and research page.",
+    sections: [
+      section(
+        "Why the category needs a different frame",
+        [
+          "Every competitor says all-in-one. Very few explain why the experience still feels fragmented after you pay for another so-called unified suite. The real issue is not whether proposals, invoices, projects, and portals exist somewhere in the product. It is whether they operate like one connected system.",
+          "That is what a freelance operating system should mean: one commercial chain from lead capture to paid delivery without re-entering the same context at every step."
+        ]
+      ),
+      section(
+        "What Centralee means by operating system",
+        [
+          "Centralee uses the operating-system frame to talk about coherence, calm, and professional control. The goal is to make the business side of freelancing feel less like stack management and more like one dependable environment.",
+          "That framing is especially relevant for consultants, developers, marketers, and solo agencies whose work gets more valuable as context and follow-through get cleaner."
+        ]
+      )
+    ],
+    checklistTitle: "What a freelance operating system should do",
+    checklist: [
+      "Connect lead, proposal, contract, invoice, project, and client portal records",
+      "Reduce cognitive load from scattered tools and duplicate setup",
+      "Make client status and commercial risk obvious quickly",
+      "Support serious solo professionals without team-scale overhead"
+    ]
+  },
+  "/solutions/consultant-crm": {
+    keywords: [
+      "CRM for consultants",
+      "consultant CRM software",
+      "best CRM for independent consultants"
+    ],
+    audience: "Independent consultants who need a CRM that reflects retainer and project work.",
+    intent: "Commercial persona page for consultant CRM demand.",
+    sections: [
+      section(
+        "Why consultants need a different CRM",
+        [
+          "A consultant CRM needs to handle long cycles, retained relationships, proposal revisions, stakeholder visibility, and the handoff from selling to delivery. A generic sales CRM rarely understands that workflow well.",
+          "That is why this page matters: consultants are not just tracking leads. They are managing commercial relationships that often continue through delivery, invoicing, renewal, and advisory follow-through."
+        ]
+      ),
+      section(
+        "How Centralee fits the consultant workflow",
+        [
+          "Centralee connects pipeline, client records, agreements, invoices, and delivery context so the CRM is not stranded from the rest of the account.",
+          "That makes it a stronger fit for independent consultants who care about commercial continuity, not just contact storage."
+        ]
+      )
+    ]
+  },
+  "/use-cases/client-portal-for-freelancers": {
+    keywords: [
+      "client portal for freelancers",
+      "best client portal for freelancers",
+      "secure client portal for freelancers"
+    ],
+    audience: "Freelancers who want a more professional client-facing experience.",
+    intent: "Use-case search with commercial intent.",
+    sections: [
+      section(
+        "Why client portals matter",
+        [
+          "A good client portal does more than store files. It shapes how professional the entire engagement feels. When approvals, project status, agreements, and invoice visibility live in one place, the freelancer appears more organized and more credible.",
+          "That matters most in B2B work where trust, responsiveness, and clarity are part of the product."
+        ]
+      ),
+      section(
+        "What makes a portal actually useful",
+        [
+          "The best client portal for freelancers is not bolted on after the fact. It should reflect the same connected commercial chain as the rest of the product so clients can see what matters without getting pushed through a stitched stack of links.",
+          "That is how Centralee can differentiate this use case."
+        ]
+      )
+    ]
+  },
+  "/use-cases/proposal-software-for-consultants": {
+    keywords: [
+      "proposal software for consultants",
+      "consulting proposal software",
+      "proposal to invoice software"
+    ],
+    audience: "Consultants who want proposals tied directly to downstream workflow.",
+    intent: "Use-case search with conversion intent.",
+    sections: [
+      section(
+        "Why standalone proposal tools are not enough",
+        [
+          "A proposal that does not connect to a contract, invoice, project, and client record is just another document in another tool. Serious consultants need the proposal to live inside a larger commercial chain.",
+          "That makes proposal software for consultants a stronger keyword than it looks because it sits close to a real operating problem."
+        ]
+      ),
+      section(
+        "Where Centralee fits",
+        [
+          "Centralee can position its proposal flow around continuity: accepted work should move cleanly into agreements, invoicing, and project setup without duplicate entry and scattered context.",
+          "That is the promise buyers on this keyword actually want."
+        ]
+      )
+    ]
+  },
+  "/use-cases/invoice-contract-software-for-freelancers": {
+    keywords: [
+      "invoice and contract software for freelancers",
+      "freelance invoice and contract software",
+      "contract and invoice software"
+    ],
+    audience: "Freelancers who are tired of contracts and invoices living in separate systems.",
+    intent: "Bottom-funnel use-case page.",
+    sections: [
+      section(
+        "Why contracts and invoices should not be separate islands",
+        [
+          "When contracts and invoices live in separate tools, commercial follow-through gets weaker. It becomes easier to lose context, re-enter client details, and introduce friction into payment collection.",
+          "That makes this a high-intent use-case page because the buyer is already thinking about workflow connection, not just feature presence."
+        ]
+      ),
+      section(
+        "What a connected flow looks like",
+        [
+          "A stronger system lets agreements and billing support each other rather than forcing the freelancer to manually rebuild context at every step. That is the practical promise Centralee can make here.",
+          "It is a simple message with real buying weight: fewer stitched-together steps between signed work and getting paid."
+        ]
+      )
+    ]
+  },
   "/about": {
     keywords: [
       "Centralee",
@@ -395,6 +715,55 @@ const contentOverrides = {
       "What operational problems it solves",
       "How the public site differs from the app host",
       "Why the brand is distinct inside the freelancer software category"
+    ]
+  },
+  "/founder": {
+    keywords: [
+      "Apoorv Sandilya",
+      "founder of Centralee",
+      "Centralee founder"
+    ],
+    audience: "People who want to understand the founder story behind Centralee.",
+    intent: "Founder bio and origin story page.",
+    sections: [
+      section(
+        "Why I built Centralee",
+        [
+          "I started freelancing young and spent a lot of time living inside the same messy reality most serious freelancers know well: leads in one place, projects in another, invoices somewhere else, and the commercial context of a client relationship constantly getting lost between tools.",
+          "That experience made the problem feel obvious. Freelance work is not hard because the work itself is unclear. It is hard because the operating system around the work is fragmented."
+        ]
+      ),
+      section(
+        "The insight behind the product",
+        [
+          "Over time, I realized that the best freelancers do not just need another task app or a prettier CRM. They need one calm system that keeps demand, delivery, agreements, billing, and follow-through connected.",
+          "That is the idea behind Centralee: not more software noise, but a dependable operating layer for serious client work."
+        ]
+      ),
+      section(
+        "What Centralee stands for",
+        [
+          "Centralee is meant to feel practical, calm, and professional. It should help people keep the business side of freelancing visible without turning the experience into a noisy dashboard or a bloated all-in-one suite.",
+          "The product is shaped for consultants, developers, designers, marketers, fractional operators, and solo agencies because those are the kinds of businesses where context loss turns into real money loss."
+        ]
+      )
+    ],
+    bullets: [
+      "A founder story about seeing freelance fragmentation from the inside.",
+      "A product built to reduce admin sprawl and keep the business chain connected.",
+      "A brand that values clarity, restraint, and professional judgment."
+    ],
+    checklistTitle: "What readers should learn from this page",
+    checklist: [
+      "Who founded Centralee",
+      "Why the product exists",
+      "What frustration led to the idea",
+      "What values shape the brand"
+    ],
+    faqs: [
+      faq("Who is the founder of Centralee?", "Centralee was founded by Apoorv Sandilya."),
+      faq("How old is Apoorv Sandilya?", "Apoorv Sandilya is 19."),
+      faq("What did the founder learn from freelancing?", "That the hardest part of freelance work is often the fragmented operating system around the work, not the work itself.")
     ]
   },
   "/contact": {
@@ -455,6 +824,7 @@ const pageGroups = [
       page("/product/email-communication", "Email Communication for Freelancers", "Keep important client conversations tied to delivery and billing workflows instead of losing context in inbox sprawl.", "product"),
       page("/product/proposals", "Proposal Software for Freelancers", "Draft proposals that move cleanly into contracts, project setup, and billing when the client says yes.", "product"),
       page("/product/retainers", "Retainer Management Software", "Handle monthly retainers, recurring scopes, and ongoing client delivery with less admin overhead.", "product")
+      ,page("/product/freelance-operating-system", "The Freelance Operating System for Serious Client Work", "Define a connected operating system for freelancers instead of another fragmented suite of modules.", "product")
     ]
   },
   {
@@ -469,7 +839,8 @@ const pageGroups = [
       page("/solutions/marketers", "Marketing Consultant Workflow Software", "Centralize campaign work, retainers, reporting touchpoints, and client communication for marketing freelancers.", "solutions"),
       page("/solutions/copywriters", "Copywriter Client Management Software", "Organize briefs, revisions, approvals, retainers, and invoices from one quiet workspace.", "solutions"),
       page("/solutions/fractional-operators", "Business Management for Fractional Operators", "A clean system for fractional CMOs, COOs, and strategic operators juggling multiple client accounts.", "solutions"),
-      page("/solutions/solo-agencies", "Solo Agency Management Software", "Move from freelancer mode to solo agency operations with cleaner systems for delivery and revenue.", "solutions")
+      page("/solutions/solo-agencies", "Business Management Software for Solo Agencies", "Run a solo agency like a firm without enterprise-grade complexity or per-seat friction.", "solutions"),
+      page("/solutions/consultant-crm", "CRM for Consultants", "Use a consultant CRM that connects pipeline, agreements, invoicing, and delivery context.", "solutions")
     ]
   },
   {
@@ -485,6 +856,9 @@ const pageGroups = [
       page("/use-cases/consultant-workflow-automation", "Consultant Client Workflow Automation", "Reduce admin overhead across sales, delivery, and billing for B2B consulting work.", "use-cases"),
       page("/use-cases/global-freelancer-ops", "Global Freelancer Business Management", "Operate across markets with one workspace for leads, projects, contracts, and invoices.", "use-cases"),
       page("/use-cases/high-ticket-client-management", "High-Ticket Client Management Software", "Support larger retainers and higher-stakes client work with cleaner internal controls.", "use-cases")
+      ,page("/use-cases/client-portal-for-freelancers", "Best Client Portal for Freelancers", "Give clients one professional portal for status, approvals, documents, and payment visibility.", "use-cases"),
+      page("/use-cases/proposal-software-for-consultants", "Proposal Software for Consultants", "Move consulting proposals cleanly into agreements, invoices, and project setup.", "use-cases"),
+      page("/use-cases/invoice-contract-software-for-freelancers", "Invoice and Contract Software for Freelancers", "Keep contracts and invoices in one connected workflow instead of separate tools.", "use-cases")
     ]
   },
   {
@@ -493,13 +867,21 @@ const pageGroups = [
     description: "Commercial comparison pages for active tool evaluators.",
     pages: [
       page("/compare", "Centralee Comparisons", "Compare Centralee against popular freelancer business tools and see where a calmer operating system wins.", "compare"),
-      page("/compare/honeybook-alternatives", "HoneyBook Alternatives", "Evaluate quieter, workflow-first alternatives for serious freelancers and solo agencies.", "compare"),
+      page("/compare/honeybook-alternatives", "Best HoneyBook Alternative for Consultants and Freelancers (2026)", "HoneyBook's 2025 pricing changes pushed many freelancers to look elsewhere. See a calmer, more connected alternative.", "compare"),
       page("/compare/moxie-alternatives", "Moxie Alternatives", "Compare Centralee with other all-in-one freelancer tools for high-ticket B2B work.", "compare"),
-      page("/compare/bonsai-alternatives", "Bonsai Alternatives", "See how Centralee differs from broader business management suites built for larger team motion.", "compare"),
+      page("/compare/bonsai-alternatives", "The Best Bonsai Alternative for Solo Consultants and Freelancers (2026)", "Tired of Bonsai's per-seat pricing and workflow sprawl? See a calmer alternative built for serious solo professionals.", "compare"),
       page("/compare/plutio-alternatives", "Plutio Alternatives", "Compare all-in-one freelancer platforms with an eye on simplicity, control, and client operations.", "compare"),
       page("/compare/indy-alternatives", "Indy Alternatives", "A comparison for freelancers who want more operational depth as client complexity grows.", "compare"),
-      page("/compare/dubsado-alternatives", "Dubsado Alternatives", "Explore a more B2B-oriented alternative for consultants, developers, and solo operators.", "compare"),
+      page("/compare/dubsado-alternatives", "Best Dubsado Alternative That Works Out of the Box (2026)", "Dubsado is powerful, but many freelancers want less setup tax. See a calmer alternative built to work on day one.", "compare"),
       page("/compare/freelancer-crm-software", "Best CRM Software for Freelancers", "A practical comparison framework for evaluating freelancer CRM and business management tools.", "compare"),
+      page("/compare/bonsai-vs-honeybook", "Bonsai vs HoneyBook", "Compare two category leaders and see where Centralee fits for serious solo professionals.", "compare"),
+      page("/compare/bonsai-vs-dubsado", "Bonsai vs Dubsado", "See the simplicity-versus-setup trade-off and where Centralee fits as a calmer option.", "compare"),
+      page("/compare/honeybook-vs-dubsado", "HoneyBook vs Dubsado", "Compare ease of use, automation, and audience fit, then see where Centralee fits.", "compare"),
+      page("/compare/bonsai-vs-moxie", "Bonsai vs Moxie", "Compare budget and brand trade-offs, then see what Centralee offers serious solo professionals.", "compare"),
+      page("/compare/plutio-vs-bonsai", "Plutio vs Bonsai", "Compare customization and simplicity, then evaluate Centralee as a coherence-first option.", "compare"),
+      page("/compare/indy-vs-bonsai", "Indy vs Bonsai", "Compare starter affordability against broader workflow coverage and see where Centralee fits.", "compare"),
+      page("/compare/17hats-vs-honeybook", "17hats vs HoneyBook", "Compare two SMB-oriented platforms and where Centralee fits for serious solo operators.", "compare"),
+      page("/compare/suitedash-vs-dubsado", "SuiteDash vs Dubsado", "Compare two heavier systems and see why Centralee is the calmer route for solo professionals.", "compare"),
       page("/compare/bonsai-vs-honeybook-vs-dubsado", "Bonsai vs HoneyBook vs Dubsado", "A side-by-side comparison of major freelancer business platforms and where Centralee fits.", "compare", {
         compareTable: buildCompareTable(["Bonsai", "HoneyBook", "Dubsado", "Centralee"])
       })
@@ -559,6 +941,7 @@ const pageGroups = [
     pages: [
       page("/pricing", "Centralee Pricing", "Simple pricing language for a freelancer operating system built around serious solo work.", "company"),
       page("/about", "About Centralee", "Learn what Centralee is, who it serves, and how it positions itself in freelancer operations software.", "company"),
+      page("/founder", "About the Founder | Centralee", "Read the founder story behind Centralee and the freelance experience that shaped the product.", "company"),
       page("/contact", "Contact Centralee", "Reach Centralee support for product, account, and general questions.", "company"),
       page("/privacy", "Centralee Privacy", "Privacy information for visitors using the public Centralee marketing site.", "company"),
       page("/terms", "Centralee Terms", "General terms for accessing the Centralee public website and related materials.", "company"),
@@ -860,6 +1243,7 @@ function renderPage(pageItem, group) {
           <a href="/templates/">Templates</a>
           <a href="/pricing/">Pricing</a>
           <a href="/about/">About</a>
+          <a href="/founder/">Founder</a>
           <a href="/contact/">Contact</a>
         </nav>
         <a class="cta" href="${signupUrl}">Get started</a>
