@@ -6,7 +6,6 @@
   "scripts": {
     "build": "tsc --noEmit",
     "dev": "wrangler dev",
-    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -17,7 +16,6 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260628.1",
     "typescript": "^5.5.4",
-    "vitest": "^4.1.9",
     "wrangler": "^4.105.0"
   }
 }

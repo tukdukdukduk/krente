@@ -102,5 +102,3 @@ security email only. Use ZeptoMail for workspace transactional email from
 - [API Plan](docs/api.md)
 - [Data Model](docs/data-model.md)
 - [Project Git Workflow](docs/project-git.md)
-- [Platform Design Spec](docs/superpowers/specs/2026-06-28-centralee-platform-first-design.md)
-- [Initial Scaffold Plan](docs/superpowers/plans/2026-06-28-initial-scaffold.md)

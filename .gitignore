@@ -1,10 +1,42 @@
 # Dependencies
 node_modules/
+apps/*/package-lock.json
 
 # Build outputs
 dist/
 .vite/
 .turbo/
+
+# Generated landing SEO pages
+apps/landing/public/about/
+apps/landing/public/compare/
+apps/landing/public/contact/
+apps/landing/public/founder/
+apps/landing/public/guides/
+apps/landing/public/pricing/
+apps/landing/public/privacy/
+apps/landing/public/product/
+apps/landing/public/resources/
+apps/landing/public/security/
+apps/landing/public/solutions/
+apps/landing/public/templates/
+apps/landing/public/terms/
+apps/landing/public/use-cases/
+apps/landing/public/robots.txt
+apps/landing/public/seo-catalog.json
+apps/landing/public/seo.css
+apps/landing/public/sitemap.xml
+
+# Scratch and local workspace state
+scratch/
+apps/landing/scratch/
+.obsidian/
+docs/superpowers/
+taste-skill/
+full-repository-analysis.md
+email_showcase.html
+generate-email-showcase.ts
+remove_noise.cjs
 
 # Local environment
 .env
