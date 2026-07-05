@@ -4,7 +4,7 @@ import { FAQ } from "./components/sections/FAQ";
 import { Features } from "./components/sections/Features";
 import { Hero } from "./components/sections/Hero";
 import { Problem } from "./components/sections/Problem";
-import { Workflow } from "./components/sections/Workflow";
+import { ExperienceSimulator } from "./components/sections/ExperienceSimulator";
 
 export default function App() {
   return (
@@ -14,7 +14,7 @@ export default function App() {
         <Hero />
         <Problem />
         <Features />
-        <Workflow />
+        <ExperienceSimulator />
         <FAQ />
       </main>
       <Footer />
