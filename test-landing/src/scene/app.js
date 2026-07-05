@@ -1,5 +1,6 @@
 import { Application, Container, Sprite } from "pixi.js";
 import { loadSceneTextures } from "./assets.js";
+import { attachIdleMotion } from "./idle.js";
 import { coverRect, placeSprite } from "./layout.js";
 
 export async function createScene(root) {
@@ -78,6 +79,7 @@ export async function createScene(root) {
 
   resize();
   window.addEventListener("resize", resize);
+  const stopIdleMotion = attachIdleMotion(app, sprites);
 
   return {
     app,
@@ -86,6 +88,7 @@ export async function createScene(root) {
     overlays,
     sprites,
     destroy() {
+      stopIdleMotion();
       window.removeEventListener("resize", resize);
       app.destroy(true, { children: true, texture: false });
     }
