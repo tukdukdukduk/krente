@@ -76,29 +76,29 @@ const emptyDashboard: DashboardSummary = {
 
 const quickActions = [
   {
-    title: "Project Delivery Hub",
-    description: "Jump into delivery work, deadlines, and task schedules.",
+    title: "Projects",
+    description: "Open delivery work, deadlines, and project tasks.",
     href: "/projects",
     icon: FolderKanban,
-    color: "bg-purple-500/10 text-purple-500 border-purple-500/20"
+    color: "bg-primary/10 text-primary border-primary/20"
   },
   {
-    title: "Draft & Issue Invoice",
-    description: "Convert completed milestones into billable client invoices.",
+    title: "Create an invoice",
+    description: "Turn completed work into a client-ready invoice.",
     href: "/invoices",
     icon: Receipt,
     color: "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
   },
   {
-    title: "Review Deal Pipeline",
-    description: "Track sales stages, revenue at risk, and lead follow-ups.",
+    title: "Pipeline",
+    description: "Review opportunities, deal value, and follow-ups.",
     href: "/pipeline",
     icon: TrendingUp,
-    color: "bg-blue-500/10 text-blue-500 border-blue-500/20"
+    color: "bg-primary/10 text-primary border-primary/20"
   },
   {
-    title: "Contracts & E-Sign",
-    description: "Send legal agreements & track digital audit certificates.",
+    title: "Contracts",
+    description: "Prepare agreements and track every signature.",
     href: "/contracts",
     icon: ShieldCheck,
     color: "bg-amber-500/10 text-amber-500 border-amber-500/20"
@@ -506,14 +506,14 @@ export function DashboardPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Zap className="h-3 w-3" /> Operational Dashboard
+              <Zap className="h-3 w-3" /> Today
             </span>
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-            Welcome back, {session?.user.name || session?.user.email?.split("@")[0] || "Partner"}
+            Welcome back, {session?.user.name || session?.user.email?.split("@")[0] || "Freelancer"}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Real-time control center for revenue risk, upcoming deliverables, tasks, and client meeting approvals.
+            See what needs attention across clients, delivery, and money.
           </p>
         </div>
 
@@ -539,7 +539,7 @@ export function DashboardPage() {
             type="button"
           >
             <CheckSquare className="h-4 w-4 text-purple-600" />
-            Add Task
+            New task
           </button>
 
           {/* Add Reminder Button */}
@@ -549,7 +549,7 @@ export function DashboardPage() {
             type="button"
           >
             <Plus className="h-4 w-4" />
-            Add Reminder
+            New reminder
           </button>
         </div>
       </div>
@@ -565,10 +565,10 @@ export function DashboardPage() {
 
       {/* 4 Navigation Shortcut Launchers */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="dashboard-shortcuts">
-        {quickActions.map((action, index) => {
+        {quickActions.map((action) => {
           const Icon = action.icon;
           return (
-            <motion.div key={action.title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: index * 0.05 }}>
+            <div key={action.title}>
               <Link
                 to={action.href}
                 className="group flex flex-col h-full rounded-2xl border border-border/60 bg-card p-5 transition-all duration-300 hover:border-primary/30 hover:bg-muted/30"
@@ -582,7 +582,7 @@ export function DashboardPage() {
                 <h3 className="mt-4 font-bold text-sm text-foreground group-hover:text-primary transition-colors duration-300">{action.title}</h3>
                 <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{action.description}</p>
               </Link>
-            </motion.div>
+            </div>
           );
         })}
       </div>
@@ -618,12 +618,12 @@ export function DashboardPage() {
         </motion.div>
         
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="group flex flex-col justify-between rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 sm:p-5 transition-all hover:border-rose-500/40 hover:bg-rose-500/10 relative overflow-hidden">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-500 block relative z-10">Overdue Revenue</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-rose-500 block relative z-10">Overdue invoices</span>
           <div className="mt-3 flex items-baseline justify-between relative z-10">
             <span className="text-2xl font-extrabold text-rose-500 tabular-nums">{dashboard.metrics.overdueInvoices}</span>
             <AlertTriangle className="h-4 w-4 text-rose-500" />
           </div>
-          <span className="text-[11px] text-rose-500/80 font-semibold mt-1 block relative z-10">Action required</span>
+          <span className="text-[11px] text-rose-500/80 font-semibold mt-1 block relative z-10">Follow up now</span>
         </motion.div>
 
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 sm:col-span-1 lg:col-span-2 xl:col-span-3 transition-all hover:border-border/80 relative overflow-hidden">
@@ -652,7 +652,7 @@ export function DashboardPage() {
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-pink-500" />
               <h3 className="font-bold text-sm text-pink-500">
-                Pending Client Meeting Requests ({meetingRequests.length})
+                Meeting requests ({meetingRequests.length})
               </h3>
             </div>
             <span className="text-xs text-pink-500 font-medium">Action required</span>
@@ -667,12 +667,12 @@ export function DashboardPage() {
                     <div className="text-muted-foreground">{meeting.projectName} · {meeting.clientEmail}</div>
                   </div>
                   <span className="bg-pink-100 text-pink-700 px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">
-                    Requested Slot
+                    Requested
                   </span>
                 </div>
 
                 <div className="text-muted-foreground font-medium pt-1">
-                  📅 {new Date(meeting.requestedStartAt).toLocaleString()} - {new Date(meeting.requestedEndAt).toLocaleTimeString()}
+                  {new Date(meeting.requestedStartAt).toLocaleString()} - {new Date(meeting.requestedEndAt).toLocaleTimeString()}
                 </div>
 
                 <div className="flex items-center gap-2 pt-2 border-t border-border/40">
@@ -680,7 +680,7 @@ export function DashboardPage() {
                     onClick={() => confirmMeetingRequest(meeting.id)}
                     className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 transition-colors shadow-xs"
                   >
-                    <Check className="h-3.5 w-3.5" /> Confirm Slot
+                    <Check className="h-3.5 w-3.5" /> Confirm
                   </button>
                   <button
                     onClick={() => declineMeetingRequest(meeting.id)}
@@ -702,7 +702,7 @@ export function DashboardPage() {
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-rose-600" />
-              <h3 className="font-bold text-sm text-foreground">Urgent Attention Radar</h3>
+              <h3 className="font-bold text-sm text-foreground">Needs attention</h3>
             </div>
             <span className="text-xs text-muted-foreground font-semibold">{dashboard.urgentItems.length} items</span>
           </div>
@@ -736,8 +736,8 @@ export function DashboardPage() {
             {dashboard.urgentItems.length === 0 && (
               <div className="py-8 text-center text-xs text-muted-foreground flex flex-col items-center justify-center space-y-1.5">
                 <CheckCircle2 className="h-6 w-6 text-emerald-500" />
-                <p className="font-semibold text-foreground">All operational radar items clear!</p>
-                <p>No overdue invoices or high-priority risks pending.</p>
+                <p className="font-semibold text-foreground">Nothing urgent</p>
+                <p>Overdue invoices and high-priority items will appear here.</p>
               </div>
             )}
           </div>
@@ -748,7 +748,7 @@ export function DashboardPage() {
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
             <div className="flex items-center gap-2">
               <CalendarDays className="h-4 w-4 text-primary" />
-              <h3 className="font-bold text-sm text-foreground">Upcoming Chronological Agenda</h3>
+              <h3 className="font-bold text-sm text-foreground">Coming up</h3>
             </div>
             <span className="text-xs text-muted-foreground font-semibold">{dashboard.upcomingEvents.length} upcoming</span>
           </div>
@@ -757,7 +757,6 @@ export function DashboardPage() {
             {dashboard.upcomingEvents.map((event) => (
               <a
                 href={event.sourcePath}
-                key={event.id}
                 className="group flex items-center justify-between p-3.5 rounded-xl border border-border/60 bg-muted/20 hover:bg-muted/60 transition-all"
               >
                 <div>
@@ -775,7 +774,7 @@ export function DashboardPage() {
 
             {dashboard.upcomingEvents.length === 0 && (
               <div className="py-8 text-center text-xs text-muted-foreground">
-                No upcoming events scheduled. Work milestones & invoice due dates will appear here automatically.
+                Milestones, meetings, and invoice due dates will appear here.
               </div>
             )}
           </div>
@@ -789,9 +788,9 @@ export function DashboardPage() {
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
             <div>
               <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                <CheckSquare className="h-4 w-4 text-purple-600" /> Workspace Task Checklist
+                <CheckSquare className="h-4 w-4 text-primary" /> Tasks
               </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">Manage action items & project tasks</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Your working checklist</p>
             </div>
             <div className="flex flex-wrap items-center gap-2 mt-2 sm:mt-0">
               <div className="flex flex-wrap rounded-lg bg-muted/60 p-0.5 text-xs font-semibold">
@@ -887,7 +886,7 @@ export function DashboardPage() {
 
             {filteredTasks.length === 0 && (
               <div className="py-8 text-center text-xs text-muted-foreground">
-                No tasks in this view. Click 'Task' to create a new action item.
+                No tasks in this view. Add one when work needs a next step.
               </div>
             )}
           </div>
@@ -898,9 +897,9 @@ export function DashboardPage() {
           <div className="flex items-center justify-between border-b border-border/60 pb-3">
             <div>
               <h3 className="font-bold text-sm text-foreground flex items-center gap-2">
-                <Bell className="h-4 w-4 text-primary" /> Workspace Reminders
+                <Bell className="h-4 w-4 text-primary" /> Reminders
               </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">Lightweight reminders on calendar & agenda</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Follow-ups and dates you do not want to miss</p>
             </div>
             <button
               onClick={() => setIsReminderModalOpen(true)}
@@ -991,10 +990,10 @@ export function DashboardPage() {
         <DialogContent className="sm:max-w-4xl rounded-2xl border-border bg-card p-6 shadow-2xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-              <CalendarDays className="h-5 w-5 text-primary" /> Operational Calendar & Date Inspector
+              <CalendarDays className="h-5 w-5 text-primary" /> Calendar
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Hover or select any date in the month to inspect commitments across invoices, contracts, meetings, and project milestones.
+              Select a date to review invoices, contracts, meetings, and milestones.
             </DialogDescription>
           </DialogHeader>
 
@@ -1087,10 +1086,10 @@ export function DashboardPage() {
         <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-              <CheckSquare className="h-5 w-5 text-purple-600" /> {editingTaskId ? "Edit Workspace Task" : "Create Workspace Task"}
+              <CheckSquare className="h-5 w-5 text-primary" /> {editingTaskId ? "Edit task" : "Create task"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Add an action item or project deliverable to your daily task checklist.
+              Add a clear next step to your working checklist.
             </DialogDescription>
           </DialogHeader>
 
@@ -1170,10 +1169,10 @@ export function DashboardPage() {
         <DialogContent className="sm:max-w-md rounded-2xl border-border bg-card p-6 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-              <Bell className="h-5 w-5 text-primary" /> {editingReminderId ? "Edit Workspace Reminder" : "Create Workspace Reminder"}
+              <Bell className="h-5 w-5 text-primary" /> {editingReminderId ? "Edit reminder" : "Create reminder"}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Add a lightweight manual reminder that integrates directly into your agenda & calendar.
+              Add a follow-up or date to your agenda and calendar.
             </DialogDescription>
           </DialogHeader>
 

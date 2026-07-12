@@ -417,12 +417,12 @@ export function ProposalsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3 w-3" /> Sales Proposal Engine
+              <Sparkles className="h-3 w-3" /> Win the work
             </span>
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Proposals</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Create high-converting, interactive client proposals with pre-built templates, online E-signatures, and automated project conversion.
+            Shape the offer, make the next step obvious, and carry accepted work straight into delivery.
           </p>
         </div>
 
@@ -818,9 +818,9 @@ export function ProposalsPage() {
       <Dialog open={isWizardOpen} onOpenChange={setIsWizardOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl rounded-2xl border-border bg-card p-6 shadow-xl">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold text-foreground flex items-center justify-between">
+            <DialogTitle className="flex flex-wrap items-center justify-between gap-2 text-xl font-bold text-foreground">
               <span className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-primary" /> Proposal Builder Wizard
+                <Sparkles className="h-5 w-5 text-primary" /> Create a proposal
               </span>
               <span className="text-xs font-normal text-muted-foreground bg-muted px-2.5 py-1 rounded-full">
                 Step {wizardStep} of 3
@@ -836,7 +836,7 @@ export function ProposalsPage() {
           <form onSubmit={createProposal} className="space-y-6 mt-4">
             {/* Step Indicators */}
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none w-full">
+              <div className="flex w-full min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none">
                 <button
                   type="button"
                   onClick={() => setWizardStep(1)}
@@ -846,7 +846,8 @@ export function ProposalsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 1: Setup & Client
+                  <span className="sm:hidden">1. Client</span>
+                  <span className="hidden sm:inline">Step 1: Setup &amp; Client</span>
                 </button>
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                 <button
@@ -858,7 +859,8 @@ export function ProposalsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 2: Scope & Commercials
+                  <span className="sm:hidden">2. Scope</span>
+                  <span className="hidden sm:inline">Step 2: Scope &amp; Commercials</span>
                 </button>
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                 <button
@@ -870,7 +872,8 @@ export function ProposalsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 3: Timeline & Terms
+                  <span className="sm:hidden">3. Terms</span>
+                  <span className="hidden sm:inline">Step 3: Timeline &amp; Terms</span>
                 </button>
               </div>
             </div>

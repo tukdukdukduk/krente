@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-12T00:00:00.000Z",
+  "title": "Design System: Centralee Product",
+  "extensions": {
+    "colorMeta": {
+      "gravity-void": { "role": "neutral", "displayName": "Gravity Void", "canonical": "#031713", "tonalRamp": ["#031713", "#08271F", "#0B3429", "#15513F", "#397965", "#78AA96", "#B7D4C8", "#EDF6F2"] },
+      "deep-forest": { "role": "primary", "displayName": "Deep Forest", "canonical": "#0B3429", "tonalRamp": ["#031713", "#08271F", "#0B3429", "#15513F", "#397965", "#78AA96", "#B7D4C8", "#EDF6F2"] },
+      "signal-lime": { "role": "primary", "displayName": "Signal Lime", "canonical": "#D8F06F", "tonalRamp": ["#263000", "#455700", "#667C13", "#91A938", "#B7CF53", "#D8F06F", "#E8F89A", "#F6FCD5"] },
+      "studio-bone": { "role": "neutral", "displayName": "Studio Bone", "canonical": "#F4F2EA", "tonalRamp": ["#24231E", "#45433D", "#66645D", "#89877F", "#ACA9A1", "#CFCCC4", "#E8E5DD", "#F4F2EA"] },
+      "working-ink": { "role": "neutral", "displayName": "Working Ink", "canonical": "#10231D", "tonalRamp": ["#07100D", "#10231D", "#253A33", "#455B53", "#6C8179", "#9AACA5", "#CBD6D2", "#F1F5F3"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Page Display", "purpose": "App page and auth titles only." },
+      "headline": { "displayName": "Workflow Headline", "purpose": "Panels and workflow groups." },
+      "body": { "displayName": "Product Body", "purpose": "Dense but readable working copy." },
+      "label": { "displayName": "Control Label", "purpose": "Fields, buttons, and compact metadata." }
+    },
+    "shadows": [
+      { "name": "interactive-lift", "value": "0 4px 8px rgba(3, 23, 19, 0.08)", "purpose": "Temporary lift for actionable records." },
+      { "name": "overlay", "value": "0 24px 64px rgba(3, 23, 19, 0.22)", "purpose": "Dialogs, command search, sheets, and menus." }
+    ],
+    "motion": [
+      { "name": "state-fast", "value": "160ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Hover, focus, and pressed feedback." },
+      { "name": "state-normal", "value": "220ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Menus, disclosures, and local state changes." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Decisive workflow action with tactile feedback.",
+      "html": "<button class=\"ds-btn-primary\">Create invoice</button>",
+      "css": ".ds-btn-primary{min-height:40px;padding:10px 16px;border:0;border-radius:8px;background:#D8F06F;color:#031713;font:620 14px/1.2 'Geist Variable',system-ui,sans-serif;transition:transform 160ms cubic-bezier(.16,1,.3,1),background 160ms}.ds-btn-primary:hover{background:#E8F89A;transform:translateY(-1px)}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:3px solid #D8F06F;outline-offset:3px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet supporting action with an explicit boundary.",
+      "html": "<button class=\"ds-btn-secondary\">View details</button>",
+      "css": ".ds-btn-secondary{min-height:40px;padding:10px 16px;border:1px solid #D7D6CE;border-radius:8px;background:#FFFEF8;color:#10231D;font:620 14px/1.2 'Geist Variable',system-ui,sans-serif;transition:background 160ms,transform 160ms}.ds-btn-secondary:hover{background:#F4F2EA;transform:translateY(-1px)}.ds-btn-secondary:active{transform:translateY(1px)}.ds-btn-secondary:focus-visible{outline:3px solid #D8F06F;outline-offset:3px}"
+    },
+    {
+      "name": "Product Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labeled product field with a high-visibility focus state.",
+      "html": "<label class=\"ds-field\">Client name<input value=\"Harbor House\" /></label>",
+      "css": ".ds-field{display:grid;gap:7px;color:#10231D;font:620 12px/1.3 'Geist Variable',system-ui,sans-serif}.ds-field input{min-height:40px;padding:10px 12px;border:1px solid #D7D6CE;border-radius:8px;background:#FFFEF8;color:#10231D;font:450 14px/1.4 'Geist Variable',system-ui,sans-serif;outline:none}.ds-field input:focus{border-color:#15513F;box-shadow:0 0 0 3px rgba(216,240,111,.55)}"
+    },
+    {
+      "name": "Active Navigation",
+      "kind": "nav",
+      "description": "Current product destination inside the forest frame.",
+      "html": "<a class=\"ds-nav-active\" href=\"#\">Invoices</a>",
+      "css": ".ds-nav-active{display:flex;align-items:center;min-height:40px;padding:9px 11px;border-radius:8px;background:#D8F06F;color:#031713;text-decoration:none;font:650 14px/1.2 'Geist Variable',system-ui,sans-serif}.ds-nav-active:hover{background:#E8F89A}.ds-nav-active:focus-visible{outline:3px solid #D8F06F;outline-offset:3px}"
+    },
+    {
+      "name": "Working Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Flat record grouping on the bone workspace.",
+      "html": "<section class=\"ds-panel\"><strong>Harbor House</strong><span>Invoice #C-1042</span></section>",
+      "css": ".ds-panel{display:grid;gap:6px;padding:20px;border:1px solid #D7D6CE;border-radius:12px;background:#FFFEF8;color:#10231D;font-family:'Geist Variable',system-ui,sans-serif}.ds-panel strong{font-size:16px;letter-spacing:-.02em}.ds-panel span{color:#617069;font-size:13px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Gravity Desk",
+    "overview": "Centralee feels like a purpose-built desk where every piece of independent work has weight, a place, and a clear direction. The dark forest frame holds the workspace steady. Bone and paper surfaces keep dense records readable. Signal lime appears only where the user can move work forward.",
+    "keyCharacteristics": ["Dark grounded navigation frame", "Bright readable working canvas", "One scarce signal color", "Flat surfaces at rest", "Fast context-preserving feedback"],
+    "rules": [
+      { "name": "The Signal Rule", "body": "Signal lime is reserved for actions, focus, and current state.", "section": "colors" },
+      { "name": "The Flat-at-Rest Rule", "body": "A bordered surface does not also receive a wide decorative shadow.", "section": "elevation" }
+    ],
+    "dos": ["Do preserve every existing route and backend contract.", "Do use tabular figures for financial data.", "Do respect reduced motion."],
+    "donts": ["Don't build a disconnected card wall.", "Don't use purple or blue AI glow.", "Don't invent data or hide incomplete behavior."]
+  }
+}

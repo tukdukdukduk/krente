@@ -1,22 +1,27 @@
 import type { Proposal } from "@centralee/shared";
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
+import { BrandMark } from "../components/BrandMark";
+import { Button } from "../components/ui/button";
 import { apiGet, apiPost } from "../lib/apiClient";
 import {
-  CheckCircle2,
-  XCircle,
-  FileCheck,
-  ShieldCheck,
-  Lock,
-  Clock,
   Calendar,
-  DollarSign,
+  CheckCircle2,
+  Clock,
+  FileCheck,
   FileText,
+  Lock,
   Send,
-  Sparkles,
-  Award
+  ShieldCheck,
+  WalletCards,
+  XCircle
 } from "lucide-react";
-import { Button } from "../components/ui/button";
+
+function proposalStatusTone(status: string) {
+  if (status === "accepted") return "border-[#A8D9BF] bg-[#E6F3EA] text-[#0B3429]";
+  if (status === "declined") return "border-[#E6B8B8] bg-[#FCEEEE] text-[#8B2B2B]";
+  return "border-[#E4D6A8] bg-[#FFF7D8] text-[#694F10]";
+}
 
 export function PublicProposalPage() {
   const { username = "", proposalId = "", publicToken = "" } = useParams();
@@ -24,17 +29,13 @@ export function PublicProposalPage() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // E-Signature Form Inputs
   const [signerName, setSignerName] = useState("");
   const [signerEmail, setSignerEmail] = useState("");
   const [typedSignature, setTypedSignature] = useState("");
   const [consentAccepted, setConsentAccepted] = useState(false);
 
   useEffect(() => {
-    if (!username || !proposalId || !publicToken) {
-      return;
-    }
+    if (!username || !proposalId || !publicToken) return;
 
     apiGet<Proposal>(`/v1/public/proposals/${username}/${proposalId}/${publicToken}`)
       .then((data) => {
@@ -45,11 +46,9 @@ export function PublicProposalPage() {
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load this proposal."));
   }, [proposalId, publicToken, username]);
 
-  async function handleAcceptWithSignature(e: React.FormEvent) {
-    e.preventDefault();
-    if (!username || !proposalId || !publicToken) {
-      return;
-    }
+  async function handleAcceptWithSignature(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!username || !proposalId || !publicToken) return;
 
     if (!consentAccepted) {
       setError("Please check the consent box to accept the electronic signature terms.");
@@ -75,7 +74,7 @@ export function PublicProposalPage() {
         }
       );
       setProposal(updated);
-      setStatus("Proposal accepted and digitally signed! The freelancer has been notified to prepare the next steps.");
+      setStatus("Proposal accepted and digitally signed. The freelancer has been notified.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not complete proposal acceptance.");
     } finally {
@@ -84,13 +83,8 @@ export function PublicProposalPage() {
   }
 
   async function handleDecline() {
-    if (!username || !proposalId || !publicToken) {
-      return;
-    }
-
-    if (!window.confirm("Are you sure you wish to decline this proposal?")) {
-      return;
-    }
+    if (!username || !proposalId || !publicToken) return;
+    if (!window.confirm("Are you sure you wish to decline this proposal?")) return;
 
     setError("");
     setStatus("");
@@ -113,299 +107,343 @@ export function PublicProposalPage() {
   const lineItemsTotal = proposal?.lineItems.reduce((sum, item) => sum + item.total, 0) ?? 0;
   const totalAmount = lineItemsTotal > 0 ? lineItemsTotal : proposal?.value ?? 0;
 
-  function formatMoney(amount: number, curr = "INR") {
+  function formatMoney(amount: number, currency = "INR") {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
-      currency: curr,
+      currency,
       maximumFractionDigits: 0
     }).format(amount);
   }
 
   return (
-    <main className="min-h-screen bg-neutral-50/50 dark:bg-neutral-950 px-4 py-10 font-sans text-foreground">
-      <section className="mx-auto max-w-4xl space-y-8">
-        {/* Top Branding Bar */}
-        <div className="flex items-center justify-between border-b border-border/60 pb-6">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Client Proposal Document</p>
-              <h2 className="text-sm font-bold text-foreground">{username || "Centralee Workspace"}</h2>
+    <main className="min-h-[100dvh] bg-[#031713] font-sans text-[#10231D]">
+      <a
+        href="#proposal-document"
+        className="sr-only z-50 rounded-lg bg-[#D8F06F] px-4 py-2 font-semibold text-[#031713] focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to proposal
+      </a>
+
+      <header className="border-b border-white/10 bg-[#0B3429] text-[#FFFEF8]">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#15513F]">
+              <BrandMark className="h-6 w-6 text-[#FFFEF8]" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">Centralee</p>
+              <p className="truncate text-xs text-[#A8D9BF]">Proposal shared by {username || "a Centralee workspace"}</p>
             </div>
           </div>
-
-          {proposal && (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                proposal.status === "accepted"
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                  : proposal.status === "declined"
-                  ? "bg-rose-100 text-rose-800 border border-rose-300"
-                  : "bg-blue-100 text-blue-800 border border-blue-300"
-              }`}
-            >
-              {proposal.status === "accepted" && <CheckCircle2 className="h-3.5 w-3.5" />}
-              {proposal.status === "declined" && <XCircle className="h-3.5 w-3.5" />}
-              {proposal.status === "sent" && <Send className="h-3.5 w-3.5" />}
-              {proposal.status.toUpperCase()}
-            </span>
-          )}
+          <div className="flex shrink-0 items-center gap-2 text-xs font-medium text-[#D7E8DE]">
+            <ShieldCheck className="h-4 w-4 text-[#D8F06F]" aria-hidden="true" />
+            <span className="hidden sm:inline">Verified document link</span>
+            <span className="sm:hidden">Verified</span>
+          </div>
         </div>
+      </header>
 
-        {/* Main Document Body */}
-        {proposal ? (
-          <div className="space-y-6">
-            {/* Document Header Card */}
-            <div className="rounded-2xl border border-border bg-card p-8 shadow-sm">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#F4F2EA] px-3 py-6 sm:px-6 sm:py-10">
+        {!proposal ? (
+          <section className="mx-auto max-w-3xl rounded-xl border border-[#D7D6CE] bg-[#FFFEF8] p-6 sm:p-8" aria-live="polite">
+            {error ? (
+              <>
+                <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#10231D]">This proposal could not be opened</h1>
+                <p className="mt-3 max-w-[65ch] text-sm leading-6 text-[#617069]">{error}</p>
+              </>
+            ) : (
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 place-items-center rounded-lg bg-[#E6F3EA] text-[#0B3429]">
+                  <Clock className="h-5 w-5" aria-hidden="true" />
+                </span>
                 <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-                    {proposal.templateCategory || "Services Proposal"}
-                  </span>
-                  <h1 className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">{proposal.title}</h1>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Prepared for <strong className="text-foreground">{proposal.contactName || "Valued Client"}</strong>
-                    {proposal.contactEmail ? ` (${proposal.contactEmail})` : ""}
+                  <h1 className="text-base font-semibold text-[#10231D]">Opening proposal</h1>
+                  <p className="mt-1 text-sm text-[#617069]">Loading the latest scope, terms, and signing status.</p>
+                </div>
+              </div>
+            )}
+          </section>
+        ) : (
+          <article id="proposal-document" className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-[#D7D6CE] bg-[#FFFEF8]">
+            <header className="border-b border-[#D7D6CE] p-5 sm:p-8">
+              <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+                <div className="max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-[#617069]">{proposal.templateCategory || "Services proposal"}</span>
+                    <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold capitalize ${proposalStatusTone(proposal.status)}`}>
+                      {proposal.status === "accepted" ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                      {proposal.status === "declined" ? <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                      {proposal.status === "sent" ? <Send className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                      {proposal.status.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                  <h1 className="mt-3 text-balance text-3xl font-bold leading-[1.1] tracking-[-0.03em] text-[#10231D] sm:text-4xl">
+                    {proposal.title}
+                  </h1>
+                  <p className="mt-3 text-sm leading-6 text-[#617069]">
+                    Prepared for <strong className="font-semibold text-[#10231D]">{proposal.contactName || "the client"}</strong>
+                    {proposal.contactEmail ? <span className="block sm:inline"> {proposal.contactEmail}</span> : null}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-border/80 bg-muted/40 p-4 text-left md:text-right shrink-0">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block">Total Investment</span>
-                  <span className="text-2xl font-extrabold font-mono text-foreground">{formatMoney(totalAmount, proposal.currency)}</span>
+                <div className="shrink-0 rounded-xl bg-[#0B3429] px-5 py-4 text-[#FFFEF8] sm:min-w-52 sm:text-right">
+                  <span className="block text-xs font-medium text-[#A8D9BF]">Total investment</span>
+                  <span className="mt-1 block font-mono text-2xl font-bold tabular-nums tracking-[-0.02em]">
+                    {formatMoney(totalAmount, proposal.currency)}
+                  </span>
                 </div>
               </div>
-            </div>
+            </header>
 
-            {/* Scope & Deliverables Section */}
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-3">
-              <h2 className="text-base font-bold text-foreground flex items-center gap-2 border-b border-border/60 pb-3">
-                <FileText className="h-4 w-4 text-primary" /> Scope of Work & Deliverables
-              </h2>
-              <div className="prose prose-sm dark:prose-invert max-w-none text-muted-foreground whitespace-pre-wrap font-sans leading-relaxed">
-                {proposal.scope || "Detailed scope of work is listed in the commercial deliverables table below."}
+            <section className="border-b border-[#D7D6CE] p-5 sm:p-8" aria-labelledby="proposal-scope-title">
+              <div className="flex items-center gap-3">
+                <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#E6F3EA] text-[#0B3429]">
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h2 id="proposal-scope-title" className="text-xl font-semibold tracking-[-0.02em] text-[#10231D]">Scope and deliverables</h2>
               </div>
-            </div>
+              <div className="mt-4 max-w-[75ch] whitespace-pre-wrap text-sm leading-7 text-[#42534C]">
+                {proposal.scope || "The commercial deliverables are listed below."}
+              </div>
+            </section>
 
-            {/* Timeline & Terms Section Grid */}
-            <div className="grid gap-6 md:grid-cols-2">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-2">
-                <h2 className="text-sm font-bold text-foreground flex items-center gap-2 border-b border-border/60 pb-3">
-                  <Calendar className="h-4 w-4 text-indigo-500" /> Project Timeline & Milestones
-                </h2>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {proposal.timeline || "Timeline to be confirmed upon kickoff."}
+            <div className="grid border-b border-[#D7D6CE] md:grid-cols-2 md:divide-x md:divide-[#D7D6CE]">
+              <section className="p-5 sm:p-8" aria-labelledby="proposal-timeline-title">
+                <div className="flex items-center gap-2 text-[#0B3429]">
+                  <Calendar className="h-4 w-4" aria-hidden="true" />
+                  <h2 id="proposal-timeline-title" className="text-base font-semibold">Timeline and milestones</h2>
+                </div>
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#617069]">
+                  {proposal.timeline || "The timeline will be confirmed at kickoff."}
                 </p>
-              </div>
-
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-2">
-                <h2 className="text-sm font-bold text-foreground flex items-center gap-2 border-b border-border/60 pb-3">
-                  <ShieldCheck className="h-4 w-4 text-emerald-500" /> Payment Terms & Structure
-                </h2>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {proposal.terms || "Standard payment terms apply upon invoice issuance."}
+              </section>
+              <section className="border-t border-[#D7D6CE] p-5 sm:p-8 md:border-t-0" aria-labelledby="proposal-terms-title">
+                <div className="flex items-center gap-2 text-[#0B3429]">
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  <h2 id="proposal-terms-title" className="text-base font-semibold">Payment terms</h2>
+                </div>
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#617069]">
+                  {proposal.terms || "Standard payment terms apply when the invoice is issued."}
                 </p>
-              </div>
+              </section>
             </div>
 
-            {/* Commercial Deliverables Pricing Table */}
-            <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-border/60 bg-muted/30">
-                <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-                  <DollarSign className="h-4 w-4 text-emerald-600" /> Commercial Breakdown
-                </h2>
+            <section className="border-b border-[#D7D6CE]" aria-labelledby="proposal-pricing-title">
+              <div className="flex items-center gap-3 px-5 py-5 sm:px-8">
+                <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#E6F3EA] text-[#0B3429]">
+                  <WalletCards className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h2 id="proposal-pricing-title" className="text-xl font-semibold tracking-[-0.02em] text-[#10231D]">Commercial breakdown</h2>
               </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-muted/40 text-xs font-bold uppercase tracking-wider text-muted-foreground border-b border-border/60">
+              <div className="hidden overflow-x-auto sm:block">
+                <table className="w-full min-w-[42rem] text-left text-sm">
+                  <thead className="border-y border-[#D7D6CE] bg-[#F4F2EA] text-xs font-semibold text-[#617069]">
                     <tr>
-                      <th className="px-5 py-3">Deliverable Description</th>
-                      <th className="px-5 py-3 text-center">Quantity</th>
-                      <th className="px-5 py-3 text-right">Unit Price</th>
-                      <th className="px-5 py-3 text-right">Total Amount</th>
+                      <th className="px-8 py-3">Deliverable</th>
+                      <th className="px-4 py-3 text-center">Quantity</th>
+                      <th className="px-4 py-3 text-right">Unit price</th>
+                      <th className="px-8 py-3 text-right">Amount</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {proposal.lineItems.map((item, idx) => (
-                      <tr key={idx} className="hover:bg-muted/20 transition-colors">
-                        <td className="px-5 py-3.5 font-medium text-foreground">{item.description}</td>
-                        <td className="px-5 py-3.5 text-center text-muted-foreground">{item.quantity}</td>
-                        <td className="px-5 py-3.5 text-right font-mono text-muted-foreground">{formatMoney(item.unitPrice, proposal.currency)}</td>
-                        <td className="px-5 py-3.5 text-right font-mono font-bold text-foreground">{formatMoney(item.total, proposal.currency)}</td>
+                  <tbody className="divide-y divide-[#D7D6CE]">
+                    {proposal.lineItems.map((item, index) => (
+                      <tr key={index}>
+                        <td className="px-8 py-4 font-medium text-[#10231D]">{item.description}</td>
+                        <td className="px-4 py-4 text-center font-mono tabular-nums text-[#617069]">{item.quantity}</td>
+                        <td className="px-4 py-4 text-right font-mono tabular-nums text-[#617069]">{formatMoney(item.unitPrice, proposal.currency)}</td>
+                        <td className="px-8 py-4 text-right font-mono font-semibold tabular-nums text-[#10231D]">{formatMoney(item.total, proposal.currency)}</td>
                       </tr>
                     ))}
-
-                    {proposal.lineItems.length === 0 && (
+                    {proposal.lineItems.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-5 py-6 text-center text-muted-foreground text-xs">
-                          Fixed project scope package — Total value: {formatMoney(proposal.value, proposal.currency)}
+                        <td colSpan={4} className="px-8 py-6 text-center text-sm text-[#617069]">
+                          Fixed project scope package. Total value: {formatMoney(proposal.value, proposal.currency)}
                         </td>
                       </tr>
-                    )}
+                    ) : null}
                   </tbody>
                 </table>
               </div>
 
-              <div className="p-5 bg-muted/40 border-t border-border/60 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Total Project Investment</span>
-                <span className="text-xl font-extrabold font-mono text-foreground">{formatMoney(totalAmount, proposal.currency)}</span>
+              <div className="divide-y divide-[#D7D6CE] border-t border-[#D7D6CE] sm:hidden">
+                {proposal.lineItems.map((item, index) => (
+                  <div key={index} className="px-5 py-4">
+                    <p className="text-sm font-semibold text-[#10231D]">{item.description}</p>
+                    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <dt className="text-[#617069]">Quantity</dt>
+                        <dd className="mt-1 font-mono font-semibold tabular-nums text-[#10231D]">{item.quantity}</dd>
+                      </div>
+                      <div className="text-right">
+                        <dt className="text-[#617069]">Amount</dt>
+                        <dd className="mt-1 font-mono font-semibold tabular-nums text-[#10231D]">{formatMoney(item.total, proposal.currency)}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                ))}
+                {proposal.lineItems.length === 0 ? (
+                  <p className="px-5 py-5 text-sm text-[#617069]">Fixed project scope package. Total value: {formatMoney(proposal.value, proposal.currency)}</p>
+                ) : null}
               </div>
-            </div>
 
-            {/* DIGITAL E-SIGNATURE SECTION */}
-            {proposal.status === "accepted" ? (
-              <div className="rounded-2xl border border-emerald-300 bg-emerald-50/60 dark:bg-emerald-950/30 p-6 shadow-sm space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white font-bold shadow-sm">
-                    <Award className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-emerald-950 dark:text-emerald-200">
-                      Digitally Signed & Accepted Proposal
-                    </h3>
-                    <p className="text-xs text-emerald-800 dark:text-emerald-300">
-                      This document has been accepted and electronically signed.
-                    </p>
-                  </div>
-                </div>
+              <div className="flex items-center justify-between gap-4 border-t border-[#D7D6CE] bg-[#F4F2EA] px-5 py-4 sm:px-8">
+                <span className="text-sm font-semibold text-[#10231D]">Total project investment</span>
+                <span className="font-mono text-xl font-bold tabular-nums text-[#10231D]">{formatMoney(totalAmount, proposal.currency)}</span>
+              </div>
+            </section>
 
-                <div className="rounded-xl border border-emerald-200 bg-white dark:bg-emerald-900/50 p-4 space-y-2 text-xs">
-                  <div className="grid gap-2 sm:grid-cols-2">
+            <section className="p-5 sm:p-8" aria-labelledby="proposal-acceptance-title">
+              {proposal.status === "accepted" ? (
+                <div className="rounded-xl border border-[#A8D9BF] bg-[#E6F3EA] p-5 sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#0B3429] text-[#D8F06F]">
+                      <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                    </span>
                     <div>
-                      <span className="text-muted-foreground block">Signer Name:</span>
-                      <strong className="text-foreground">{proposal.signerName || proposal.contactName}</strong>
+                      <h2 id="proposal-acceptance-title" className="text-lg font-semibold text-[#0B3429]">Proposal accepted and signed</h2>
+                      <p className="mt-1 text-sm text-[#315346]">This document is locked to the recorded signer and acceptance time.</p>
+                    </div>
+                  </div>
+                  <dl className="mt-5 grid gap-4 border-t border-[#A8D9BF] pt-5 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-xs text-[#617069]">Signer</dt>
+                      <dd className="mt-1 font-semibold text-[#10231D]">{proposal.signerName || proposal.contactName}</dd>
                     </div>
                     <div>
-                      <span className="text-muted-foreground block">Signer Email:</span>
-                      <strong className="text-foreground">{proposal.signerEmail || proposal.contactEmail}</strong>
+                      <dt className="text-xs text-[#617069]">Email</dt>
+                      <dd className="mt-1 break-all font-semibold text-[#10231D]">{proposal.signerEmail || proposal.contactEmail}</dd>
+                    </div>
+                    {proposal.typedSignature ? (
+                      <div className="sm:col-span-2">
+                        <dt className="text-xs text-[#617069]">Digital signature</dt>
+                        <dd className="mt-2 font-signature text-3xl text-[#0B3429]">{proposal.typedSignature}</dd>
+                      </div>
+                    ) : null}
+                    {proposal.signedAt ? (
+                      <div className="flex items-start gap-2 text-xs text-[#617069] sm:col-span-2">
+                        <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          Signed {new Date(proposal.signedAt).toLocaleString()}
+                          {proposal.signatureIp ? ` from IP ${proposal.signatureIp}` : ""}
+                        </span>
+                      </div>
+                    ) : null}
+                  </dl>
+                </div>
+              ) : proposal.status === "declined" ? (
+                <div className="rounded-xl border border-[#E6B8B8] bg-[#FCEEEE] p-5 text-center sm:p-6">
+                  <XCircle className="mx-auto h-8 w-8 text-[#B63838]" aria-hidden="true" />
+                  <h2 id="proposal-acceptance-title" className="mt-3 text-lg font-semibold text-[#7B2727]">This proposal was declined</h2>
+                  <p className="mt-2 text-sm text-[#8B4A4A]">Contact the freelancer if you would like a revised proposal.</p>
+                </div>
+              ) : (
+                <form onSubmit={handleAcceptWithSignature} className="rounded-xl bg-[#F4F2EA] p-5 sm:p-6">
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#0B3429] text-[#D8F06F]">
+                      <FileCheck className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 id="proposal-acceptance-title" className="text-lg font-semibold text-[#10231D]">Accept and sign</h2>
+                      <p className="mt-1 max-w-[70ch] text-sm leading-6 text-[#617069]">
+                        Your signature confirms the scope, timeline, and commercial terms in this proposal.
+                      </p>
                     </div>
                   </div>
 
-                  {proposal.typedSignature && (
-                    <div className="pt-2 border-t border-emerald-100 dark:border-emerald-800">
-                      <span className="text-muted-foreground block">Digital Signature Verification:</span>
-                      <span className="font-serif italic text-lg font-bold text-emerald-900 dark:text-emerald-100">
-                        {proposal.typedSignature}
-                      </span>
+                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="proposal-signer-name" className="mb-1.5 block text-xs font-semibold text-[#10231D]">Full legal name</label>
+                      <input
+                        id="proposal-signer-name"
+                        type="text"
+                        required
+                        value={signerName}
+                        onChange={(event) => setSignerName(event.target.value)}
+                        placeholder="Enter your full legal name"
+                        className="min-h-11 w-full rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] px-3 text-sm text-[#10231D] placeholder:text-[#617069] focus:border-[#0B3429] focus:outline-none focus:ring-2 focus:ring-[#D8F06F]"
+                      />
                     </div>
-                  )}
-
-                  {proposal.signedAt && (
-                    <div className="text-[11px] text-muted-foreground pt-1 flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> Signed on {new Date(proposal.signedAt).toLocaleString()}
-                      {proposal.signatureIp ? ` (IP: ${proposal.signatureIp})` : ""}
+                    <div>
+                      <label htmlFor="proposal-signer-email" className="mb-1.5 block text-xs font-semibold text-[#10231D]">Signer email address</label>
+                      <input
+                        id="proposal-signer-email"
+                        type="email"
+                        required
+                        value={signerEmail}
+                        onChange={(event) => setSignerEmail(event.target.value)}
+                        placeholder="Enter your business email"
+                        className="min-h-11 w-full rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] px-3 text-sm text-[#10231D] placeholder:text-[#617069] focus:border-[#0B3429] focus:outline-none focus:ring-2 focus:ring-[#D8F06F]"
+                      />
                     </div>
-                  )}
-                </div>
-              </div>
-            ) : proposal.status === "declined" ? (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center space-y-2">
-                <XCircle className="h-8 w-8 text-rose-600 mx-auto" />
-                <h3 className="text-base font-bold text-rose-900">This proposal was declined</h3>
-                <p className="text-xs text-rose-700">Please contact the freelancer if you wish to request a revised proposal.</p>
-              </div>
-            ) : (
-              /* E-Signature Input Form */
-              <form onSubmit={handleAcceptWithSignature} className="rounded-2xl border border-primary/30 bg-card p-6 shadow-md space-y-5">
-                <div className="flex items-center gap-2 border-b border-border/60 pb-3">
-                  <FileCheck className="h-5 w-5 text-primary" />
-                  <h3 className="text-base font-bold text-foreground">Accept & Electronic Signature Block</h3>
-                </div>
+                  </div>
 
-                <p className="text-xs text-muted-foreground">
-                  By completing this section and clicking "Accept Proposal & Sign", you agree to the project scope, deliverables, timeline, and commercial terms stated in this document.
-                </p>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="text-xs font-semibold text-foreground mb-1 block">Full Name of Signer *</label>
+                  <div className="mt-4">
+                    <label htmlFor="proposal-typed-signature" className="mb-1.5 block text-xs font-semibold text-[#10231D]">Digital signature</label>
                     <input
+                      id="proposal-typed-signature"
                       type="text"
                       required
-                      value={signerName}
-                      onChange={(e) => setSignerName(e.target.value)}
-                      placeholder="Enter your full legal name"
-                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      value={typedSignature}
+                      onChange={(event) => setTypedSignature(event.target.value)}
+                      placeholder="Type your full legal name"
+                      className="min-h-12 w-full rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] px-3 font-signature text-2xl text-[#0B3429] placeholder:font-sans placeholder:text-sm placeholder:text-[#617069] focus:border-[#0B3429] focus:outline-none focus:ring-2 focus:ring-[#D8F06F]"
                     />
+                    {typedSignature ? (
+                      <div className="mt-2 rounded-lg border border-[#A8D9BF] bg-[#FFFEF8] px-4 py-3">
+                        <span className="block text-xs text-[#617069]">Signature preview</span>
+                        <span className="mt-1 block font-signature text-3xl text-[#0B3429]">{typedSignature}</span>
+                      </div>
+                    ) : null}
                   </div>
 
-                  <div>
-                    <label className="text-xs font-semibold text-foreground mb-1 block">Signer Email Address *</label>
+                  <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] p-3 text-sm leading-6 text-[#42534C]">
                     <input
-                      type="email"
-                      required
-                      value={signerEmail}
-                      onChange={(e) => setSignerEmail(e.target.value)}
-                      placeholder="Enter your business email"
-                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      type="checkbox"
+                      checked={consentAccepted}
+                      onChange={(event) => setConsentAccepted(event.target.checked)}
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-[#617069] text-[#0B3429] focus:ring-2 focus:ring-[#D8F06F] focus:ring-offset-2"
                     />
+                    <span>I am authorized to accept this proposal and agree that typing my name creates a binding electronic signature.</span>
+                  </label>
+
+                  <div className="mt-5 flex flex-col-reverse gap-3 border-t border-[#D7D6CE] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                    <button
+                      type="button"
+                      onClick={handleDecline}
+                      disabled={isSubmitting}
+                      className="min-h-11 rounded-lg px-4 text-sm font-semibold text-[#B63838] transition-colors hover:bg-[#FCEEEE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B63838] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Decline proposal
+                    </button>
+                    <Button
+                      type="submit"
+                      disabled={isSubmitting}
+                      isLoading={isSubmitting}
+                      className="min-h-11 w-full rounded-lg bg-[#D8F06F] px-5 text-sm font-semibold text-[#031713] shadow-none hover:-translate-y-px hover:bg-[#E8F89A] focus-visible:ring-[#D8F06F] focus-visible:ring-offset-[#F4F2EA] active:translate-y-px sm:w-auto"
+                    >
+                      {!isSubmitting ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : null}
+                      Accept proposal and sign
+                    </Button>
                   </div>
-                </div>
+                </form>
+              )}
 
-                <div>
-                  <label className="text-xs font-semibold text-foreground mb-1 block">Digital Signature (Type your full name) *</label>
-                  <input
-                    type="text"
-                    required
-                    value={typedSignature}
-                    onChange={(e) => setTypedSignature(e.target.value)}
-                    placeholder="e.g. / John Doe /"
-                    className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-base font-serif italic text-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                  />
-                  {typedSignature && (
-                    <div className="mt-2 p-3 rounded-xl bg-primary/5 border border-primary/20 text-center">
-                      <span className="text-xs text-muted-foreground block">Signature Preview:</span>
-                      <span className="font-serif italic text-xl font-bold text-primary">{typedSignature}</span>
-                    </div>
-                  )}
-                </div>
+              <div className="mt-4" aria-live="polite">
+                {error ? <p className="rounded-lg border border-[#E6B8B8] bg-[#FCEEEE] p-3 text-sm font-medium text-[#8B2B2B]">{error}</p> : null}
+                {status ? <p className="rounded-lg border border-[#A8D9BF] bg-[#E6F3EA] p-3 text-sm font-medium text-[#0B3429]">{status}</p> : null}
+              </div>
+            </section>
 
-                <label className="flex items-start gap-3 p-3.5 rounded-xl border border-border/80 bg-muted/30 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={consentAccepted}
-                    onChange={(e) => setConsentAccepted(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-input text-primary focus:ring-primary"
-                  />
-                  <span className="text-xs text-muted-foreground leading-relaxed">
-                    I acknowledge that I am authorized to accept this proposal and agree that typing my name above constitutes a binding electronic signature under applicable digital signature regulations.
-                  </span>
-                </label>
-
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-border/60">
-                  <button
-                    type="button"
-                    onClick={handleDecline}
-                    disabled={isSubmitting}
-                    className="w-full sm:w-auto rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 px-4 py-2.5 text-xs font-semibold transition-colors"
-                  >
-                    Decline Proposal
-                  </button>
-
-                  <Button
-                    type="submit"
-                    disabled={isSubmitting}
-                    isLoading={isSubmitting}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-emerald-700 transition-all duration-200 active:scale-95 disabled:opacity-50"
-                  >
-                    {!isSubmitting && <CheckCircle2 className="h-4 w-4" />} Accept Proposal & E-Sign
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {error ? <p className="text-xs font-semibold text-rose-600 text-center">{error}</p> : null}
-            {status ? <p className="text-xs font-semibold text-emerald-600 text-center">{status}</p> : null}
-          </div>
-        ) : (
-          <div className="py-20 text-center text-muted-foreground">
-            <Clock className="h-10 w-10 text-muted-foreground/40 mx-auto animate-pulse" />
-            <p className="mt-4 text-sm font-semibold">Loading proposal document...</p>
-          </div>
+            <footer className="flex flex-col gap-3 border-t border-[#D7D6CE] bg-[#F4F2EA] px-5 py-4 text-xs text-[#617069] sm:flex-row sm:items-center sm:justify-between sm:px-8">
+              <span className="inline-flex items-center gap-2 font-medium text-[#0B3429]">
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Secure proposal response
+              </span>
+              <span>Centralee records acceptance details for the freelancer and client.</span>
+            </footer>
+          </article>
         )}
-      </section>
+      </div>
     </main>
   );
 }

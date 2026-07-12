@@ -184,7 +184,7 @@ export const pageTourRegistry: Partial<Record<AppRoutePath, PageTourStep[]>> = {
     {
       target: "[data-tour='contracts-create']",
       title: "Create contract from here",
-      message: "Open the contract studio to generate a new agreement from templates and linked workspace data.",
+      message: "Create a new agreement from a template, then pull in the client and project context you already have.",
       placement: "bottom"
     },
     {

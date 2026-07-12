@@ -1,5 +1,6 @@
 import type { AppRoutePath } from "@centralee/config";
 import { useEffect, useMemo, useState, useRef, useLayoutEffect } from "react";
+import { useReducedMotion } from "motion/react";
 import { MessageSquare, Sparkles } from "lucide-react";
 import { pageTourRegistry, type PageTourStep } from "../../lib/pageTourRegistry";
 import { hasSeenPageTour, markPageTourSeen } from "../../lib/pageTours";
@@ -50,6 +51,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
   const [isOpen, setIsOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<Rect | null>(null);
+  const reduceMotion = useReducedMotion();
   
   // Track dynamic bubble height to prevent clipping
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -70,52 +72,48 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
       return;
     }
 
+    const currentTarget = steps[stepIndex].target;
+    const element = document.querySelector(currentTarget) as HTMLElement | null;
+    if (!element) {
+      setTargetRect(null);
+      return;
+    }
+
     let frame = 0;
-    let hasScrolled = false;
-
-    const update = () => {
-      const currentTarget = steps[stepIndex].target;
-      const element = document.querySelector(currentTarget) as HTMLElement | null;
-      
-      if (element) {
-        if (!hasScrolled) {
-          element.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
-          hasScrolled = true;
-        }
-        
-        const rect = element.getBoundingClientRect();
-        const nextRect = {
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height
-        };
-        
-        setTargetRect((prev) => {
-          if (!prev) return nextRect;
-          if (
-            prev.top === nextRect.top &&
-            prev.left === nextRect.left &&
-            prev.width === nextRect.width &&
-            prev.height === nextRect.height
-          ) {
-            return prev;
-          }
-          return nextRect;
-        });
-      } else {
-        setTargetRect(null);
-      }
-
-      frame = window.requestAnimationFrame(update);
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      const nextRect = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+      setTargetRect((previous) =>
+        previous &&
+        previous.top === nextRect.top &&
+        previous.left === nextRect.left &&
+        previous.width === nextRect.width &&
+        previous.height === nextRect.height
+          ? previous
+          : nextRect,
+      );
+    };
+    const requestMeasure = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(measure);
     };
 
-    frame = window.requestAnimationFrame(update);
+    element.scrollIntoView({ block: "center", inline: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    requestMeasure();
+    const settleTimer = window.setTimeout(requestMeasure, reduceMotion ? 0 : 350);
+    const observer = new ResizeObserver(requestMeasure);
+    observer.observe(element);
+    window.addEventListener("resize", requestMeasure);
+    window.addEventListener("scroll", requestMeasure, true);
 
     return () => {
       window.cancelAnimationFrame(frame);
+      window.clearTimeout(settleTimer);
+      observer.disconnect();
+      window.removeEventListener("resize", requestMeasure);
+      window.removeEventListener("scroll", requestMeasure, true);
     };
-  }, [isOpen, stepIndex, steps]);
+  }, [isOpen, reduceMotion, stepIndex, steps]);
 
   useLayoutEffect(() => {
     if (bubbleRef.current) {
@@ -142,9 +140,8 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
 
   return (
     <div className="fixed inset-0 z-[120]">
-      <div className="absolute inset-0 bg-slate-950/50" />
       <div
-        className="pointer-events-none absolute rounded-3xl border-2 border-primary/90 shadow-[0_0_0_9999px_rgba(15,23,42,0.55)] transition-all duration-200"
+        className="pointer-events-none absolute rounded-[14px] border-2 border-[#D8F06F] shadow-[0_0_0_9999px_rgba(3,23,19,0.68)] transition-all duration-200"
         style={{
           top: targetRect.top - 8,
           left: targetRect.left - 8,
@@ -155,7 +152,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
 
       <div
         ref={bubbleRef}
-        className="pointer-events-auto absolute rounded-[28px] border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl"
+        className="pointer-events-auto absolute rounded-[14px] border border-white/10 bg-[#0B3429] p-5 text-[#FFFEF8] shadow-[0_24px_70px_rgba(3,23,19,0.34)]"
         style={{
           top: bubble.top,
           left: bubble.left,
@@ -163,23 +160,23 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
         }}
       >
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-[#D8F06F] text-[#031713]">
             <MessageSquare className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-primary">
+                <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[#D8F06F]">
                   <Sparkles className="h-3.5 w-3.5" />
                   Guided Tour
                 </div>
                 <h3 className="mt-2 text-base font-extrabold">{currentStep.title}</h3>
               </div>
-              <div className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+              <div className="rounded-md bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#D7E8DE]">
                 {stepIndex + 1}/{steps.length}
               </div>
             </div>
-            <p className="mt-3 text-sm leading-6 text-slate-600">{currentStep.message}</p>
+            <p className="mt-3 text-sm leading-6 text-[#D7E8DE]">{currentStep.message}</p>
           </div>
         </div>
 
@@ -187,14 +184,14 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
           {steps.map((step, index) => (
             <span
               key={`${route}-${step.target}`}
-              className={`h-2 rounded-full transition-all ${index === stepIndex ? "w-7 bg-primary" : "w-2 bg-slate-300"}`}
+              className={`h-1.5 rounded-full transition-all ${index === stepIndex ? "w-7 bg-[#D8F06F]" : "w-2 bg-white/25"}`}
             />
           ))}
         </div>
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
           <button
-            className="rounded-xl px-3 sm:px-2 py-3 sm:py-2 text-sm font-semibold text-slate-500 transition-colors hover:text-slate-900"
+            className="rounded-lg px-3 py-3 text-sm font-semibold text-[#A8D9BF] transition-colors hover:text-white sm:px-2 sm:py-2"
             onClick={finishTour}
             type="button"
           >
@@ -202,7 +199,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
           </button>
           <div className="flex gap-2">
             <button
-              className="rounded-xl border border-slate-200 px-5 sm:px-4 py-3 sm:py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-lg border border-white/15 px-5 py-3 text-sm font-semibold text-[#FFFEF8] transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45 sm:px-4 sm:py-2"
               disabled={stepIndex === 0}
               onClick={() => setStepIndex((current) => Math.max(current - 1, 0))}
               type="button"
@@ -210,7 +207,7 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
               Back
             </button>
             <button
-              className="rounded-xl bg-primary px-5 sm:px-4 py-3 sm:py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              className="rounded-lg bg-[#D8F06F] px-5 py-3 text-sm font-semibold text-[#031713] transition-colors hover:bg-[#E8F89A] sm:px-4 sm:py-2"
               onClick={() => (isLastStep ? finishTour() : setStepIndex((current) => Math.min(current + 1, steps.length - 1)))}
               type="button"
             >

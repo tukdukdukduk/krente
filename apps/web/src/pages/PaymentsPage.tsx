@@ -264,12 +264,12 @@ export function PaymentsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3 w-3" /> Intertwined Financial Treasury
+              <Sparkles className="h-3 w-3" /> Get paid
             </span>
           </div>
-          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Payments & Treasury Hub</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Money</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Unified financial control center pulling live revenue forecasts, project budgets, contract commitments, and invoice receivables.
+            See what came in, what is still due, and what the next few weeks are likely to bring.
           </p>
         </div>
 
@@ -360,7 +360,7 @@ export function PaymentsPage() {
         <div className="flex items-center justify-between border-b border-border/60 pb-3">
           <div className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-primary" />
-            <h3 className="font-bold text-sm text-foreground">Ecosystem Financial Intelligence Radar</h3>
+            <h3 className="font-bold text-sm text-foreground">Cash-flow outlook</h3>
           </div>
           <span className="text-xs text-muted-foreground font-semibold">Auto-synced across modules</span>
         </div>

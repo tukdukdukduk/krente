@@ -1,25 +1,96 @@
 import type { AuthSession } from "@centralee/shared";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AuthLayout } from "../components/AuthLayout";
 import { changeCurrentPassword, completeEmailLinkSignIn, requestAuthEmailLink } from "../auth/authActions";
 import { useAuth } from "../auth/AuthProvider";
 import { touchActivity } from "../auth/sessionActivity";
+import {
+  AuthLayout,
+  AuthSpinner,
+  authInputClassName,
+  authLabelClassName,
+  authPrimaryActionClassName,
+  authSecondaryActionClassName,
+  authStateTransitionClassName,
+  authTextActionClassName
+} from "../components/AuthLayout";
 
 type ActionStage = "finishing" | "password_help" | "signup_password" | "error";
 
 function EyeIcon({ open }: { open: boolean }) {
   return open ? (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
   ) : (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
       <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
       <line x1="1" y1="1" x2="23" y2="23" />
     </svg>
+  );
+}
+
+type PasswordFieldProps = {
+  autoComplete: "new-password";
+  describedBy?: string;
+  id: string;
+  invalid: boolean;
+  label: string;
+  onChange: (value: string) => void;
+  onToggle: () => void;
+  showPassword: boolean;
+  value: string;
+};
+
+function PasswordField({
+  autoComplete,
+  describedBy,
+  id,
+  invalid,
+  label,
+  onChange,
+  onToggle,
+  showPassword,
+  value
+}: PasswordFieldProps) {
+  return (
+    <div>
+      <label className={authLabelClassName} htmlFor={id}>{label}</label>
+      <div className="relative">
+        <input
+          aria-describedby={describedBy}
+          aria-invalid={invalid || undefined}
+          autoComplete={autoComplete}
+          className={`${authInputClassName} pr-12`}
+          id={id}
+          minLength={8}
+          onChange={(event) => onChange(event.target.value)}
+          required
+          type={showPassword ? "text" : "password"}
+          value={value}
+        />
+        <button
+          aria-label={showPassword ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={showPassword}
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring/20 motion-reduce:transition-none"
+          onClick={onToggle}
+          type="button"
+        >
+          <EyeIcon open={showPassword} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ActionHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <div>
+      <h1 className="text-balance text-[30px] font-bold leading-[1.1] tracking-[-0.03em] text-foreground">{title}</h1>
+      <p className="mt-3 text-sm leading-6 text-muted-foreground">{description}</p>
+    </div>
   );
 }
 
@@ -39,15 +110,22 @@ export function AuthActionPage() {
   const [resendSuccess, setResendSuccess] = useState(false);
   const maskTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Auto-mask password after 3 seconds of inactivity
   function handlePasswordChange(value: string) {
     setPassword(value);
+    setPasswordError("");
     setShowPassword(true);
     if (maskTimerRef.current) clearTimeout(maskTimerRef.current);
     maskTimerRef.current = setTimeout(() => setShowPassword(false), 3000);
   }
 
-  useEffect(() => () => { if (maskTimerRef.current) clearTimeout(maskTimerRef.current); }, []);
+  function togglePasswordVisibility() {
+    if (maskTimerRef.current) clearTimeout(maskTimerRef.current);
+    setShowPassword((visible) => !visible);
+  }
+
+  useEffect(() => () => {
+    if (maskTimerRef.current) clearTimeout(maskTimerRef.current);
+  }, []);
 
   function continueToNext(nextSession = session) {
     touchActivity();
@@ -73,8 +151,8 @@ export function AuthActionPage() {
     try {
       await changeCurrentPassword(password);
       continueToNext();
-    } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : "Could not set password. Try again.");
+    } catch (error) {
+      setPasswordError(error instanceof Error ? error.message : "Could not set password. Try again.");
       setIsSubmitting(false);
     }
   }
@@ -87,7 +165,6 @@ export function AuthActionPage() {
         setSession(nextSession);
         touchActivity();
 
-        // Signup: ask for password
         if (params.get("intent") === "signup") {
           setMessage("Secure your account");
           setStage("signup_password");
@@ -100,7 +177,6 @@ export function AuthActionPage() {
           return;
         }
 
-        // Plain login link — go straight to app
         continueToNext(nextSession);
       } catch (error) {
         if (error instanceof Error && error.message.includes("auth/invalid-action-code")) {
@@ -116,57 +192,51 @@ export function AuthActionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const passwordFields = (prefix: string) => (
+    <>
+      <PasswordField
+        autoComplete="new-password"
+        describedBy={passwordError ? `${prefix}-password-error` : undefined}
+        id={`${prefix}-password`}
+        invalid={Boolean(passwordError)}
+        label="New password"
+        onChange={handlePasswordChange}
+        onToggle={togglePasswordVisibility}
+        showPassword={showPassword}
+        value={password}
+      />
+      <PasswordField
+        autoComplete="new-password"
+        describedBy={passwordError ? `${prefix}-password-error` : undefined}
+        id={`${prefix}-confirm-password`}
+        invalid={Boolean(passwordError)}
+        label="Confirm password"
+        onChange={(value) => {
+          setConfirmPassword(value);
+          setPasswordError("");
+        }}
+        onToggle={togglePasswordVisibility}
+        showPassword={showPassword}
+        value={confirmPassword}
+      />
+      {passwordError ? (
+        <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive" id={`${prefix}-password-error`} role="alert" aria-live="assertive">
+          {passwordError}
+        </p>
+      ) : null}
+    </>
+  );
+
   if (stage === "signup_password") {
     return (
-      <AuthLayout heroImage="/emails/signup-hero.png" quote={<>Secure your account.<br/>Lock it down.</>}>
-        <section className="w-full">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent mb-2">Account Security</p>
-          <h1 className="text-3xl font-semibold">Set a password</h1>
-          <p className="mt-2 text-sm text-neutral-500">
-            Create a password to secure your account so you can log in instantly next time.
-          </p>
-
-          <form className="mt-8 space-y-4" onSubmit={handlePasswordSubmit}>
-            <div className="relative">
-              <input
-                className="w-full rounded-md border border-line bg-paper px-3 py-2 pr-10 text-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-                onChange={(e) => handlePasswordChange(e.target.value)}
-                placeholder="New password (min 8 chars)"
-                type={showPassword ? "text" : "password"}
-                value={password}
-              />
-              <button
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex items-center px-3 text-neutral-400 hover:text-ink transition-colors"
-                onClick={() => {
-                  if (maskTimerRef.current) clearTimeout(maskTimerRef.current);
-                  setShowPassword((v) => !v);
-                }}
-                tabIndex={-1}
-                type="button"
-              >
-                <EyeIcon open={showPassword} />
-              </button>
-            </div>
-
-            <div className="relative">
-              <input
-                className="w-full rounded-md border border-line bg-paper px-3 py-2 pr-10 text-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm password"
-                type={showPassword ? "text" : "password"}
-                value={confirmPassword}
-              />
-            </div>
-
-            {passwordError && <p className="text-xs text-red-600">{passwordError}</p>}
-
-            <button
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-3 text-sm font-semibold text-white transition-opacity disabled:opacity-60 hover:opacity-90"
-              disabled={isSubmitting || !password}
-              type="submit"
-            >
-              {isSubmitting ? "Saving…" : "Save and continue →"}
+      <AuthLayout heroImage="/emails/signup-hero.png" quote={<>Your workspace is ready.<br />Give it a secure front door.</>}>
+        <section className={`${authStateTransitionClassName} w-full`}>
+          <ActionHeading title="Set a password" description="Create a password with at least eight characters so you can return quickly next time." />
+          <form className="mt-7 space-y-4" onSubmit={handlePasswordSubmit}>
+            {passwordFields("signup")}
+            <button className={authPrimaryActionClassName} disabled={isSubmitting || !password} type="submit">
+              {isSubmitting ? <AuthSpinner /> : null}
+              {isSubmitting ? "Saving…" : "Save and continue"}
             </button>
           </form>
         </section>
@@ -176,61 +246,16 @@ export function AuthActionPage() {
 
   if (stage === "password_help") {
     return (
-      <AuthLayout heroImage="/emails/password-help-hero.png" quote={<>Regain access to your workspace.</>}>
-        <section className="w-full">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent mb-2">Security</p>
-          <h1 className="text-3xl font-semibold">Account access</h1>
-          <p className="mt-2 text-sm text-neutral-500">{message}</p>
-
-          <form className="mt-8 space-y-4" onSubmit={handlePasswordSubmit}>
-            <div className="relative">
-              <input
-                className="w-full rounded-md border border-line bg-paper px-3 py-2 pr-10 text-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-                onChange={(e) => handlePasswordChange(e.target.value)}
-                placeholder="New password (min 8 chars)"
-                type={showPassword ? "text" : "password"}
-                value={password}
-              />
-              <button
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex items-center px-3 text-neutral-400 hover:text-ink transition-colors"
-                onClick={() => {
-                  if (maskTimerRef.current) clearTimeout(maskTimerRef.current);
-                  setShowPassword((v) => !v);
-                }}
-                tabIndex={-1}
-                type="button"
-              >
-                <EyeIcon open={showPassword} />
-              </button>
-            </div>
-
-            <div className="relative">
-              <input
-                className="w-full rounded-md border border-line bg-paper px-3 py-2 pr-10 text-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm new password"
-                type={showPassword ? "text" : "password"}
-                value={confirmPassword}
-              />
-            </div>
-
-            {passwordError && <p className="text-xs text-red-600">{passwordError}</p>}
-
-            <button
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-md border border-line px-4 py-3 text-sm font-semibold transition-colors disabled:opacity-60 hover:bg-line"
-              disabled={isSubmitting || !password}
-              type="submit"
-            >
+      <AuthLayout heroImage="/emails/password-help-hero.png" quote={<>Access restored.<br />Choose how you want to return next time.</>}>
+        <section className={`${authStateTransitionClassName} w-full`}>
+          <ActionHeading title="Account access restored" description={message} />
+          <form className="mt-7 space-y-4" onSubmit={handlePasswordSubmit}>
+            {passwordFields("recovery")}
+            <button className={authSecondaryActionClassName} disabled={isSubmitting || !password} type="submit">
+              {isSubmitting ? <AuthSpinner /> : null}
               {isSubmitting ? "Saving…" : "Set new password"}
             </button>
-            <button
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-              onClick={() => continueToNext()}
-              type="button"
-            >
-              Skip and continue →
-            </button>
+            <button className={authPrimaryActionClassName} onClick={() => continueToNext()} type="button">Skip and continue</button>
           </form>
         </section>
       </AuthLayout>
@@ -245,16 +270,16 @@ export function AuthActionPage() {
         navigate("/login");
         return;
       }
+
       setIsResending(true);
       try {
         await requestAuthEmailLink(email, intent as any);
         setResendSuccess(true);
-        
+
         const [local, domain] = email.split("@");
         const maskedEmail = domain ? `******${local.slice(-3)}@${domain}` : email;
-        
         setMessage(`Sent to your registered email ${maskedEmail}`);
-      } catch (err) {
+      } catch {
         setMessage("Failed to send a new link. Please go back to login.");
       } finally {
         setIsResending(false);
@@ -262,60 +287,35 @@ export function AuthActionPage() {
     };
 
     return (
-      <AuthLayout heroImage="/emails/login-hero.png" quote={<>Oops.<br/>Let's try that again.</>}>
-        <section className="w-full text-center">
-          <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full mb-4 ${resendSuccess ? "bg-accent/10" : "bg-red-100"}`}>
+      <AuthLayout heroImage="/emails/login-hero.png" quote={<>The link stopped here.<br />Your workspace is still safe.</>}>
+        <section className={`${authStateTransitionClassName} w-full text-center`} aria-live="polite">
+          <div className={`mx-auto grid size-12 place-items-center rounded-xl ${resendSuccess ? "bg-primary/15 text-foreground" : "bg-destructive/10 text-destructive"}`}>
             {resendSuccess ? (
-              <svg className="h-8 w-8 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
+              <svg aria-hidden="true" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
             ) : (
-              <svg className="h-8 w-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
+              <svg aria-hidden="true" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
             )}
           </div>
-          <h1 className="text-2xl font-semibold">{resendSuccess ? "Link sent!" : "Link couldn't be used"}</h1>
-          <p className="mt-2 text-sm text-neutral-500">{message}</p>
-          
-          {!resendSuccess && (
-            <button
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-3 text-sm font-semibold text-white transition-opacity disabled:opacity-60 hover:opacity-90"
-              disabled={isResending}
-              onClick={handleResend}
-              type="button"
-            >
+          <h1 className="mt-5 text-balance text-[30px] font-bold leading-[1.1] tracking-[-0.03em]">{resendSuccess ? "New link sent" : "This link cannot be used"}</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">{message}</p>
+          {!resendSuccess ? (
+            <button className={`${authPrimaryActionClassName} mt-7`} disabled={isResending} onClick={handleResend} type="button">
+              {isResending ? <AuthSpinner /> : null}
               {isResending ? "Sending…" : "Get a new link"}
             </button>
-          )}
-
-          <div className="mt-4">
-            <a className="inline-block text-sm font-semibold text-accent underline underline-offset-2 hover:opacity-80 transition-opacity" href="/login">
-              Back to login
-            </a>
-          </div>
+          ) : null}
+          <a className={`${authTextActionClassName} mt-3`} href="/login">Back to login</a>
         </section>
       </AuthLayout>
     );
   }
 
-  // "finishing" stage — loading spinner
   return (
-    <AuthLayout heroImage="/emails/login-hero.png" quote={<>Just a moment.<br/>Securing your session.</>}>
-      <section className="w-full text-center">
-        <div className="mx-auto flex flex-col items-center justify-center space-y-6">
-          <div
-            style={{
-              width: 48, height: 48,
-              border: "3px solid #ded9cd",
-              borderTopColor: "#165c4a",
-              borderRadius: "50%",
-              animation: "spin 0.8s linear infinite"
-            }}
-          />
-          <p className="text-sm font-medium text-neutral-600">{message}</p>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-        </div>
+    <AuthLayout heroImage="/emails/login-hero.png" quote={<>Just a moment.<br />Your workspace is being secured.</>}>
+      <section className="w-full text-center" role="status" aria-live="polite">
+        <AuthSpinner className="mx-auto h-8 w-8 text-primary" />
+        <h1 className="mt-5 text-[20px] font-semibold tracking-[-0.02em] text-foreground">Confirming your secure link</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{message}</p>
       </section>
     </AuthLayout>
   );

@@ -159,12 +159,12 @@ export function CrmPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3 w-3" /> Workspace Command Center
+              <Sparkles className="h-3 w-3" /> Your relationships
             </span>
           </div>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">CRM Command Center</h2>
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Relationship overview</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Unified relationship matrix connecting leads, pipeline deals, active clients, projects, invoices, contracts, and activity streams.
+            Follow every relationship from first conversation to signed work, delivery, and payment.
           </p>
         </div>
 
@@ -495,7 +495,7 @@ export function CrmPage() {
               { title: "Manage Pipeline", desc: "Move deal stages & values", href: "/pipeline", icon: TrendingUp, color: "text-indigo-500" },
               { title: "Client Accounts", desc: "View & onboard won clients", href: "/clients", icon: UserCheck, color: "text-emerald-500" },
               { title: "Delivery & Projects", desc: "Manage scopes & tasks", href: "/projects", icon: FolderKanban, color: "text-purple-500" },
-              { title: "Contract Studio", desc: "Draft legal contracts & e-signatures", href: "/contracts", icon: ShieldCheck, color: "text-amber-500" },
+              { title: "New contract", desc: "Draft terms and collect signatures", href: "/contracts", icon: ShieldCheck, color: "text-amber-500" },
               { title: "Invoices & Billing", desc: "Issue invoices & payment links", href: "/invoices", icon: Receipt, color: "text-emerald-600" }
             ].map((action, idx) => {
               const Icon = action.icon;

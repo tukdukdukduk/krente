@@ -456,12 +456,12 @@ export function ProjectsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <FolderKanban className="h-3 w-3" /> Project Delivery Engine
+              <FolderKanban className="h-3 w-3" /> Do the work
             </span>
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Projects</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Track active client deliveries, booked project revenue, task schedules, and linked contract & invoice documents in one unified hub.
+            Keep the promise, the plan, and every client-facing milestone moving together.
           </p>
         </div>
 
@@ -783,7 +783,7 @@ export function ProjectsPage() {
             <DialogTitle className="text-xl font-bold text-foreground flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-primary" />
-                {composerMode === "create" ? "Project Studio Builder" : `Edit Project: ${activeProject?.name}`}
+                {composerMode === "create" ? "Create a project" : `Edit project: ${activeProject?.name}`}
               </span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">

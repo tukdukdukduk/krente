@@ -1,227 +1,226 @@
-import { useState, useEffect } from "react";
-import { Palette, CheckCircle2, MonitorSmartphone } from "lucide-react";
+import { Check, Moon, MonitorSmartphone, Palette, RotateCcw, Sun } from "lucide-react";
 import { useTheme } from "../components/ThemeProvider";
-import { predefinedThemes, hexToHslString, hslStringToHex } from "../lib/theme";
+import { hslStringToHex, predefinedThemes } from "../lib/theme";
+
+const themeDetails: Record<string, string> = {
+  "default-light": "Warm paper surfaces with a grounded forest anchor for long working days.",
+  "mineral-desk": "A cooler, mint-tinted canvas that keeps dense records crisp and calm.",
+  "default-dark": "A high-contrast forest workspace with lime reserved for forward motion.",
+  "deep-moss": "A softer dark palette for focused work without losing structure or detail."
+};
 
 export function ThemePage() {
-  const { theme, setTheme, updateVariable } = useTheme();
-  
-  // Local state for the color pickers (in hex)
-  const [colors, setColors] = useState({
-    background: "#ffffff",
-    primary: "#000000",
-    card: "#ffffff",
-    accent: "#ff0000"
-  });
-
-  useEffect(() => {
-    // Sync local hex state with the current theme's HSL variables
-    setColors({
-      background: hslStringToHex(theme.variables.background),
-      primary: hslStringToHex(theme.variables.primary),
-      card: hslStringToHex(theme.variables.card),
-      accent: hslStringToHex(theme.variables.accent)
-    });
-  }, [theme.id, theme.variables]); // only re-sync if the theme id or variables fundamentally change
-
-  const handleColorChange = (key: keyof typeof colors, hexValue: string) => {
-    setColors((prev) => ({ ...prev, [key]: hexValue }));
-    const hslValue = hexToHslString(hexValue);
-    // Cast to any to map key correctly since we only edit a subset
-    updateVariable(key as any, hslValue);
-  };
+  const { theme, setTheme } = useTheme();
+  const isDefault = theme.id === predefinedThemes[0].id;
 
   return (
     <section className="space-y-8 pb-16">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Palette className="h-3 w-3" /> Appearance
+      <header className="border-b border-border/70 pb-6">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-2xl">
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+              <Palette aria-hidden="true" className="h-5 w-5" strokeWidth={1.8} />
+            </div>
+            <h2 className="text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">
+              Appearance
+            </h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+              Choose a coordinated workspace palette. Every option keeps the forest frame, readable surfaces, and one clear signal color.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-foreground">
+              <Check aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.2} />
             </span>
+            Changes save automatically
           </div>
-          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Theme & Branding</h2>
-          <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Customize the colors and styling of your workspace. Changes are applied instantly.
-          </p>
         </div>
-      </div>
+      </header>
 
-      <div className="grid gap-8 lg:grid-cols-12">
-        {/* Left Column: Settings */}
-        <div className="lg:col-span-7 space-y-8">
-          
-          {/* Predefined Themes */}
-          <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm">
-            <h3 className="font-bold text-base text-foreground mb-4">Curated Themes</h3>
-            <div className="grid grid-cols-2 gap-4">
-              {predefinedThemes.map((preset) => {
-                const isActive = theme.id === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    onClick={() => setTheme(preset)}
-                    className={`relative flex flex-col items-start p-4 rounded-xl border text-left transition-all ${
-                      isActive 
-                        ? "border-primary bg-primary/5 ring-1 ring-primary/20" 
-                        : "border-border/60 hover:border-primary/40 bg-background"
-                    }`}
+      <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+        <div className="space-y-5 lg:col-span-7">
+          <div>
+            <h3 className="text-lg font-semibold tracking-[-0.02em] text-foreground">Workspace themes</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Four work-safe palettes, all unmistakably Centralee.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {predefinedThemes.map((preset) => {
+              const isActive = theme.id === preset.id;
+              const ModeIcon = preset.mode === "dark" ? Moon : Sun;
+
+              return (
+                <button
+                  aria-pressed={isActive}
+                  className={`group relative min-h-[11.5rem] rounded-xl border p-4 text-left transition duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transform-none motion-reduce:transition-none sm:p-5 ${
+                    isActive
+                      ? "border-primary bg-card shadow-sm"
+                      : "border-border bg-card/60 hover:-translate-y-0.5 hover:border-primary/50 hover:bg-card active:translate-y-px"
+                  }`}
+                  key={preset.id}
+                  onClick={() => setTheme(preset)}
+                  type="button"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="grid h-12 w-full grid-cols-[1.45fr_1fr_0.65fr] overflow-hidden rounded-lg border border-black/10 shadow-sm"
                   >
-                    <div className="flex items-center gap-2 w-full mb-3">
-                      <div className="flex -space-x-1">
-                        <div 
-                          className="w-6 h-6 rounded-full border shadow-sm" 
-                          style={{ backgroundColor: `hsl(${preset.variables.primary})` }}
-                        />
-                        <div 
-                          className="w-6 h-6 rounded-full border shadow-sm" 
-                          style={{ backgroundColor: `hsl(${preset.variables.background})` }}
-                        />
-                        <div 
-                          className="w-6 h-6 rounded-full border shadow-sm" 
-                          style={{ backgroundColor: `hsl(${preset.variables.accent})` }}
-                        />
-                      </div>
-                      {isActive && <CheckCircle2 className="h-5 w-5 text-primary ml-auto" />}
-                    </div>
-                    <span className="font-semibold text-sm text-foreground">{preset.name}</span>
-                    <span className="text-xs text-muted-foreground capitalize">{preset.mode} mode</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    <span style={{ backgroundColor: `hsl(${preset.variables.background})` }} />
+                    <span style={{ backgroundColor: `hsl(${preset.variables.primary})` }} />
+                    <span style={{ backgroundColor: `hsl(${preset.variables.accent})` }} />
+                  </span>
 
-          {/* Custom Builder */}
-          <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm">
-            <h3 className="font-bold text-base text-foreground mb-1">Advanced Customization</h3>
-            <p className="text-xs text-muted-foreground mb-5">Fine-tune individual colors. This will switch you to a Custom Theme.</p>
-            
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-xl border border-border/60 bg-background">
-                <div>
-                  <div className="text-sm font-semibold text-foreground">Primary Brand Color</div>
-                  <div className="text-xs text-muted-foreground">Used for buttons, active links, and highlights.</div>
-                </div>
-                <input 
-                  type="color" 
-                  value={colors.primary}
-                  onChange={(e) => handleColorChange("primary", e.target.value)}
-                  className="h-10 w-10 cursor-pointer rounded bg-transparent border-0 p-0" 
-                />
-              </div>
+                  <span className="mt-4 flex items-center justify-between gap-3">
+                    <span className="font-semibold text-foreground">{preset.name}</span>
+                    {isActive ? (
+                      <span className="flex items-center gap-1 text-xs font-semibold text-primary">
+                        <Check aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.2} />
+                        Selected
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                        <ModeIcon aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={1.8} />
+                        {preset.mode === "dark" ? "Dark" : "Light"}
+                      </span>
+                    )}
+                  </span>
 
-              <div className="flex items-center justify-between p-3 rounded-xl border border-border/60 bg-background">
-                <div>
-                  <div className="text-sm font-semibold text-foreground">Background Color</div>
-                  <div className="text-xs text-muted-foreground">Main app background behind cards.</div>
-                </div>
-                <input 
-                  type="color" 
-                  value={colors.background}
-                  onChange={(e) => handleColorChange("background", e.target.value)}
-                  className="h-10 w-10 cursor-pointer rounded bg-transparent border-0 p-0" 
-                />
-              </div>
-
-              <div className="flex items-center justify-between p-3 rounded-xl border border-border/60 bg-background">
-                <div>
-                  <div className="text-sm font-semibold text-foreground">Card & Panel Color</div>
-                  <div className="text-xs text-muted-foreground">Background color for elevated surfaces.</div>
-                </div>
-                <input 
-                  type="color" 
-                  value={colors.card}
-                  onChange={(e) => handleColorChange("card", e.target.value)}
-                  className="h-10 w-10 cursor-pointer rounded bg-transparent border-0 p-0" 
-                />
-              </div>
-
-              <div className="flex items-center justify-between p-3 rounded-xl border border-border/60 bg-background">
-                <div>
-                  <div className="text-sm font-semibold text-foreground">Accent Color</div>
-                  <div className="text-xs text-muted-foreground">Used for secondary highlights and notifications.</div>
-                </div>
-                <input 
-                  type="color" 
-                  value={colors.accent}
-                  onChange={(e) => handleColorChange("accent", e.target.value)}
-                  className="h-10 w-10 cursor-pointer rounded bg-transparent border-0 p-0" 
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Live Preview */}
-        <div className="lg:col-span-5">
-          <div className="sticky top-24 rounded-2xl border border-border/80 bg-muted/30 p-6 shadow-inner">
-            <h3 className="font-bold text-xs uppercase tracking-wider text-muted-foreground mb-4 flex items-center gap-2">
-              <MonitorSmartphone className="h-4 w-4" /> Live Preview
-            </h3>
-            
-            {/* Mock App Interface using actual theme variables */}
-            <div className="rounded-xl border border-border bg-background shadow-md overflow-hidden">
-              {/* Header */}
-              <div className="h-12 border-b border-border/60 bg-background/50 flex items-center px-4 gap-4">
-                <div className="h-6 w-6 rounded bg-primary/20 flex items-center justify-center">
-                  <div className="h-3 w-3 rounded-sm bg-primary" />
-                </div>
-                <div className="h-3 w-20 rounded bg-muted" />
-                <div className="ml-auto h-6 w-6 rounded-full bg-accent/20 border border-accent/30" />
-              </div>
-              
-              {/* Content */}
-              <div className="p-4 space-y-4">
-                {/* Stats */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-border/80 bg-card p-3 shadow-sm">
-                    <div className="h-2 w-12 rounded bg-muted-foreground/30 mb-2" />
-                    <div className="h-5 w-16 rounded bg-foreground/90" />
-                  </div>
-                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 shadow-sm">
-                    <div className="h-2 w-12 rounded bg-primary/40 mb-2" />
-                    <div className="h-5 w-16 rounded bg-primary" />
-                  </div>
-                </div>
-
-                {/* List */}
-                <div className="rounded-lg border border-border/80 bg-card shadow-sm p-3 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-full bg-muted flex-shrink-0" />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="h-2.5 w-24 rounded bg-foreground/80" />
-                      <div className="h-2 w-16 rounded bg-muted-foreground/50" />
-                    </div>
-                    <div className="px-2 py-1 rounded text-[9px] font-bold bg-primary text-primary-foreground">
-                      Active
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-full bg-muted flex-shrink-0" />
-                    <div className="flex-1 space-y-1.5">
-                      <div className="h-2.5 w-20 rounded bg-foreground/80" />
-                      <div className="h-2 w-12 rounded bg-muted-foreground/50" />
-                    </div>
-                    <div className="px-2 py-1 rounded text-[9px] font-bold bg-secondary text-secondary-foreground">
-                      Draft
-                    </div>
-                  </div>
-                </div>
-
-                {/* Button */}
-                <button className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold shadow hover:bg-primary/90 transition-colors">
-                  Create New Project
+                  <span className="mt-2 block text-xs leading-5 text-muted-foreground">
+                    {themeDetails[preset.id]}
+                  </span>
                 </button>
-              </div>
-            </div>
-            
-            <p className="text-center text-[10px] text-muted-foreground mt-4">
-              Your changes are saved automatically and applied everywhere.
+              );
+            })}
+          </div>
+
+          <div className="rounded-xl border border-border bg-muted/50 p-4 sm:p-5">
+            <h3 className="text-sm font-semibold text-foreground">Designed as one family</h3>
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+              The navigation frame stays forest-dark while canvas, surface, and contrast levels change together. This keeps every theme familiar and dependable.
             </p>
           </div>
         </div>
+
+        <aside className="lg:sticky lg:top-24 lg:col-span-5">
+          <div className="overflow-hidden rounded-[14px] border border-border bg-card shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                  <MonitorSmartphone aria-hidden="true" className="h-4 w-4" strokeWidth={1.8} />
+                  Workspace preview
+                </div>
+                <p className="mt-1 font-semibold text-foreground">{theme.name}</p>
+              </div>
+
+              <button
+                className="inline-flex h-11 items-center justify-center gap-2 self-start rounded-lg border border-border bg-background px-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:h-10"
+                disabled={isDefault}
+                onClick={() => setTheme(predefinedThemes[0])}
+                type="button"
+              >
+                <RotateCcw aria-hidden="true" className="h-4 w-4" strokeWidth={1.8} />
+                Reset
+              </button>
+            </div>
+
+            <figure className="p-3 sm:p-5">
+              <div
+                aria-label={`Preview of the ${theme.name} workspace theme`}
+                className="overflow-hidden rounded-xl border border-border bg-background"
+                role="img"
+              >
+                <div
+                  aria-hidden="true"
+                  className="grid min-h-[25rem] grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[7rem_minmax(0,1fr)]"
+                >
+                  <div className="flex flex-col bg-[#031713] p-2.5 text-[#A8D9BF] sm:p-3">
+                    <div className="mb-6 flex h-8 w-8 items-center justify-center rounded-lg border border-[#A8D9BF]/30 bg-[#15513F] text-sm font-bold text-[#F4F2EA]">
+                      C
+                    </div>
+                    <div className="space-y-1 text-[11px] font-medium">
+                      <div className="rounded-md bg-accent px-2 py-2 text-accent-foreground">Today</div>
+                      {["Find", "Win", "Do", "Paid"].map((label) => (
+                        <div className="rounded-md px-2 py-2" key={label}>
+                          {label}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-auto border-t border-[#A8D9BF]/20 pt-3 text-[10px] text-[#A8D9BF]/80">
+                      System
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 bg-background p-3 sm:p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-medium text-muted-foreground">Sample workspace</p>
+                        <p className="mt-1 text-lg font-bold tracking-[-0.03em] text-foreground">Today</p>
+                      </div>
+                      <span className="rounded-md bg-accent px-2.5 py-2 text-[10px] font-semibold text-accent-foreground">
+                        New invoice
+                      </span>
+                    </div>
+
+                    <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <p className="text-[10px] text-muted-foreground">Open work</p>
+                        <p className="mt-1 text-xl font-bold tabular-nums text-card-foreground">6</p>
+                      </div>
+                      <div className="rounded-lg border border-border bg-card p-3">
+                        <p className="text-[10px] text-muted-foreground">Awaiting payment</p>
+                        <p className="mt-1 text-xl font-bold tabular-nums text-card-foreground">2</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 overflow-hidden rounded-lg border border-border bg-card">
+                      <div className="border-b border-border px-3 py-2.5">
+                        <p className="text-[10px] font-semibold text-card-foreground">Next actions</p>
+                      </div>
+                      <div className="space-y-1 p-2">
+                        <div className="rounded-md bg-muted px-2.5 py-2">
+                          <p className="text-[11px] font-semibold text-foreground">Send proposal</p>
+                          <p className="mt-0.5 text-[10px] text-muted-foreground">Harbor House</p>
+                        </div>
+                        <div className="rounded-md px-2.5 py-2">
+                          <p className="text-[11px] font-semibold text-foreground">Review invoice</p>
+                          <p className="mt-0.5 text-[10px] text-muted-foreground">Oak &amp; Finch</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <figcaption className="sr-only">
+                A sample Centralee workspace showing navigation, actions, metrics, and records in the selected theme.
+              </figcaption>
+            </figure>
+
+            <div className="grid grid-cols-3 divide-x divide-border border-t border-border bg-muted/30">
+              {[
+                ["Canvas", theme.variables.background],
+                ["Surface", theme.variables.card],
+                ["Signal", theme.variables.accent]
+              ].map(([label, value]) => (
+                <div className="min-w-0 px-3 py-3" key={label}>
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-3 shrink-0 rounded-sm border border-black/10"
+                      style={{ backgroundColor: `hsl(${value})` }}
+                    />
+                    <span className="truncate text-[10px] font-medium text-muted-foreground">{label}</span>
+                  </div>
+                  <p className="mt-1 truncate text-[10px] font-semibold tabular-nums text-foreground">
+                    {hslStringToHex(value).toUpperCase()}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </aside>
       </div>
     </section>
   );

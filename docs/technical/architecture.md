@@ -128,6 +128,14 @@ centralee/
     shared/
     config/
   docs/
+    README.md
+    strategy/
+    technical/
+    product/
+    design/
+    business/
+    research/
+    operations/
 ```
 
 This keeps the web app, Worker API, shared schemas, and documentation together

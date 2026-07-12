@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/alias-stale-assets.mjs",
     "dev": "vite --host 0.0.0.0",
     "typecheck": "tsc --noEmit"
   },

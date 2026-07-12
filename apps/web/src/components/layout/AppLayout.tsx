@@ -1,145 +1,381 @@
-import { useState } from "react";
-import { appRoutes } from "@centralee/config";
-import { Navigate, NavLink, Link, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { appRoutes, type AppRoutePath } from "@centralee/config";
+import {
+  BriefcaseBusiness,
+  ChevronRight,
+  ContactRound,
+  FileSignature,
+  FileText,
+  FolderKanban,
+  Gauge,
+  Landmark,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ReceiptText,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Target,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
+import { Navigate, NavLink, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "motion/react";
 import { useAuth } from "../../auth/AuthProvider";
-import { LogOut, Settings, Menu } from "lucide-react";
+import { BrandMark } from "../BrandMark";
 import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
-import { motion } from "motion/react";
 import { PageTour } from "../tour/PageTour";
 import { NotificationsDropdown } from "./NotificationsDropdown";
-import { ThemeApplier } from "../ThemeProvider";
 
-const SidebarNav = ({ logout, onNavClick }: { logout: () => void; onNavClick?: () => void }) => (
-  <>
-    <nav className="flex-1 space-y-1" aria-label="Sidebar">
-      {appRoutes.map((route) => (
-        <NavLink
-          key={route.path}
-          to={route.path}
-          onClick={onNavClick}
-          className={({ isActive }) =>
-            `group flex items-center rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
-              isActive 
-                ? "bg-card text-foreground shadow-sm border border-border/50" 
-                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground border border-transparent"
-            }`
-          }
-        >
-          {route.label}
-        </NavLink>
+const routeIcons: Record<AppRoutePath, LucideIcon> = {
+  "/dashboard": LayoutDashboard,
+  "/crm": ContactRound,
+  "/pipeline": Target,
+  "/leads": BriefcaseBusiness,
+  "/proposals": FileText,
+  "/clients": UsersRound,
+  "/projects": FolderKanban,
+  "/invoices": ReceiptText,
+  "/contracts": FileSignature,
+  "/payments": Landmark,
+  "/settings": SlidersHorizontal,
+};
+
+const navigationGroups: Array<{ label: string; paths: AppRoutePath[] }> = [
+  { label: "Today", paths: ["/dashboard"] },
+  { label: "Find work", paths: ["/crm", "/pipeline", "/leads", "/clients"] },
+  { label: "Win work", paths: ["/proposals", "/contracts"] },
+  { label: "Do the work", paths: ["/projects"] },
+  { label: "Get paid", paths: ["/invoices", "/payments"] },
+  { label: "System", paths: ["/settings"] },
+];
+
+const routeByPath = new Map(appRoutes.map((route) => [route.path, route]));
+
+function WorkspaceNavigation({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1" aria-label="Workspace navigation">
+      {navigationGroups.map((group) => (
+        <div key={group.label}>
+          <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-[#A8D9BF]/60">{group.label}</p>
+          <div className="space-y-1">
+            {group.paths.map((path) => {
+              const route = routeByPath.get(path);
+              const Icon = routeIcons[path];
+              if (!route) return null;
+
+              return (
+                <NavLink
+                  end
+                  key={path}
+                  to={path}
+                  onClick={onNavigate}
+                  className={({ isActive }) =>
+                    `group flex min-h-10 items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-semibold transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8F06F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#031713] ${
+                      isActive
+                        ? "bg-[#D8F06F] text-[#031713]"
+                        : "text-[#D7E5DF] hover:translate-x-0.5 hover:bg-[#15513F]/70 hover:text-white"
+                    }`
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+                  <span className="min-w-0 flex-1 truncate">{route.label}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-aria-[current=page]:opacity-60" />
+                </NavLink>
+              );
+            })}
+          </div>
+        </div>
       ))}
     </nav>
-    <div className="mt-auto border-t border-border/40 pt-6">
-      <Button
-        variant="ghost"
-        className="w-full justify-start text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors rounded-xl"
-        onClick={() => logout()}
-      >
-        <LogOut className="mr-3 h-4 w-4" />
-        Log out
-      </Button>
-    </div>
-  </>
-);
+  );
+}
+
+function WorkspaceCommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [query, setQuery] = useState("");
+  const navigate = useNavigate();
+
+  const visibleRoutes = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    return normalized
+      ? appRoutes.filter((route) => `${route.label} ${route.section}`.toLowerCase().includes(normalized))
+      : appRoutes;
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-lg" showCloseButton={false}>
+        <DialogHeader className="sr-only">
+          <DialogTitle>Move through Centralee</DialogTitle>
+          <DialogDescription>Search workspace destinations.</DialogDescription>
+        </DialogHeader>
+        <div className="flex items-center gap-3 border-b border-border px-4">
+          <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Where do you want to go?"
+            className="h-14 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          <kbd className="rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">esc</kbd>
+        </div>
+        <div className="max-h-[min(28rem,65dvh)] overflow-y-auto p-2">
+          {visibleRoutes.length ? (
+            visibleRoutes.map((route) => {
+              const Icon = routeIcons[route.path];
+              return (
+                <button
+                  key={route.path}
+                  type="button"
+                  onClick={() => {
+                    navigate(route.path);
+                    onOpenChange(false);
+                  }}
+                  className="group flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <Icon className="h-4 w-4" strokeWidth={1.8} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <strong className="block text-sm font-semibold text-foreground">{route.label}</strong>
+                    <small className="block text-xs text-muted-foreground">{route.section}</small>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100" />
+                </button>
+              );
+            })
+          ) : (
+            <div className="grid min-h-32 place-items-center px-4 text-center">
+              <div>
+                <p className="text-sm font-semibold">No destination found</p>
+                <p className="mt-1 text-xs text-muted-foreground">Try clients, invoices, or projects.</p>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center justify-between border-t border-border bg-muted/40 px-4 py-2.5 text-[11px] text-muted-foreground">
+          <span>One workspace, every stage</span>
+          <span>Enter to open</span>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function AppLayout() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const profileTriggerRef = useRef<HTMLButtonElement>(null);
   const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
   const location = useLocation();
+  const reduceMotion = useReducedMotion();
+  const currentRoute = appRoutes.find((route) => route.path === location.pathname);
+
+  useEffect(() => {
+    const openCommand = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setIsCommandOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", openCommand);
+    return () => window.removeEventListener("keydown", openCommand);
+  }, []);
+
+  useEffect(() => {
+    if (!isProfileOpen) return;
+
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (!profileMenuRef.current?.contains(event.target as Node)) setIsProfileOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsProfileOpen(false);
+      profileTriggerRef.current?.focus();
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsidePress);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePress);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isProfileOpen]);
 
   if (isLoading) {
-    return <main className="grid min-h-screen place-items-center bg-background text-foreground font-sans">Loading workspace...</main>;
+    return (
+      <main className="workspace-loading grid min-h-[100dvh] place-items-center bg-background text-foreground">
+        <div className="grid justify-items-center gap-4" role="status" aria-live="polite">
+          <BrandMark className="h-11 w-11 text-primary" />
+          <div className="h-1 w-28 overflow-hidden rounded-full bg-muted">
+            <span className="block h-full w-1/2 animate-pulse rounded-full bg-primary" />
+          </div>
+          <span className="text-sm font-medium text-muted-foreground">Opening your workspace</span>
+        </div>
+      </main>
+    );
   }
 
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (session && session.nextRoute !== "/dashboard") return <Navigate to={session.nextRoute} replace />;
 
-  if (session && session.nextRoute !== "/dashboard") {
-    return <Navigate to={session.nextRoute} replace />;
-  }
+  const initial = userName?.trim().charAt(0).toUpperCase() || "C";
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-muted/30 text-foreground font-sans">
-      <ThemeApplier />
-      <aside className="fixed inset-y-0 left-0 hidden w-[260px] border-r border-border/40 bg-background/80 backdrop-blur-xl px-5 py-8 lg:flex lg:flex-col z-30">
-        <div className="mb-10 pl-2 flex items-center gap-3">
-          <img fetchPriority="high" src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg brightness-0 dark:invert" />
-          <h1 className="text-xl font-display font-semibold tracking-tight text-foreground">Centralee</h1>
-        </div>
+    <div className="centralee-app min-h-[100dvh] overflow-x-clip bg-background font-sans text-foreground">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[272px] flex-col bg-[#031713] px-4 pb-4 pt-5 text-white lg:flex">
+        <Link to="/dashboard" className="mb-6 flex items-center gap-3 rounded-lg px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8F06F]">
+          <BrandMark className="h-9 w-9 rounded-lg border border-white/15 bg-[#15513F] p-1.5 text-[#FFFEF8]" />
+          <span>
+            <strong className="block text-[17px] font-bold tracking-[-0.035em]">Centralee</strong>
+            <small className="block text-[10px] font-medium text-[#A8D9BF]/70">Independent work, connected</small>
+          </span>
+        </Link>
 
-        <SidebarNav logout={() => logout()} />
+        <WorkspaceNavigation />
+
+        <div className="mt-4 border-t border-white/10 pt-4">
+          <div className="mb-3 flex items-center gap-2 px-2 text-[10px] font-semibold text-[#A8D9BF]/55" aria-hidden="true">
+            <span>Find</span><ChevronRight className="h-3 w-3" /><span>Win</span><ChevronRight className="h-3 w-3" /><span>Do</span><ChevronRight className="h-3 w-3" /><span>Paid</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm font-semibold text-[#D7E5DF] transition-colors hover:bg-[#15513F]/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8F06F]"
+          >
+            <LogOut className="h-4 w-4" />
+            Log out
+          </button>
+        </div>
       </aside>
 
-      <main className="flex min-h-screen min-w-0 flex-col lg:pl-[260px]">
-        <header className="safe-area-x sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border/40 bg-background/80 sm:px-6 lg:px-8 backdrop-blur-xl">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+      <main className="flex min-h-[100dvh] min-w-0 flex-col lg:pl-[272px]">
+        <header className="safe-area-x sticky top-0 z-20 flex h-[68px] items-center justify-between gap-3 border-b border-border/80 bg-background/95 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
             <Sheet open={isMobileNavOpen} onOpenChange={setIsMobileNavOpen}>
-              <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" />}>
+              <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open workspace navigation" />}>
                 <Menu className="h-5 w-5" />
-                <span className="sr-only">Toggle navigation menu</span>
               </SheetTrigger>
-              <SheetContent side="left" className="flex w-[min(20rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col p-5">
-                <SheetHeader className="text-left mb-6">
-                  <div className="flex items-center gap-3 mb-2">
-                    <img src="/logo.png" alt="Centralee Logo" className="h-8 w-8 object-contain rounded-lg brightness-0 dark:invert" />
-                    <SheetTitle className="text-xl font-display font-semibold tracking-tight">Centralee</SheetTitle>
+              <SheetContent side="left" className="w-[min(22rem,calc(100vw-1rem))] gap-0 border-0 bg-[#031713] p-4 text-white [&_[data-slot=sheet-close]]:text-white [&_[data-slot=sheet-close]:hover]:bg-white/10">
+                <SheetHeader className="mb-5 p-0 text-left">
+                  <div className="flex items-center gap-3">
+                    <BrandMark className="h-9 w-9 rounded-lg border border-white/15 bg-[#15513F] p-1.5 text-[#FFFEF8]" />
+                    <SheetTitle className="text-lg font-bold tracking-[-0.03em] text-white">Centralee</SheetTitle>
                   </div>
                 </SheetHeader>
-                <SidebarNav 
-                  logout={() => { setIsMobileNavOpen(false); logout(); }} 
-                  onNavClick={() => setIsMobileNavOpen(false)} 
-                />
+                <WorkspaceNavigation onNavigate={() => setIsMobileNavOpen(false)} />
+                <button
+                  type="button"
+                  onClick={() => { setIsMobileNavOpen(false); logout(); }}
+                  className="mt-4 flex min-h-11 w-full items-center gap-3 rounded-lg border-t border-white/10 px-2.5 pt-4 text-sm font-semibold text-[#D7E5DF]"
+                >
+                  <LogOut className="h-4 w-4" /> Log out
+                </button>
               </SheetContent>
             </Sheet>
+
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-primary/80 mb-0.5 hidden sm:block">Workspace</p>
-              <p className="truncate text-sm font-medium text-foreground">{userName}'s business</p>
+              <p className="truncate text-[11px] font-medium text-muted-foreground">{userName}'s workspace</p>
+              <p className="truncate text-sm font-semibold tracking-[-0.01em] text-foreground">{currentRoute?.label ?? "Workspace"}</p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+
+          <button
+            type="button"
+            onClick={() => setIsCommandOpen(true)}
+            className="hidden h-10 w-full max-w-sm items-center gap-2 rounded-lg border border-border bg-card px-3 text-left text-sm text-muted-foreground transition-[border-color,background-color] hover:border-primary/40 hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex"
+          >
+            <Search className="h-4 w-4" />
+            <span className="flex-1">Move through your workspace</span>
+            <kbd className="rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">⌘ K</kbd>
+          </button>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setIsCommandOpen(true)} aria-label="Search workspace">
+              <Search className="h-5 w-5" />
+            </Button>
             <NotificationsDropdown />
-            <DropdownMenu>
-              <DropdownMenuTrigger className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full ring-2 ring-border/50 ring-offset-2 ring-offset-background transition-all hover:ring-primary/40 outline-none cursor-pointer">
-              {session?.profile?.avatarUrl ? (
-                <img src={session.profile.avatarUrl} alt="Avatar" className="h-full w-full object-cover" />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-muted text-muted-foreground text-sm font-medium">
-                  {userName?.charAt(0).toUpperCase() || "U"}
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                aria-expanded={isProfileOpen}
+                aria-haspopup="menu"
+                aria-label="Open profile menu"
+                className="grid h-10 w-10 place-items-center overflow-hidden rounded-lg bg-primary text-sm font-bold text-primary-foreground outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                onClick={() => setIsProfileOpen((open) => !open)}
+                ref={profileTriggerRef}
+                type="button"
+              >
+                {session?.profile?.avatarUrl ? <img src={session.profile.avatarUrl} alt="Your profile" className="h-full w-full object-cover" /> : initial}
+              </button>
+              {isProfileOpen ? (
+                <div
+                  aria-label="Profile menu"
+                  className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-56 overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_16px_40px_rgba(3,23,19,0.18)]"
+                  role="menu"
+                >
+                  <div className="px-2 py-1.5">
+                  <span className="block truncate text-sm font-semibold text-foreground">{userName}</span>
+                  <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Workspace owner</span>
+                  </div>
+                  <div className="-mx-1 my-1 h-px bg-border" />
+                  {[
+                    { href: "/settings/account", label: "Account", icon: Gauge },
+                    { href: "/settings", label: "Settings", icon: Settings },
+                    { href: "/theme", label: "Appearance", icon: SlidersHorizontal },
+                  ].map((item) => (
+                    <Link
+                      className="flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                      key={item.href}
+                      onClick={() => setIsProfileOpen(false)}
+                      role="menuitem"
+                      to={item.href}
+                    >
+                      <item.icon className="h-4 w-4" /> {item.label}
+                    </Link>
+                  ))}
+                  <div className="-mx-1 my-1 h-px bg-border" />
+                  <button
+                    className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-destructive outline-none transition-colors hover:bg-destructive/10 focus-visible:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => { setIsProfileOpen(false); logout(); }}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <LogOut className="h-4 w-4" /> Log out
+                  </button>
                 </div>
-              )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem render={<Link to="/settings/account" />}>
-                Account
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link to="/settings" />}>
-                Settings
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link to="/theme" />}>
-                Theme
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => logout()} variant="destructive">
-                <LogOut className="mr-2 h-4 w-4" />
-                Log out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-            </DropdownMenu>
+              ) : null}
+            </div>
           </div>
         </header>
-        <div className="safe-area-bottom mx-auto flex-1 w-full max-w-7xl min-w-0 p-4 sm:p-6 lg:p-10">
+
+        <div className="workspace-content safe-area-bottom mx-auto w-full max-w-[1480px] min-w-0 flex-1 p-4 sm:p-6 lg:p-8 xl:p-10">
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.16, 1, 0.3, 1] }}
           >
             <Outlet />
           </motion.div>
         </div>
       </main>
+
+      <WorkspaceCommandMenu open={isCommandOpen} onOpenChange={setIsCommandOpen} />
       {session?.user.uid && appRoutes.some((route) => route.path === location.pathname) ? (
         <PageTour route={location.pathname as (typeof appRoutes)[number]["path"]} userId={session.user.uid} />
       ) : null}

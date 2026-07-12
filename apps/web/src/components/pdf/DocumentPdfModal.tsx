@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import type { Invoice, InvoiceSettings, Proposal, Contract } from "@centralee/shared";
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
+import { BrandMark } from "../BrandMark";
 import {
   Dialog,
   DialogContent,
@@ -102,15 +101,19 @@ export function DocumentPdfModal({
   async function handleDownloadPdf() {
     if (!printRef.current) return;
     setIsGenerating(true);
+    const element = printRef.current;
+    const originalWidth = element.style.width;
+    const originalMaxWidth = element.style.maxWidth;
+
     try {
-      const element = printRef.current;
-      
       // Enforce standard A4 desktop layout dimensions during capture
-      const originalWidth = element.style.width;
-      const originalMaxWidth = element.style.maxWidth;
-      
       element.style.width = "794px";
       element.style.maxWidth = "794px";
+
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import("html2canvas"),
+        import("jspdf")
+      ]);
 
       const canvas = await html2canvas(element, {
         scale: 2,
@@ -118,10 +121,6 @@ export function DocumentPdfModal({
         backgroundColor: "#ffffff",
         logging: false
       });
-
-      // Restore original dimensions
-      element.style.width = originalWidth;
-      element.style.maxWidth = originalMaxWidth;
 
       const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF("p", "mm", "a4");
@@ -133,6 +132,8 @@ export function DocumentPdfModal({
     } catch (err) {
       console.error("PDF generation failed:", err);
     } finally {
+      element.style.width = originalWidth;
+      element.style.maxWidth = originalMaxWidth;
       setIsGenerating(false);
     }
   }
@@ -141,11 +142,14 @@ export function DocumentPdfModal({
     window.print();
   }
 
-  function copyLink() {
-    const link = window.location.href;
-    navigator.clipboard.writeText(link);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 3000);
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+    } catch {
+      // Clipboard access can be blocked by browser permissions; keep the preview usable.
+    }
   }
 
   // Parse custom QR configurations
@@ -160,15 +164,15 @@ export function DocumentPdfModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
-        <DialogHeader className="border-b border-border/60 pb-3">
+      <DialogContent className="max-h-[94dvh] overflow-y-auto rounded-[14px] border border-[#2B4B40] bg-[#F4F2EA] p-0 text-[#10231D] shadow-[0_24px_64px_rgba(3,23,19,0.22)] [&_[data-slot=dialog-close]]:text-[#FFFEF8] [&_[data-slot=dialog-close]:hover]:bg-white/10 sm:max-w-6xl">
+        <DialogHeader className="bg-[#0B3429] px-5 py-4 pr-14 text-[#FFFEF8] sm:px-6 sm:py-5 sm:pr-16">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" /> PDF Preview & Export Studio
+              <DialogTitle className="flex items-center gap-2 text-lg font-semibold text-[#FFFEF8]">
+                <FileText className="h-5 w-5 text-[#D8F06F]" /> Document preview
               </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground">
-                Interactive in-app preview with custom branding toggles, split payment summaries, and QR generation.
+              <DialogDescription className="mt-1 text-xs text-[#A8D9BF]">
+                Review payment details, open payment links, or save a PDF copy.
               </DialogDescription>
             </div>
 
@@ -179,57 +183,61 @@ export function DocumentPdfModal({
               <button
                 type="button"
                 onClick={copyLink}
-                className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-4 sm:px-3 py-2.5 sm:py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-white/20 bg-white/5 px-3.5 py-2 text-xs font-semibold text-[#FFFEF8] transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8F06F]"
               >
-                {copied ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copied ? "Copied!" : "Copy Link"}</span>
+                {copied ? <CheckCircle2 className="h-3.5 w-3.5 text-[#D8F06F]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copied ? "Copied" : "Copy link"}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={isGenerating}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 sm:px-4 py-2.5 sm:py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-[background-color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8F06F] disabled:cursor-not-allowed disabled:opacity-50 ${
+                  paypalMethod
+                    ? "bg-[#15513F] text-[#FFFEF8] hover:bg-[#1B624E]"
+                    : "bg-[#D8F06F] text-[#031713] hover:-translate-y-px hover:bg-[#E8F89A] active:translate-y-px"
+                }`}
               >
                 <Download className="h-3.5 w-3.5" />
-                <span>{isGenerating ? "Generating..." : "Download PDF"}</span>
+                <span>{isGenerating ? "Generating PDF" : "Download PDF"}</span>
               </button>
             </div>
           </div>
         </DialogHeader>
 
         {/* DUAL SPLIT PREVIEW STUDIO */}
-        <div className="mt-4 flex flex-col lg:flex-row gap-6">
+        <div className="flex flex-col gap-5 p-4 sm:p-5 lg:flex-row lg:p-6">
           
           {/* INTERACTIVE CONTROLS / DETAILS SIDEBAR */}
           <div className="w-full lg:w-80 shrink-0 space-y-4 text-xs">
             
             {/* DOCUMENT DETAILS CARD */}
-            <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
-              <h4 className="font-bold text-foreground flex items-center gap-1.5 border-b border-border pb-1.5">
-                <Building2 className="h-4 w-4 text-primary" /> Document Details
+            <div className="space-y-3 rounded-xl border border-[#D7D6CE] bg-[#FFFEF8] p-4">
+              <h4 className="flex items-center gap-1.5 border-b border-[#D7D6CE] pb-2 font-semibold text-[#10231D]">
+                <Building2 className="h-4 w-4 text-[#0B3429]" /> Document details
               </h4>
-              <div className="space-y-1 text-[11px] text-muted-foreground">
+              <div className="space-y-2 text-xs text-[#617069]">
                 <div className="flex justify-between">
                   <span>Type:</span>
-                  <span className="font-bold capitalize text-foreground">{type}</span>
+                  <span className="font-semibold capitalize text-[#10231D]">{type}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Reference:</span>
-                  <span className="font-mono text-foreground">{data.invoiceNumber || "N/A"}</span>
+                  <span className="font-mono tabular-nums text-[#10231D]">{data.invoiceNumber || "N/A"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Issue Date:</span>
-                  <span className="text-foreground">{data.issueDate || "N/A"}</span>
+                  <span className="font-mono tabular-nums text-[#10231D]">{data.issueDate || "N/A"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Due Date:</span>
-                  <span className="text-foreground">{data.dueDate || "N/A"}</span>
+                  <span className="font-mono tabular-nums text-[#10231D]">{data.dueDate || "N/A"}</span>
                 </div>
                 {type === "invoice" && (
-                  <div className="flex justify-between border-t border-border pt-1.5 mt-1 text-xs">
-                    <span className="font-semibold text-foreground">Total Due:</span>
-                    <span className="font-bold font-mono text-emerald-600">{formatMoney(data.total, data.currency)}</span>
+                  <div className="mt-2 flex justify-between border-t border-[#D7D6CE] pt-2 text-xs">
+                    <span className="font-semibold text-[#10231D]">Total due:</span>
+                    <span className="font-mono font-bold tabular-nums text-[#0B3429]">{formatMoney(data.total, data.currency)}</span>
                   </div>
                 )}
               </div>
@@ -237,25 +245,25 @@ export function DocumentPdfModal({
 
             {/* INTERACTIVE PAYMENT DASHBOARD */}
             {type === "invoice" && (
-              <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
-                <h4 className="font-bold text-foreground flex items-center gap-1.5 border-b border-border pb-1.5">
-                  <QrCode className="h-4 w-4 text-emerald-600" /> Interactive Scan-to-Pay
+              <div className="space-y-3 rounded-xl border border-[#D7D6CE] bg-[#FFFEF8] p-4">
+                <h4 className="flex items-center gap-1.5 border-b border-[#D7D6CE] pb-2 font-semibold text-[#10231D]">
+                  <QrCode className="h-4 w-4 text-[#0B3429]" /> Scan to pay
                 </h4>
 
                 {/* Main QR for UPI */}
                 {upiMethod && (
-                  <div className="space-y-2.5 bg-background p-2.5 rounded-lg border border-border/60">
-                    <span className="font-bold text-[10px] uppercase text-muted-foreground block">
-                      Main UPI Payment QR
+                  <div className="space-y-2.5 rounded-lg bg-[#F4F2EA] p-3">
+                    <span className="block text-xs font-semibold text-[#617069]">
+                      UPI payment QR
                     </span>
-                    <div className="flex justify-center bg-white p-2 rounded-lg border border-slate-200">
+                    <div className="flex justify-center rounded-lg bg-white p-2">
                       <img
                         src={getUpiQrUrl(upiMethod.details, payeeName, undefined, invoiceNumber)}
                         alt="Main UPI QR Code"
                         className="h-32 w-32 object-contain"
                       />
                     </div>
-                    <p className="text-[10px] text-center text-muted-foreground font-mono">
+                    <p className="text-center font-mono text-[10px] text-[#617069]">
                       UPI ID: {upiMethod.details}
                     </p>
                   </div>
@@ -263,24 +271,24 @@ export function DocumentPdfModal({
 
                 {/* Main QR for PayPal */}
                 {paypalMethod && (
-                  <div className="space-y-2.5 bg-background p-2.5 rounded-lg border border-border/60">
-                    <span className="font-bold text-[10px] uppercase text-muted-foreground block">
-                      PayPal Payment QR & Link
+                  <div className="space-y-2.5 rounded-lg bg-[#F4F2EA] p-3">
+                    <span className="block text-xs font-semibold text-[#617069]">
+                      PayPal payment
                     </span>
                     {(() => {
                       const { payUrl, qrUrl } = getPaypalUrlAndQr(paypalMethod.details, data.total, data.currency, invoiceNumber);
                       return (
                         <>
-                          <div className="flex justify-center bg-white p-2 rounded-lg border border-slate-200">
+                          <div className="flex justify-center rounded-lg bg-white p-2">
                             <img src={qrUrl} alt="PayPal QR Code" className="h-32 w-32 object-contain" />
                           </div>
                           <a
                             href={payUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 py-1.5 text-[10px] font-bold text-white shadow-sm hover:bg-blue-700 transition-colors"
+                            className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#D8F06F] px-3 py-2 text-xs font-semibold text-[#031713] transition-[background-color,transform] hover:-translate-y-px hover:bg-[#E8F89A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8F06F] focus-visible:ring-offset-2 active:translate-y-px"
                           >
-                            Pay Invoice via PayPal <ExternalLink className="h-3 w-3" />
+                            Pay with PayPal <ExternalLink className="h-3 w-3" />
                           </a>
                         </>
                       );
@@ -290,8 +298,8 @@ export function DocumentPdfModal({
 
                 {/* If no interactive payment methods exist */}
                 {!upiMethod && !paypalMethod && (
-                  <p className="text-[11px] text-muted-foreground italic">
-                    Attach UPI or PayPal payment methods to see interactive QR codes.
+                  <p className="text-xs leading-5 text-[#617069]">
+                    No online payment method is attached. Follow the instructions in the invoice document.
                   </p>
                 )}
               </div>
@@ -299,9 +307,9 @@ export function DocumentPdfModal({
 
             {/* SPLIT PAYMENTS / INSTALLMENT PARTS IN SIDEBAR */}
             {hasSplitPayments && (
-              <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
-                <h4 className="font-bold text-foreground flex items-center gap-1.5 border-b border-border pb-1.5">
-                  <CreditCard className="h-4 w-4 text-indigo-600" /> Split Installments Schedule
+              <div className="space-y-3 rounded-xl border border-[#D7D6CE] bg-[#FFFEF8] p-4">
+                <h4 className="flex items-center gap-1.5 border-b border-[#D7D6CE] pb-2 font-semibold text-[#10231D]">
+                  <CreditCard className="h-4 w-4 text-[#0B3429]" /> Installment schedule
                 </h4>
                 <div className="space-y-2.5">
                   {data.paymentParts.map((part: any, idx: number) => {
@@ -309,11 +317,11 @@ export function DocumentPdfModal({
                     const paypalData = paypalMethod ? getPaypalUrlAndQr(paypalMethod.details, part.amount, data.currency, `${invoiceNumber}-${part.title || `Part_${idx+1}`}`) : null;
 
                     return (
-                      <div key={part.id} className="p-2.5 rounded-lg border border-border bg-background space-y-2">
+                      <div key={part.id} className="space-y-2 rounded-lg bg-[#F4F2EA] p-3">
                         <div className="flex justify-between items-start">
                           <div>
-                            <span className="font-bold text-foreground block">{part.title || `Installment ${idx + 1}`}</span>
-                            <span className="text-[9px] text-muted-foreground">Due: {part.dueDate}</span>
+                            <span className="block font-semibold text-[#10231D]">{part.title || `Installment ${idx + 1}`}</span>
+                            <span className="text-[10px] text-[#617069]">Due: {part.dueDate}</span>
                           </div>
                           <span className={`text-[9px] font-bold uppercase rounded px-1.5 py-0.5 ${
                             part.status === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
@@ -322,30 +330,30 @@ export function DocumentPdfModal({
                           </span>
                         </div>
 
-                        <div className="flex justify-between items-center pt-1 border-t border-border/40">
-                          <span className="text-[10px] text-muted-foreground">Amount:</span>
-                          <span className="font-mono font-bold text-foreground">{formatMoney(part.amount, data.currency)}</span>
+                        <div className="flex items-center justify-between border-t border-[#D7D6CE] pt-2">
+                          <span className="text-[10px] text-[#617069]">Amount:</span>
+                          <span className="font-mono font-bold tabular-nums text-[#10231D]">{formatMoney(part.amount, data.currency)}</span>
                         </div>
 
                         {/* Interactive scan-to-pay for individual parts */}
                         {(upiQr || paypalData) && (
-                          <div className="pt-1.5 space-y-2 border-t border-border/40">
+                          <div className="space-y-2 border-t border-[#D7D6CE] pt-2">
                             {upiQr && (
-                              <div className="flex items-center gap-2 bg-muted/40 p-1.5 rounded border border-border/40">
-                                <img src={upiQr} alt="Part UPI QR" className="h-10 w-10 object-contain bg-white p-0.5 rounded border border-slate-200" />
+                              <div className="flex items-center gap-2 rounded-lg bg-[#FFFEF8] p-2">
+                                <img src={upiQr} alt="Part UPI QR" className="h-10 w-10 rounded bg-white p-0.5 object-contain" />
                                 <div className="text-[9px]">
-                                  <span className="font-bold block text-foreground">Scan UPI Part</span>
-                                  <span className="text-muted-foreground">Amount: {formatMoney(part.amount, data.currency)}</span>
+                                  <span className="block font-semibold text-[#10231D]">Scan UPI installment</span>
+                                  <span className="text-[#617069]">Amount: {formatMoney(part.amount, data.currency)}</span>
                                 </div>
                               </div>
                             )}
                             {paypalData && (
-                              <div className="flex items-center gap-2 bg-muted/40 p-1.5 rounded border border-border/40">
-                                <img src={paypalData.qrUrl} alt="Part PayPal QR" className="h-10 w-10 object-contain bg-white p-0.5 rounded border border-slate-200" />
+                              <div className="flex items-center gap-2 rounded-lg bg-[#FFFEF8] p-2">
+                                <img src={paypalData.qrUrl} alt="Part PayPal QR" className="h-10 w-10 rounded bg-white p-0.5 object-contain" />
                                 <div className="text-[9px] flex-1">
-                                  <span className="font-bold block text-foreground">PayPal Part</span>
-                                  <a href={paypalData.payUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-0.5 font-semibold mt-0.5">
-                                    Pay Now <ExternalLink className="h-2 w-2" />
+                                  <span className="block font-semibold text-[#10231D]">PayPal installment</span>
+                                  <a href={paypalData.payUrl} target="_blank" rel="noopener noreferrer" className="mt-0.5 flex items-center gap-0.5 font-semibold text-[#0B3429] underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8F06F]">
+                                    Pay now <ExternalLink className="h-2 w-2" />
                                   </a>
                                 </div>
                               </div>
@@ -361,72 +369,70 @@ export function DocumentPdfModal({
           </div>
 
           {/* PRINTABLE A4 LETTERHEAD WRAPPER (RIGHT COLUMN) */}
-          <div className="flex-1 bg-slate-100/50 p-4 sm:p-6 rounded-2xl border border-border/60 flex justify-center overflow-x-auto min-h-[500px]">
+          <div className="flex min-h-[500px] flex-1 justify-center overflow-x-auto rounded-xl bg-[#E7E5DC] p-3 sm:p-6">
             <div
               ref={printRef}
               id="pdf-render-content"
-              className="w-full max-w-[720px] bg-white text-slate-900 shadow-xl rounded-xl p-8 sm:p-10 space-y-8 text-xs font-sans border border-slate-200/80"
+              className="w-full max-w-[720px] space-y-8 rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] p-6 font-sans text-xs text-[#10231D] sm:p-10"
             >
               {/* SENDER HEADER & BRANDING */}
-              <div className="flex justify-between items-start border-b border-slate-200 pb-6">
+              <div className="flex items-start justify-between gap-5 border-b border-[#D7D6CE] pb-6">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <img
-                      src="/logo.png"
-                      alt="Centralee Logo"
-                      className="h-8 w-auto object-contain block shrink-0 brightness-0"
-                    />
-                    <span className="font-bold text-base text-slate-900 tracking-tight">
-                      {settings?.businessName || data.senderSnapshot?.companyName || data.senderSnapshot?.name || "Centralee Executive Studio"}
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-[#0B3429]">
+                      <BrandMark className="h-5 w-5 text-[#FFFEF8]" />
+                    </span>
+                    <span className="text-base font-bold tracking-tight text-[#10231D]">
+                      {settings?.businessName || data.senderSnapshot?.companyName || data.senderSnapshot?.name || "Centralee workspace"}
                     </span>
                   </div>
                   {(settings?.address || data.senderSnapshot?.address) && (
-                    <p className="text-[11px] text-slate-500 max-w-xs">{settings?.address || data.senderSnapshot?.address}</p>
+                    <p className="max-w-xs text-[11px] text-[#617069]">{settings?.address || data.senderSnapshot?.address}</p>
                   )}
                   {(settings?.email || data.senderSnapshot?.email) && (
-                    <p className="text-[11px] text-slate-500">{settings?.email || data.senderSnapshot?.email}</p>
+                    <p className="text-[11px] text-[#617069]">{settings?.email || data.senderSnapshot?.email}</p>
                   )}
                   {(settings?.phone || data.senderSnapshot?.phone) && (
-                    <p className="text-[11px] text-slate-500">{settings?.phone || data.senderSnapshot?.phone}</p>
+                    <p className="text-[11px] text-[#617069]">{settings?.phone || data.senderSnapshot?.phone}</p>
                   )}
                 </div>
 
-                <div className="text-right space-y-1">
-                  <span className="inline-block rounded-lg bg-slate-900 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white">
-                    {type === "invoice" ? "Official Invoice" : type === "proposal" ? "Project Proposal" : "Legal Agreement"}
+                <div className="space-y-1 text-right">
+                  <span className="inline-block rounded-md bg-[#0B3429] px-3 py-1 text-[10px] font-semibold text-[#FFFEF8]">
+                    {type === "invoice" ? "Invoice" : type === "proposal" ? "Project proposal" : "Legal agreement"}
                   </span>
                   {type === "invoice" && (
-                    <p className="font-mono font-bold text-slate-900 text-sm mt-1">{data.invoiceNumber}</p>
+                    <p className="mt-1 font-mono text-sm font-bold tabular-nums text-[#10231D]">{data.invoiceNumber}</p>
                   )}
-                  {data.issueDate && <p className="text-[11px] text-slate-500">Issued: {data.issueDate}</p>}
-                  {data.dueDate && <p className="text-[11px] text-slate-500">Due: {data.dueDate}</p>}
+                  {data.issueDate && <p className="text-[11px] text-[#617069]">Issued: {data.issueDate}</p>}
+                  {data.dueDate && <p className="text-[11px] text-[#617069]">Due: {data.dueDate}</p>}
                 </div>
               </div>
 
               {/* RECIPIENT BLOCK */}
-              <div className="grid grid-cols-2 gap-6 bg-slate-50 p-4 rounded-xl border border-slate-100 border-l-4 border-l-blue-600">
+              <div className="grid grid-cols-2 gap-6 rounded-lg bg-[#F4F2EA] p-4">
                 <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                    Billed To / Recipient
+                  <span className="mb-1 block text-[10px] font-semibold text-[#617069]">
+                    Recipient
                   </span>
-                  <p className="font-bold text-slate-900 text-xs">
+                  <p className="text-xs font-bold text-[#10231D]">
                     {data.recipientSnapshot?.name || data.recipientName || data.clientName || "Client"}
                   </p>
                   {(data.recipientSnapshot?.companyName || data.companyName) && (
-                    <p className="text-slate-600 font-medium text-[11px]">{data.recipientSnapshot?.companyName || data.companyName}</p>
+                    <p className="text-[11px] font-medium text-[#42534C]">{data.recipientSnapshot?.companyName || data.companyName}</p>
                   )}
                   {(data.recipientSnapshot?.email || data.recipientEmail) && (
-                    <p className="text-slate-500 font-mono text-[10px]">
+                    <p className="font-mono text-[10px] text-[#617069]">
                       {data.recipientSnapshot?.email || data.recipientEmail}
                     </p>
                   )}
                 </div>
 
                 <div className="text-right">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                    Document Status
+                  <span className="mb-1 block text-[10px] font-semibold text-[#617069]">
+                    Document status
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[9px] font-bold text-slate-800 uppercase">
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[#A8D9BF] bg-[#E6F3EA] px-2 py-1 text-[9px] font-semibold capitalize text-[#0B3429]">
                     {data.status || "Active"}
                   </span>
                 </div>
@@ -438,22 +444,22 @@ export function DocumentPdfModal({
                   {/* Line Items Table */}
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b-2 border-slate-200 bg-slate-50/80 text-[9px] uppercase font-bold text-slate-500 tracking-wider">
+                      <tr className="border-b border-[#D7D6CE] bg-[#F4F2EA] text-[9px] font-semibold text-[#617069]">
                         <th className="py-2.5 px-3">Description</th>
                         <th className="py-2.5 px-2 text-center w-16">Qty</th>
                         <th className="py-2.5 px-2 text-right w-28">Unit Rate</th>
                         <th className="py-2.5 px-3 text-right w-28">Amount</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#D7D6CE]">
                       {data.lineItems?.map((item: any, idx: number) => (
-                        <tr key={idx} className="hover:bg-slate-50/20">
-                          <td className="py-3 px-3 font-medium text-slate-900">{item.description}</td>
-                          <td className="py-3 px-2 text-center text-slate-600 font-mono">{item.quantity}</td>
-                          <td className="py-3 px-2 text-right text-slate-600 font-mono">
+                        <tr key={idx}>
+                          <td className="px-3 py-3 font-medium text-[#10231D]">{item.description}</td>
+                          <td className="px-2 py-3 text-center font-mono tabular-nums text-[#617069]">{item.quantity}</td>
+                          <td className="px-2 py-3 text-right font-mono tabular-nums text-[#617069]">
                             {formatMoney(item.unitPrice, data.currency)}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                          <td className="px-3 py-3 text-right font-mono font-bold tabular-nums text-[#10231D]">
                             {formatMoney(item.total, data.currency)}
                           </td>
                         </tr>
@@ -462,56 +468,56 @@ export function DocumentPdfModal({
                   </table>
 
                   {/* Totals Breakdown */}
-                  <div className="flex justify-end pt-2 border-t border-slate-200">
+                  <div className="flex justify-end border-t border-[#D7D6CE] pt-3">
                     <div className="w-64 space-y-2 text-right">
-                      <div className="flex justify-between text-slate-600">
+                      <div className="flex justify-between text-[#617069]">
                         <span>Subtotal</span>
                         <span className="font-mono">{formatMoney(data.subtotal || data.total, data.currency)}</span>
                       </div>
                       {data.taxTotal > 0 && (
-                        <div className="flex justify-between text-slate-600">
+                        <div className="flex justify-between text-[#617069]">
                           <span>Tax</span>
                           <span className="font-mono">+ {formatMoney(data.taxTotal, data.currency)}</span>
                         </div>
                       )}
-                      <div className="flex justify-between font-bold text-base text-slate-900 border-t border-slate-200 pt-2">
+                      <div className="flex justify-between border-t border-[#D7D6CE] pt-2 text-base font-bold text-[#10231D]">
                         <span>Total Due</span>
-                        <span className="font-mono text-emerald-700">{formatMoney(data.total, data.currency)}</span>
+                        <span className="font-mono tabular-nums text-[#0B3429]">{formatMoney(data.total, data.currency)}</span>
                       </div>
                     </div>
                   </div>
 
                   {/* SYSTEMATIC PAYMENT INSTRUCTIONS & QR CODES */}
                   {(upiMethod || paypalMethod || hasSplitPayments) && (
-                    <div className="border-t border-slate-200 pt-6 mt-6">
-                      <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">
-                        Payment Settlement & Instructions
+                    <div className="mt-6 border-t border-[#D7D6CE] pt-6">
+                      <h4 className="mb-3 text-[10px] font-semibold text-[#617069]">
+                        Payment instructions
                       </h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-slate-50 p-4 rounded-xl border border-slate-100">
+                      <div className="grid grid-cols-1 gap-6 rounded-lg bg-[#F4F2EA] p-4 md:grid-cols-2">
                         {/* LEFT COLUMN: Payment Schedule & Details */}
                         <div className="space-y-3">
                           {hasSplitPayments ? (
                             <div className="space-y-2">
-                              <span className="font-semibold text-slate-700 text-[10px] uppercase block">
-                                Installment Schedule
+                              <span className="block text-[10px] font-semibold text-[#42534C]">
+                                Installment schedule
                               </span>
                               <div className="space-y-1.5">
                                 {data.paymentParts.map((part: any, i: number) => (
-                                  <div key={part.id} className="p-2 rounded-lg border border-slate-200 bg-white flex justify-between items-center text-[10px]">
+                                  <div key={part.id} className="flex items-center justify-between rounded-lg bg-[#FFFEF8] p-2 text-[10px]">
                                     <div className="flex items-center gap-2">
                                       <span
-                                        className="block h-5 w-5 rounded-full bg-slate-100 text-slate-700 text-center font-bold text-[9px] shrink-0"
+                                        className="block h-5 w-5 shrink-0 rounded-md bg-[#E6F3EA] text-center text-[9px] font-bold text-[#0B3429]"
                                         style={{ lineHeight: "20px" }}
                                       >
                                         {i + 1}
                                       </span>
                                       <div>
-                                        <span className="font-bold text-slate-800 block">{part.title || `Installment ${i+1}`}</span>
-                                        <span className="text-slate-500 text-[9px]">Due: {part.dueDate}</span>
+                                        <span className="block font-bold text-[#10231D]">{part.title || `Installment ${i+1}`}</span>
+                                        <span className="text-[9px] text-[#617069]">Due: {part.dueDate}</span>
                                       </div>
                                     </div>
                                     <div className="text-right">
-                                      <span className="font-bold font-mono text-emerald-700 block">{formatMoney(part.amount, data.currency)}</span>
+                                      <span className="block font-mono font-bold tabular-nums text-[#0B3429]">{formatMoney(part.amount, data.currency)}</span>
                                       <span className={`text-[8px] font-bold uppercase ${part.status === "paid" ? "text-emerald-600" : "text-amber-600"}`}>
                                         {part.status}
                                       </span>
@@ -522,14 +528,14 @@ export function DocumentPdfModal({
                             </div>
                           ) : (
                             <div className="space-y-2">
-                              <span className="font-semibold text-slate-700 text-[10px] uppercase block">
-                                Payment Channels
+                              <span className="block text-[10px] font-semibold text-[#42534C]">
+                                Payment channels
                               </span>
                               <div className="space-y-1.5">
                                 {data.paymentMethodsSnapshot?.map((m: any) => (
-                                  <div key={m.id} className="p-2.5 rounded-lg border border-slate-200 bg-white text-[10px]">
-                                    <span className="font-bold text-slate-800 block">{m.label}</span>
-                                    <span className="text-slate-500 font-mono block text-[9px] mt-0.5">{m.details}</span>
+                                  <div key={m.id} className="rounded-lg bg-[#FFFEF8] p-2.5 text-[10px]">
+                                    <span className="block font-bold text-[#10231D]">{m.label}</span>
+                                    <span className="mt-0.5 block font-mono text-[9px] text-[#617069]">{m.details}</span>
                                   </div>
                                 ))}
                               </div>
@@ -539,8 +545,8 @@ export function DocumentPdfModal({
 
                         {/* RIGHT COLUMN: QR Codes Scanner */}
                         <div className="space-y-3">
-                          <span className="font-semibold text-slate-700 text-[10px] uppercase block">
-                            Scan to Pay
+                          <span className="block text-[10px] font-semibold text-[#42534C]">
+                            Scan to pay
                           </span>
                           
                           {hasSplitPayments ? (
@@ -553,18 +559,18 @@ export function DocumentPdfModal({
 
                                   if (!partUpi && !partPaypal) return null;
                                   return (
-                                    <div key={part.id} className="p-2 bg-white rounded-lg border border-slate-200 flex flex-col items-center text-center space-y-1">
-                                      <span className="font-bold text-[9px] text-slate-800 truncate w-full">
+                                    <div key={part.id} className="flex flex-col items-center space-y-1 rounded-lg bg-[#FFFEF8] p-2 text-center">
+                                      <span className="w-full truncate text-[9px] font-bold text-[#10231D]">
                                         {part.title || `Part ${i+1}`}
                                       </span>
-                                      <div className="bg-white p-0.5 rounded border border-slate-100">
+                                      <div className="rounded bg-white p-0.5">
                                         <img
                                           src={partUpi || partPaypal?.qrUrl}
                                           alt={part.title}
                                           className="h-14 w-14 object-contain"
                                         />
                                       </div>
-                                      <span className="font-mono text-[9px] font-bold text-emerald-700">
+                                      <span className="font-mono text-[9px] font-bold tabular-nums text-[#0B3429]">
                                         {formatMoney(part.amount, data.currency)}
                                       </span>
                                     </div>
@@ -574,8 +580,8 @@ export function DocumentPdfModal({
                               
                               {/* Full QR option at bottom */}
                               {upiMethod && (
-                                <div className="p-2 bg-white rounded-lg border border-slate-200 flex items-center gap-3">
-                                  <div className="bg-white p-0.5 rounded border border-slate-100 flex-shrink-0">
+                                <div className="flex items-center gap-3 rounded-lg bg-[#FFFEF8] p-2">
+                                  <div className="flex-shrink-0 rounded bg-white p-0.5">
                                     <img
                                       src={getUpiQrUrl(upiMethod.details, payeeName, undefined, invoiceNumber)}
                                       alt="Main UPI QR"
@@ -583,8 +589,8 @@ export function DocumentPdfModal({
                                     />
                                   </div>
                                   <div className="text-[9px]">
-                                    <span className="font-bold block text-slate-900">Pay Full Invoice</span>
-                                    <span className="text-slate-500 font-mono">UPI ID: {upiMethod.details}</span>
+                                    <span className="block font-bold text-[#10231D]">Pay full invoice</span>
+                                    <span className="font-mono text-[#617069]">UPI ID: {upiMethod.details}</span>
                                   </div>
                                 </div>
                               )}
@@ -593,36 +599,36 @@ export function DocumentPdfModal({
                             /* Standard Single QR Display side-by-side */
                             <div className="flex gap-4">
                               {upiMethod && (
-                                <div className="flex-1 bg-white p-2.5 rounded-lg border border-slate-200 flex flex-col items-center text-center space-y-1.5">
-                                  <span className="font-bold text-[9px] text-slate-800 uppercase tracking-wide">
-                                    UPI Transfer
+                                <div className="flex flex-1 flex-col items-center space-y-1.5 rounded-lg bg-[#FFFEF8] p-2.5 text-center">
+                                  <span className="text-[9px] font-bold text-[#10231D]">
+                                    UPI transfer
                                   </span>
-                                  <div className="bg-white p-0.5 rounded border border-slate-100">
+                                  <div className="rounded bg-white p-0.5">
                                     <img
                                       src={getUpiQrUrl(upiMethod.details, payeeName, data.total, invoiceNumber)}
                                       alt="UPI QR Code"
                                       className="h-20 w-20 object-contain"
                                     />
                                   </div>
-                                  <span className="text-[8px] text-slate-400 font-mono truncate max-w-full">
+                                  <span className="max-w-full truncate font-mono text-[8px] text-[#617069]">
                                     {upiMethod.details}
                                   </span>
                                 </div>
                               )}
 
                               {paypalMethod && (
-                                <div className="flex-1 bg-white p-2.5 rounded-lg border border-slate-200 flex flex-col items-center text-center space-y-1.5">
-                                  <span className="font-bold text-[9px] text-slate-800 uppercase tracking-wide">
+                                <div className="flex flex-1 flex-col items-center space-y-1.5 rounded-lg bg-[#FFFEF8] p-2.5 text-center">
+                                  <span className="text-[9px] font-bold text-[#10231D]">
                                     PayPal
                                   </span>
-                                  <div className="bg-white p-0.5 rounded border border-slate-100">
+                                  <div className="rounded bg-white p-0.5">
                                     <img
                                       src={getPaypalUrlAndQr(paypalMethod.details, data.total, data.currency, invoiceNumber).qrUrl}
                                       alt="PayPal QR Code"
                                       className="h-20 w-20 object-contain"
                                     />
                                   </div>
-                                  <span className="text-[8px] text-slate-400 font-mono truncate max-w-full">
+                                  <span className="max-w-full truncate font-mono text-[8px] text-[#617069]">
                                     {paypalMethod.details}
                                   </span>
                                 </div>
@@ -640,23 +646,23 @@ export function DocumentPdfModal({
               {type === "proposal" && (
                 <div className="space-y-6">
                   <div>
-                    <h3 className="font-bold text-lg text-slate-900">{data.title}</h3>
-                    <p className="text-slate-600 mt-2 leading-relaxed whitespace-pre-wrap">{data.overview || data.summary}</p>
+                    <h3 className="text-lg font-bold text-[#10231D]">{data.title}</h3>
+                    <p className="mt-2 whitespace-pre-wrap leading-relaxed text-[#42534C]">{data.overview || data.summary}</p>
                   </div>
 
                   {data.milestones && data.milestones.length > 0 && (
                     <div className="space-y-3">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                        Project Milestones & Deliverables
+                      <span className="block text-[10px] font-semibold text-[#617069]">
+                        Project milestones and deliverables
                       </span>
                       <div className="space-y-2">
                         {data.milestones.map((m: any, i: number) => (
-                          <div key={i} className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex justify-between items-center">
+                          <div key={i} className="flex items-center justify-between rounded-lg bg-[#F4F2EA] p-3">
                             <div>
-                              <span className="font-bold text-slate-900">{m.title}</span>
-                              {m.description && <p className="text-[11px] text-slate-500">{m.description}</p>}
+                              <span className="font-bold text-[#10231D]">{m.title}</span>
+                              {m.description && <p className="text-[11px] text-[#617069]">{m.description}</p>}
                             </div>
-                            {m.amount && <span className="font-mono font-bold text-emerald-700">{formatMoney(m.amount, data.currency)}</span>}
+                            {m.amount && <span className="font-mono font-bold tabular-nums text-[#0B3429]">{formatMoney(m.amount, data.currency)}</span>}
                           </div>
                         ))}
                       </div>
@@ -669,19 +675,19 @@ export function DocumentPdfModal({
               {type === "contract" && (
                 <div className="space-y-6">
                   <div>
-                    <h3 className="font-bold text-lg text-slate-900">{data.title}</h3>
-                    <div className="mt-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 text-slate-800 leading-relaxed whitespace-pre-wrap text-[11px] font-mono max-h-96 overflow-y-auto">
+                    <h3 className="text-lg font-bold text-[#10231D]">{data.title}</h3>
+                    <div className="mt-3 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-lg bg-[#F4F2EA] p-4 text-[11px] leading-relaxed text-[#31443C]">
                       {data.content}
                     </div>
                   </div>
 
                   {(data.signedAt || data.senderSignatureCertificate) && (
-                    <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 text-emerald-900 flex flex-col gap-4">
-                      <div className="flex items-center gap-3 border-b border-emerald-200/50 pb-3">
-                        <ShieldCheck className="h-6 w-6 text-emerald-600 flex-shrink-0" />
+                    <div className="flex flex-col gap-4 rounded-lg bg-[#E6F3EA] p-4 text-[#0B3429]">
+                      <div className="flex items-center gap-3 border-b border-[#A8D9BF] pb-3">
+                        <ShieldCheck className="h-6 w-6 flex-shrink-0 text-[#0B3429]" />
                         <div>
-                          <p className="font-bold text-sm">Digitally Signed & Certified Audit Trail</p>
-                          <p className="text-[11px] text-emerald-700">Cryptographic timestamping & device verification enabled.</p>
+                          <p className="text-sm font-bold">Digitally signed and certified</p>
+                          <p className="text-[11px] text-[#315346]">Cryptographic timestamping and device verification are recorded.</p>
                         </div>
                       </div>
 
@@ -689,22 +695,22 @@ export function DocumentPdfModal({
                         {/* Provider (Sender) Signature Block */}
                         {data.senderSignatureCertificate && (
                           <div className="space-y-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/60 block border-b border-emerald-200/50 pb-1 mb-2">
-                              Provider Signature
+                            <span className="mb-2 block border-b border-[#A8D9BF] pb-1 text-[10px] font-semibold text-[#315346]">
+                              Provider signature
                             </span>
-                            <p className="font-signature text-3xl text-slate-800 leading-none py-2">
+                            <p className="py-2 font-signature text-3xl leading-none text-[#10231D]">
                               {data.senderSignatureCertificate.typedSignature}
                             </p>
                             <div>
                               <p className="text-[11px] font-bold">
                                 {data.senderSignatureCertificate.signerName}
                               </p>
-                              <p className="text-[10px] text-emerald-700">
+                              <p className="text-[10px] text-[#315346]">
                                 {new Date(data.senderSignatureCertificate.signedAt).toLocaleString()}
                               </p>
-                              <p className="text-[10px] text-emerald-600/70 font-mono mt-0.5 break-all">
+                              <p className="mt-0.5 break-all font-mono text-[10px] text-[#617069]">
                                 IP: {data.senderSignatureCertificate.ipAddress}
-                                {data.senderSignatureCertificate.deviceFingerprint && ` • Device: ${data.senderSignatureCertificate.deviceFingerprint}`}
+                                {data.senderSignatureCertificate.deviceFingerprint && ` | Device: ${data.senderSignatureCertificate.deviceFingerprint}`}
                               </p>
                             </div>
                           </div>
@@ -713,11 +719,11 @@ export function DocumentPdfModal({
                         {/* Client (Recipient) Signature Block */}
                         {data.signatureCertificate && (
                           <div className="space-y-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/60 block border-b border-emerald-200/50 pb-1 mb-2">
-                              Client Signature
+                            <span className="mb-2 block border-b border-[#A8D9BF] pb-1 text-[10px] font-semibold text-[#315346]">
+                              Client signature
                             </span>
                             {data.signatureCertificate.drawnSignatureBase64 ? (
-                              <div className="bg-white rounded-lg p-1 border border-emerald-100 inline-block mb-1">
+                              <div className="mb-1 inline-block rounded-lg bg-white p-1">
                                 <img 
                                   src={data.signatureCertificate.drawnSignatureBase64} 
                                   alt="Client Signature" 
@@ -725,23 +731,23 @@ export function DocumentPdfModal({
                                 />
                               </div>
                             ) : data.signatureCertificate.typedSignature ? (
-                              <p className="font-signature text-3xl text-slate-800 leading-none py-2">
+                              <p className="py-2 font-signature text-3xl leading-none text-[#10231D]">
                                 {data.signatureCertificate.typedSignature}
                               </p>
                             ) : (
-                              <p className="text-[11px] italic text-emerald-600 py-3">Signed electronically</p>
+                              <p className="py-3 text-[11px] italic text-[#315346]">Signed electronically</p>
                             )}
                             
                             <div>
                               <p className="text-[11px] font-bold">
                                 {data.signatureCertificate.signerName}
                               </p>
-                              <p className="text-[10px] text-emerald-700">
+                              <p className="text-[10px] text-[#315346]">
                                 {new Date(data.signatureCertificate.signedAt).toLocaleString()}
                               </p>
-                              <p className="text-[10px] text-emerald-600/70 font-mono mt-0.5 break-all">
+                              <p className="mt-0.5 break-all font-mono text-[10px] text-[#617069]">
                                 IP: {data.signatureCertificate.ipAddress}
-                                {data.signatureCertificate.deviceFingerprint && ` • Device: ${data.signatureCertificate.deviceFingerprint}`}
+                                {data.signatureCertificate.deviceFingerprint && ` | Device: ${data.signatureCertificate.deviceFingerprint}`}
                               </p>
                             </div>
                           </div>
@@ -752,33 +758,31 @@ export function DocumentPdfModal({
                 </div>
               )}
 
-              {/* CENTRALEE EXECUTIVE BRANDING & LEGAL FOOTER */}
-              <div className="border-t border-slate-200 pt-6 mt-8 space-y-4">
+              {/* CENTRALEE BRANDING & LEGAL FOOTER */}
+              <div className="mt-8 space-y-4 border-t border-[#D7D6CE] pt-6">
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div className="flex items-center gap-2.5">
-                    <img
-                      src="/logo.png"
-                      alt="Centralee Logo"
-                      className="h-6 w-auto object-contain block shrink-0 brightness-0"
-                    />
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#0B3429]">
+                      <BrandMark className="h-4 w-4 text-[#FFFEF8]" />
+                    </span>
                     <div className="text-left">
-                      <span className="font-bold text-xs text-slate-900 tracking-tight block">
+                      <span className="block text-xs font-bold tracking-tight text-[#10231D]">
                         Powered by Centralee
                       </span>
-                      <span className="text-[10px] text-slate-400 font-medium">
-                        The Operating System for Freelancers • https://centralee.com
+                      <span className="text-[10px] font-medium text-[#617069]">
+                        The operating system for freelancers | https://centralee.com
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Verified Platform Document</span>
+                  <div className="flex items-center gap-1.5 rounded-md bg-[#E6F3EA] px-3 py-1 text-[10px] font-semibold text-[#0B3429]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Verified platform document</span>
                   </div>
                 </div>
 
-                <div className="text-[8.5px] text-slate-400 text-justify leading-relaxed border-t border-slate-100 pt-4 font-mono uppercase tracking-wider">
-                  <strong>Legal Disclaimer:</strong> Centralee is solely a software platform providing administrative tools for independent freelancers and businesses. Centralee is not a party to any agreement, contract, proposal, or invoice generated through this platform. We are entirely independent of the sender and do not guarantee, endorse, or assume any liability or responsibility for the quality, safety, legality, or delivery of their services, nor for any payments, disputes, or terms outlined in this document. All transactions and agreements are strictly between the sender and the recipient.
+                <div className="border-t border-[#D7D6CE] pt-4 text-justify text-[10px] leading-relaxed text-[#617069]">
+                  <strong>Legal disclaimer:</strong> Centralee is solely a software platform providing administrative tools for independent freelancers and businesses. Centralee is not a party to any agreement, contract, proposal, or invoice generated through this platform. We are entirely independent of the sender and do not guarantee, endorse, or assume any liability or responsibility for the quality, safety, legality, or delivery of their services, nor for any payments, disputes, or terms outlined in this document. All transactions and agreements are strictly between the sender and the recipient.
                 </div>
               </div>
             </div>

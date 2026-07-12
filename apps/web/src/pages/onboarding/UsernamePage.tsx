@@ -1,10 +1,19 @@
 import type { AuthSession } from "@centralee/shared";
 import { FormEvent, useEffect, useState } from "react";
-import { useNavigate, Navigate } from "react-router-dom";
-import { AuthLayout } from "../../components/AuthLayout";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
+import {
+  AuthLayout,
+  AuthSpinner,
+  authInputClassName,
+  authLabelClassName,
+  authPrimaryActionClassName,
+  authSecondaryActionClassName,
+  authStateTransitionClassName
+} from "../../components/AuthLayout";
 import { apiGet, apiPost } from "../../lib/apiClient";
 import { firebaseAuth } from "../../lib/firebase";
+import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
 
 type UsernameAvailability = {
   username: string;
@@ -24,56 +33,64 @@ const typeSuffixes: Record<string, string> = {
   virtual_assistant: "va"
 };
 
-import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
-
 export function UsernamePage() {
   const navigate = useNavigate();
   const { token, refreshSession, session } = useAuth();
   const [username, setUsername] = useState(session?.profile?.username || "");
-  const [placeholder, setPlaceholder] = useState("apoorvdesigns");
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"success" | "error">("success");
   const [isChecking, setIsChecking] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (session && shouldRedirectOnboarding("/onboarding/username", session.nextRoute)) {
-    return <Navigate to={session.nextRoute!} replace />;
-  }
+  const redirectTo = session && shouldRedirectOnboarding("/onboarding/username", session.nextRoute)
+    ? session.nextRoute
+    : null;
 
   useEffect(() => {
-    if (!token || !session?.profile?.name || !session?.profile?.freelancerType) return;
-    
+    if (redirectTo || !token || !session?.profile?.name || !session?.profile?.freelancerType) return;
+
     const namePart = session.profile.name.split(" ")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
     const typePart = typeSuffixes[session.profile.freelancerType] || "pro";
     const base = `${namePart}${typePart}`;
-
     let isMounted = true;
+
     async function findAvailable() {
-      for (let i = 0; i < 5; i++) {
+      for (let index = 0; index < 5; index += 1) {
         if (!isMounted) break;
-        const candidate = i === 0 ? base : `${base}${i}`;
+        const candidate = index === 0 ? base : `${base}${index}`;
         try {
-          const res = await apiGet<UsernameAvailability>(`/v1/auth/usernames/${encodeURIComponent(candidate)}`, token as string);
-          if (res.available && isMounted) {
-            setUsername((prev) => prev === "" ? candidate : prev);
+          const result = await apiGet<UsernameAvailability>(`/v1/auth/usernames/${encodeURIComponent(candidate)}`, token as string);
+          if (result.available && isMounted) {
+            setUsername((current) => current === "" ? candidate : current);
             break;
           }
-        } catch (e) {
-          // fallback to base if network fails
+        } catch {
+          // Keep the suggested base editable when availability lookup is unavailable.
         }
       }
     }
-    
-    findAvailable();
-    return () => { isMounted = false; };
-  }, [token, session?.profile?.name, session?.profile?.freelancerType]);
+
+    void findAvailable();
+    return () => {
+      isMounted = false;
+    };
+  }, [redirectTo, token, session?.profile?.name, session?.profile?.freelancerType]);
+
+  if (redirectTo) {
+    return <Navigate to={redirectTo} replace />;
+  }
 
   async function check() {
     if (!token || !username || isChecking) return;
 
     setIsChecking(true);
+    setMessage("");
     try {
       const result = await apiGet<UsernameAvailability>(`/v1/auth/usernames/${encodeURIComponent(username)}`, token);
-      setMessage(result.available ? "Username is available." : "Username is not available.");
+      setMessage(result.available ? "Username is available." : "Username is already taken.");
+      setMessageTone(result.available ? "success" : "error");
+    } catch (requestError) {
+      setMessage(requestError instanceof Error ? requestError.message : "We could not check that username. Try again.");
+      setMessageTone("error");
     } finally {
       setIsChecking(false);
     }
@@ -85,55 +102,69 @@ export function UsernamePage() {
     if (!currentToken || isSubmitting) return;
 
     setIsSubmitting(true);
+    setMessage("");
     try {
-      const sessionRes = await apiPost<AuthSession>("/v1/auth/onboarding/username", { username }, currentToken);
+      const nextSession = await apiPost<AuthSession>("/v1/auth/onboarding/username", { username }, currentToken);
       await refreshSession();
-      navigate(sessionRes.nextRoute, { replace: true });
-    } catch (e) {
+      navigate(nextSession.nextRoute, { replace: true });
+    } catch (requestError) {
       setIsSubmitting(false);
-      setMessage(e instanceof Error ? e.message : "Failed to complete onboarding.");
+      setMessage(requestError instanceof Error ? requestError.message : "Failed to save your username.");
+      setMessageTone("error");
     }
   }
 
   return (
-    <AuthLayout 
-      heroImage="/emails/welcome-hero.png" 
-      quote={<>Claim your space.<br/>The final step.</>}
-      onBack={() => navigate("/onboarding/type")}
+    <AuthLayout
+      heroImage="/emails/welcome-hero.png"
+      onBack={() => navigate("/onboarding/freelancer-type")}
+      progress={{ current: 3, total: 4 }}
+      quote={<>Claim the name clients will recognize.<br />Centralee keeps it attached to the work.</>}
     >
-      <form className="w-full space-y-5" onSubmit={complete}>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent mb-2">Step 3 of 4</p>
-          <h1 className="text-2xl sm:text-3xl font-semibold">Choose your username</h1>
+      <form className={`${authStateTransitionClassName} w-full space-y-4`} onSubmit={complete}>
+        <div className="mb-6">
+          <h1 className="text-balance text-[30px] font-bold leading-[1.1] tracking-[-0.03em]">Choose your username</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">This becomes part of your secure public client links. Keep it short and easy to share.</p>
         </div>
-        <div className="relative">
+
+        <div>
+          <label className={authLabelClassName} htmlFor="workspace-username">Username</label>
           <input
-            className="w-full rounded-md border border-line px-3 py-2 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
-            onChange={(event) => setUsername(event.target.value)}
-            placeholder={placeholder}
+            aria-describedby="username-help username-message"
+            aria-invalid={messageTone === "error" && message ? true : undefined}
+            autoCapitalize="none"
+            autoComplete="username"
+            className={authInputClassName}
+            id="workspace-username"
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setMessage("");
+            }}
+            placeholder="apoorvdesigns"
+            required
+            spellCheck={false}
             value={username}
           />
+          <p className="mt-2 text-xs leading-5 text-muted-foreground" id="username-help">Letters and numbers work best.</p>
         </div>
-        <button className="w-full rounded-md border border-line px-4 py-2.5 text-sm font-semibold flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed" onClick={check} type="button" disabled={isChecking}>
-          {isChecking ? (
-            <svg className="h-4 w-4 animate-spin text-ink" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-              <path className="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor" />
-            </svg>
-          ) : "Check availability"}
+
+        <button className={authSecondaryActionClassName} disabled={isChecking || !username.trim()} onClick={check} type="button">
+          {isChecking ? <AuthSpinner /> : null}
+          {isChecking ? "Checking…" : "Check availability"}
         </button>
-        <button className="flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-70 disabled:cursor-not-allowed" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? (
-            <>
-              <svg className="h-4 w-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor" />
-              </svg>
-              Saving...
-            </>
-          ) : "Continue →"}
+        <button className={authPrimaryActionClassName} disabled={isSubmitting || !username.trim()} type="submit">
+          {isSubmitting ? <AuthSpinner /> : null}
+          {isSubmitting ? "Saving…" : "Continue"}
         </button>
-        {message ? <p className="text-sm text-neutral-600">{message}</p> : null}
+
+        <p
+          className={`min-h-5 text-sm ${messageTone === "error" ? "text-destructive" : "text-foreground"}`}
+          id="username-message"
+          role={messageTone === "error" && message ? "alert" : "status"}
+          aria-live="polite"
+        >
+          {message}
+        </p>
       </form>
     </AuthLayout>
   );

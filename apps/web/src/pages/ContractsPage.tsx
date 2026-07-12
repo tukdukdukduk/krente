@@ -446,12 +446,12 @@ export function ContractsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <FileCheck className="h-3 w-3" /> E-Signature & Contract Studio
+              <FileCheck className="h-3 w-3" /> Win the work
             </span>
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Contracts</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Create legal contracts from smart templates, auto-pull client & project data across your workspace, and collect binding electronic signatures.
+            Turn agreed scope into clear terms and collect signatures without losing the client context.
           </p>
         </div>
 
@@ -760,7 +760,7 @@ export function ContractsPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl rounded-2xl border-border bg-card p-6 shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-primary" /> Contract Studio & Ecosystem Wizard
+              <Sparkles className="h-5 w-5 text-primary" /> Create a contract
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Select a legal preset, auto-pull data from linked clients/projects/invoices, and review generated terms.
@@ -770,7 +770,7 @@ export function ContractsPage() {
           <form className="space-y-6 mt-3" onSubmit={createContract}>
             {/* Step Indicators */}
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none w-full">
+              <div className="flex w-full min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none">
                 <button
                   type="button"
                   onClick={() => setWizardStep(1)}
@@ -780,7 +780,8 @@ export function ContractsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 1: Setup & Ecosystem
+                  <span className="sm:hidden">1. Context</span>
+                  <span className="hidden sm:inline">Step 1: Start with context</span>
                 </button>
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                 <button
@@ -792,7 +793,8 @@ export function ContractsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 2: Terms & Financials
+                  <span className="sm:hidden">2. Terms</span>
+                  <span className="hidden sm:inline">Step 2: Terms &amp; Financials</span>
                 </button>
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                 <button
@@ -804,7 +806,8 @@ export function ContractsPage() {
                       : "bg-muted text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  Step 3: Review & Generate
+                  <span className="sm:hidden">3. Review</span>
+                  <span className="hidden sm:inline">Step 3: Review &amp; Generate</span>
                 </button>
               </div>
             </div>
@@ -831,9 +834,9 @@ export function ContractsPage() {
                             : "border-border/80 hover:bg-muted/50"
                         }`}
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
                           <span className="font-bold text-sm text-foreground">{preset.name}</span>
-                          <span className="text-[10px] font-semibold uppercase tracking-wider bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
+                          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider bg-muted px-2 py-0.5 rounded-full text-muted-foreground">
                             {preset.category}
                           </span>
                         </div>
@@ -847,7 +850,7 @@ export function ContractsPage() {
                 <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-4">
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-foreground block">
-                      2. Intertwined Ecosystem Auto-Pull
+                      2. Link existing work
                     </label>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Optionally pick a Client, Project, Proposal, or Invoice to automatically pre-fill legal variables.

@@ -1,65 +1,79 @@
 import type { AuthSession } from "@centralee/shared";
-import { FormEvent, useRef, useState, useCallback } from "react";
-import { useNavigate, Navigate } from "react-router-dom";
-import Cropper from "react-easy-crop";
+import { useCallback, useRef, useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import imageCompression from "browser-image-compression";
-import { AuthLayout } from "../../components/AuthLayout";
+import Cropper from "react-easy-crop";
+import { Image as ImageIcon } from "lucide-react";
 import { useAuth } from "../../auth/AuthProvider";
+import {
+  AuthLayout,
+  AuthSpinner,
+  authPrimaryActionClassName,
+  authStateTransitionClassName
+} from "../../components/AuthLayout";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { apiGet, apiPost } from "../../lib/apiClient";
 import { firebaseAuth } from "../../lib/firebase";
-
 import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
+
+type CropArea = {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+};
 
 export function AvatarPage() {
   const navigate = useNavigate();
   const { refreshSession, session } = useAuth();
-
-  if (session && shouldRedirectOnboarding("/onboarding/avatar", session.nextRoute)) {
-    return <Navigate to={session.nextRoute!} replace />;
-  }
-  
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-  
-  // Crop state
   const [imageSrc, setImageSrc] = useState<string | null>(null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<{width: number; height: number; x: number; y: number} | null>(null);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState<CropArea | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const redirectTo = session && shouldRedirectOnboarding("/onboarding/avatar", session.nextRoute)
+    ? session.nextRoute
+    : null;
 
-  const onCropComplete = useCallback((_croppedArea: any, croppedAreaPixels: any) => {
-    setCroppedAreaPixels(croppedAreaPixels);
+  const onCropComplete = useCallback((_croppedArea: CropArea, nextCroppedAreaPixels: CropArea) => {
+    setCroppedAreaPixels(nextCroppedAreaPixels);
   }, []);
 
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    if (e.target.files && e.target.files.length > 0) {
-      const file = e.target.files[0];
-      const reader = new FileReader();
-      reader.addEventListener("load", () => setImageSrc(reader.result?.toString() || null));
-      reader.readAsDataURL(file);
-    }
+  if (redirectTo) {
+    return <Navigate to={redirectTo} replace />;
   }
 
-  // Create cropped image blob from canvas
-  async function getCroppedImg(imageSrc: string, pixelCrop: {width: number; height: number; x: number; y: number}): Promise<Blob> {
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setError("");
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      setCrop({ x: 0, y: 0 });
+      setZoom(1);
+      setImageSrc(reader.result?.toString() || null);
+    });
+    reader.readAsDataURL(file);
+  }
+
+  async function getCroppedImg(source: string, pixelCrop: CropArea): Promise<Blob> {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.addEventListener("load", () => resolve(img));
-      img.addEventListener("error", (error) => reject(error));
-      img.src = imageSrc;
+      const element = new Image();
+      element.addEventListener("load", () => resolve(element));
+      element.addEventListener("error", (loadError) => reject(loadError));
+      element.src = source;
     });
 
     const canvas = document.createElement("canvas");
     canvas.width = pixelCrop.width;
     canvas.height = pixelCrop.height;
-    const ctx = canvas.getContext("2d");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Image editor is unavailable in this browser.");
 
-    if (!ctx) {
-      throw new Error("No 2d context");
-    }
-
-    ctx.drawImage(
+    context.drawImage(
       image,
       pixelCrop.x,
       pixelCrop.y,
@@ -74,7 +88,7 @@ export function AvatarPage() {
     return new Promise((resolve, reject) => {
       canvas.toBlob((file) => {
         if (file) resolve(file);
-        else reject(new Error("Canvas toBlob failed"));
+        else reject(new Error("Could not prepare that image."));
       }, "image/jpeg", 1);
     });
   }
@@ -88,37 +102,32 @@ export function AvatarPage() {
 
     try {
       const finalAvatar = avatarUrl || session?.profile?.avatarUrl || firebaseAuth.currentUser?.photoURL || undefined;
-      const sessionRes = await apiPost<AuthSession>("/v1/auth/onboarding/complete", { avatarUrl: finalAvatar }, currentToken);
+      const nextSession = await apiPost<AuthSession>("/v1/auth/onboarding/complete", { avatarUrl: finalAvatar }, currentToken);
       await refreshSession(true);
-      navigate(sessionRes.nextRoute, { replace: true });
-    } catch (e) {
+      navigate(nextSession.nextRoute, { replace: true });
+    } catch (requestError) {
       setIsSubmitting(false);
-      setError(e instanceof Error ? e.message : "Failed to complete onboarding.");
+      setError(requestError instanceof Error ? requestError.message : "Failed to complete onboarding.");
     }
   }
 
   async function handleCropSave() {
     if (!imageSrc || !croppedAreaPixels) return;
     setIsSubmitting(true);
-    
-    try {
-      // 1. Crop Image via Canvas
-      const croppedBlob = await getCroppedImg(imageSrc, croppedAreaPixels);
+    setError("");
 
-      // 2. Compress Image (< 500kb)
+    try {
+      const croppedBlob = await getCroppedImg(imageSrc, croppedAreaPixels);
       const compressedFile = await imageCompression(new File([croppedBlob], "avatar.jpg", { type: "image/jpeg" }), {
         maxSizeMB: 0.5,
         maxWidthOrHeight: 800,
         useWebWorker: true
       });
 
-      // 3. Get ImageKit Signature from backend
       const currentToken = await firebaseAuth.currentUser?.getIdToken();
-      if (!currentToken) return;
-      
-      const authData = await apiGet<{token: string, expire: number, signature: string}>("/v1/auth/imagekit-auth", currentToken);
+      if (!currentToken) throw new Error("Your secure session expired. Please sign in again.");
 
-      // 4. Upload to ImageKit
+      const authData = await apiGet<{ token: string; expire: number; signature: string }>("/v1/auth/imagekit-auth", currentToken);
       const formData = new FormData();
       formData.append("file", compressedFile);
       formData.append("publicKey", "public_gpe47GZnKTuqDj4ngDUSQtE5AfI=");
@@ -128,139 +137,121 @@ export function AvatarPage() {
       formData.append("fileName", `avatar_${session?.user?.uid || "user"}.jpg`);
       formData.append("folder", "/avatars");
 
-      const uploadRes = await fetch("https://upload.imagekit.io/api/v1/files/upload", {
+      const uploadResponse = await fetch("https://upload.imagekit.io/api/v1/files/upload", {
         method: "POST",
         body: formData
       });
+      if (!uploadResponse.ok) throw new Error("Failed to upload image.");
 
-      if (!uploadRes.ok) {
-        throw new Error("Failed to upload image.");
-      }
-
-      const uploadData = await uploadRes.json();
-      
-      // 5. Complete Onboarding with new avatarUrl
+      const uploadData = await uploadResponse.json();
       await complete(uploadData.url);
-      
-    } catch (e) {
-      console.error(e);
-      setError(e instanceof Error ? e.message : "An error occurred while saving the image.");
+    } catch (requestError) {
+      console.error(requestError);
+      setError(requestError instanceof Error ? requestError.message : "An error occurred while saving the image.");
       setIsSubmitting(false);
-      setImageSrc(null); // Close cropper
+      setImageSrc(null);
     }
   }
 
+  const currentAvatar = session?.profile?.avatarUrl || firebaseAuth.currentUser?.photoURL || "";
+
   return (
-    <AuthLayout 
-      heroImage="/emails/welcome-hero.png" 
-      quote={<>Put a face to the name.<br/>Make it yours.</>}
+    <AuthLayout
+      heroImage="/emails/welcome-hero.png"
       onBack={() => navigate("/onboarding/username")}
+      progress={{ current: 4, total: 4 }}
+      quote={<>Put a face to the name.<br />Your workspace is ready after this.</>}
     >
-      <div className="w-full space-y-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent mb-2">Step 4 of 4</p>
-          <h1 className="text-2xl sm:text-3xl font-semibold">Upload a profile picture</h1>
-        </div>
+      <section className={`${authStateTransitionClassName} w-full`}>
+        <h1 className="text-balance text-[30px] font-bold leading-[1.1] tracking-[-0.03em]">Add a profile picture</h1>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">Clients will see this beside your workspace identity. You can also skip it and add one later.</p>
 
-        <div className="flex flex-col items-center justify-center pt-8 pb-4">
+        <div className="mt-7 flex flex-col items-center rounded-xl bg-muted/45 px-5 py-7 text-center">
           <input
-            type="file"
             accept="image/*"
-            ref={fileInputRef}
+            className="sr-only"
+            id="avatar-file"
             onChange={handleFileChange}
-            className="hidden"
+            ref={fileInputRef}
+            type="file"
           />
-          <button 
-            type="button" 
+          <button
+            aria-describedby="avatar-help"
+            aria-haspopup="dialog"
+            aria-label={currentAvatar ? "Change profile picture" : "Choose a profile picture"}
+            className="group relative grid size-32 place-items-center overflow-hidden rounded-full border border-border bg-card text-muted-foreground transition-[border-color,transform] duration-200 hover:-translate-y-px hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/25 motion-reduce:transform-none motion-reduce:transition-none"
             onClick={() => fileInputRef.current?.click()}
-            className="group relative flex h-32 w-32 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-neutral-300 bg-neutral-50 transition-colors hover:border-accent hover:bg-accent/5"
+            type="button"
           >
-            <div className="absolute inset-0 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 flex items-center justify-center z-10">
-              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-            </div>
-            {session?.profile?.avatarUrl || firebaseAuth.currentUser?.photoURL ? (
-              <img src={session?.profile?.avatarUrl || firebaseAuth.currentUser?.photoURL || ""} alt="Avatar" className="h-full w-full object-cover" />
+            {currentAvatar ? (
+              <img alt="Your current profile" className="h-full w-full object-cover" src={currentAvatar} />
             ) : (
-              <svg className="h-8 w-8 text-neutral-400 group-hover:text-accent transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
+              <ImageIcon aria-hidden="true" className="h-8 w-8" strokeWidth={1.8} />
             )}
+            <span className="absolute inset-x-0 bottom-0 bg-foreground/85 px-2 py-2 text-xs font-semibold text-background opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none">
+              {currentAvatar ? "Change" : "Choose image"}
+            </span>
           </button>
-          <p className="mt-4 text-sm text-neutral-500">Square images work best.</p>
+          <p className="mt-4 text-xs leading-5 text-muted-foreground" id="avatar-help">Use a square JPG or PNG. You can crop it before upload.</p>
         </div>
 
-        <button 
-          className="flex w-full items-center justify-center gap-2 rounded-md bg-ink px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-70 disabled:cursor-not-allowed" 
-          type="button"
-          onClick={() => complete()}
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? (
-            <>
-              <svg className="h-4 w-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" fill="currentColor" />
-              </svg>
-              {session?.profile?.avatarUrl || firebaseAuth.currentUser?.photoURL ? "Continuing..." : "Skipping..."}
-            </>
-          ) : (session?.profile?.avatarUrl || firebaseAuth.currentUser?.photoURL) ? "Continue →" : "Skip for now"}
+        <button className={`${authPrimaryActionClassName} mt-5`} disabled={isSubmitting} onClick={() => complete()} type="button">
+          {isSubmitting ? <AuthSpinner /> : null}
+          {isSubmitting ? (currentAvatar ? "Continuing…" : "Skipping…") : (currentAvatar ? "Continue" : "Skip for now")}
         </button>
-        {error ? <p className="text-sm text-neutral-600 text-center">{error}</p> : null}
 
-        {/* Cropper Modal */}
-        {imageSrc && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
-            <div className="relative flex h-full max-h-[600px] w-full max-w-lg flex-col overflow-hidden rounded-xl bg-paper">
-              <div className="flex items-center justify-between border-b border-line px-5 py-4">
-                <h3 className="font-semibold">Crop your picture</h3>
-                <button 
-                  type="button" 
-                  onClick={() => setImageSrc(null)}
-                  className="text-neutral-500 hover:text-ink transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-              <div className="relative flex-1 bg-black">
+        {error ? (
+          <p className="mt-4 rounded-lg bg-destructive/10 px-3 py-2.5 text-sm text-destructive" role="alert" aria-live="assertive">{error}</p>
+        ) : null}
+
+        <Dialog open={Boolean(imageSrc)} onOpenChange={(open) => {
+          if (!open && !isSubmitting) setImageSrc(null);
+        }}>
+          <DialogContent className="max-w-[calc(100%-1rem)] gap-0 overflow-hidden rounded-[14px] bg-card p-0 sm:max-w-2xl" showCloseButton={!isSubmitting}>
+            <DialogHeader className="border-b border-border px-5 py-4 pr-14">
+              <DialogTitle className="text-lg font-semibold tracking-[-0.02em]">Crop your picture</DialogTitle>
+              <DialogDescription>Move and zoom until your face sits comfortably inside the frame.</DialogDescription>
+            </DialogHeader>
+            <div className="relative h-[min(52dvh,420px)] bg-foreground">
+              {imageSrc ? (
                 <Cropper
-                  image={imageSrc}
-                  crop={crop}
-                  zoom={zoom}
                   aspect={1}
+                  crop={crop}
+                  cropShape="round"
+                  image={imageSrc}
                   onCropChange={setCrop}
                   onCropComplete={onCropComplete}
                   onZoomChange={setZoom}
-                  cropShape="round"
                   showGrid={false}
+                  zoom={zoom}
+                />
+              ) : null}
+            </div>
+            <div className="space-y-4 border-t border-border bg-card p-5">
+              <div>
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-foreground">
+                  <label htmlFor="avatar-zoom">Zoom</label>
+                  <span className="tabular-nums text-muted-foreground">{zoom.toFixed(1)}×</span>
+                </div>
+                <input
+                  className="h-11 w-full cursor-pointer accent-primary"
+                  id="avatar-zoom"
+                  max={3}
+                  min={1}
+                  onChange={(event) => setZoom(Number(event.target.value))}
+                  step={0.1}
+                  type="range"
+                  value={zoom}
                 />
               </div>
-              <div className="p-5 flex flex-col gap-4">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-semibold text-neutral-500">Zoom</span>
-                  <input
-                    type="range"
-                    value={zoom}
-                    min={1}
-                    max={3}
-                    step={0.1}
-                    aria-labelledby="Zoom"
-                    onChange={(e) => setZoom(Number(e.target.value))}
-                    className="w-full accent-accent"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCropSave}
-                  disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-md bg-accent px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-70 disabled:cursor-not-allowed"
-                >
-                  {isSubmitting ? "Uploading..." : "Save Picture"}
-                </button>
-              </div>
+              <button className={authPrimaryActionClassName} disabled={isSubmitting} onClick={handleCropSave} type="button">
+                {isSubmitting ? <AuthSpinner /> : null}
+                {isSubmitting ? "Uploading…" : "Save picture"}
+              </button>
             </div>
-          </div>
-        )}
-      </div>
+          </DialogContent>
+        </Dialog>
+      </section>
     </AuthLayout>
   );
 }

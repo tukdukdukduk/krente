@@ -339,12 +339,12 @@ export function LeadsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3 w-3" /> Growth Engine
+              <Sparkles className="h-3 w-3" /> Find work
             </span>
           </div>
-          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Leads Hub</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Leads</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Track, qualify, and nurture acquisition leads. Measure conversion velocity and transition won deals straight into your active pipeline.
+            Keep context close, know the next move, and turn a promising conversation into paid work.
           </p>
         </div>
 

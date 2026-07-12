@@ -1,22 +1,343 @@
-import { Footer } from "./components/layout/Footer";
-import { Header } from "./components/layout/Header";
-import { FAQ } from "./components/sections/FAQ";
-import { Features } from "./components/sections/Features";
-import { Hero } from "./components/sections/Hero";
-import { Problem } from "./components/sections/Problem";
-import { ExperienceSimulator } from "./components/sections/ExperienceSimulator";
+import { useState, type PointerEvent } from "react";
+import {
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "framer-motion";
+import { ArrowDown, ArrowRight, Check, Menu, X } from "lucide-react";
+import { appLinks } from "./lib/constants";
+
+const oldWay = ["Inbox", "Spreadsheet", "Docs", "E-sign", "Tasks", "Invoices"];
+const journey = [
+  {
+    word: "Find",
+    route: "Lead → Pipeline",
+    title: "Turn a signal into an opportunity.",
+    description: "Capture the person, source, expected value, notes, and follow-up while the inquiry is still fresh. Promote it only when it becomes real work.",
+    before: "Qualified lead",
+    after: "Pipeline · Qualified",
+    action: "Move to pipeline",
+    next: "Continue to Win",
+    outcome: "The deal is created without rebuilding the contact or losing where it came from.",
+    fields: [["Contact", "Mira Chen"], ["Company", "Harbor House"], ["Source", "Referral"], ["Value", "$6,850"]],
+    carries: ["Contact", "Source", "Notes", "Value", "Follow-up"],
+  },
+  {
+    word: "Win",
+    route: "Proposal → Contract",
+    title: "Turn shared intent into a signed promise.",
+    description: "Build the scope, pricing, timeline, and terms from the same client context. When the proposal is accepted, convert it into a contract without another round of copy and paste.",
+    before: "Proposal accepted",
+    after: "Contract · Ready to send",
+    action: "Create contract",
+    next: "Continue to Do",
+    outcome: "Scope, line items, client identity, and commercial terms become the agreement record.",
+    fields: [["Template", "Brand identity"], ["Scope", "4 deliverables"], ["Timeline", "6 weeks"], ["Total", "$6,850"]],
+    carries: ["Client", "Scope", "Line items", "Timeline", "Terms"],
+  },
+  {
+    word: "Do",
+    route: "Project → Portal",
+    title: "Carry the promise into delivery.",
+    description: "Create the project from the accepted work, connect tasks and milestones, and give the client one calm portal for progress, documents, and meeting requests.",
+    before: "Project · Active",
+    after: "Client portal · Live",
+    action: "Open client portal",
+    next: "Continue to Paid",
+    outcome: "Delivery stays tied to the agreement, with linked contracts, invoices, tasks, and client context.",
+    fields: [["Milestone", "Identity direction"], ["Progress", "3 of 4"], ["Review", "Friday"], ["Portal", "Private link"]],
+    carries: ["Agreement", "Milestones", "Tasks", "Files", "Meetings"],
+  },
+  {
+    word: "Paid",
+    route: "Invoice → Payment",
+    title: "Close the commercial loop.",
+    description: "Issue the linked invoice with preserved sender, recipient, line items, tax, and payment instructions. Record payment once and let the ledger and client balance agree.",
+    before: "Invoice · Sent",
+    after: "Payment · Received",
+    action: "Mark payment received",
+    next: "Replay the journey",
+    outcome: "The invoice, money ledger, client revenue, and workspace snapshot update from one payment event.",
+    fields: [["Invoice", "#C-1042"], ["Due", "18 Jul"], ["Method", "Bank transfer"], ["Balance", "$3,425"]],
+    carries: ["Client", "Line items", "Tax", "Payment terms", "Project"],
+  },
+];
+
+function LogoGlyph() {
+  return (
+    <svg viewBox="0 0 128 128" role="presentation">
+      <path d="M112 4H48a14 14 0 0 0-10 4L8 38a14 14 0 0 0-4 10v32a14 14 0 0 0 4 10l30 30a14 14 0 0 0 10 4h64a12 12 0 0 0 12-12V90a10 10 0 0 0-10-10h-13a14 14 0 0 0-10 4L80 95a14 14 0 0 1-10 4H58a14 14 0 0 1-10-4L33 80a14 14 0 0 1-4-10V58a14 14 0 0 1 4-10l15-15a14 14 0 0 1 10-4h12a14 14 0 0 1 10 4l11 11a14 14 0 0 0 10 4h13a10 10 0 0 0 10-10V16a12 12 0 0 0-12-12Z" />
+    </svg>
+  );
+}
+
+function Mark() {
+  return <span className="brand-mark" aria-hidden="true"><LogoGlyph /></span>;
+}
+
+function Header() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <header className="site-header">
+      <a className="brand" href="#top" aria-label="Centralee home"><Mark /><span>Centralee</span></a>
+      <nav className={open ? "nav-links is-open" : "nav-links"} aria-label="Primary navigation">
+        <a href="#system" onClick={() => setOpen(false)}>The system</a>
+        <a href="#flow" onClick={() => setOpen(false)}>The flow</a>
+        <a href={appLinks.login}>Log in</a>
+        <a className="nav-cta" href={appLinks.signup}>Enter Centralee <ArrowRight /></a>
+      </nav>
+      <button className="menu-button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label="Toggle navigation">
+        {open ? <X /> : <Menu />}
+      </button>
+    </header>
+  );
+}
+
+function ClientUniverse() {
+  const reduceMotion = useReducedMotion();
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const rotateY = useSpring(useTransform(pointerX, [-1, 1], [-13, 13]), { stiffness: 110, damping: 20 });
+  const rotateX = useSpring(useTransform(pointerY, [-1, 1], [10, -10]), { stiffness: 110, damping: 20 });
+
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    if (reduceMotion) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    pointerX.set(((event.clientX - box.left) / box.width) * 2 - 1);
+    pointerY.set(((event.clientY - box.top) / box.height) * 2 - 1);
+  };
+
+  const reset = () => {
+    pointerX.set(0);
+    pointerY.set(0);
+  };
+
+  return (
+    <div className="universe-stage" onPointerMove={move} onPointerLeave={reset} aria-label="A 3D client workflow moving from lead to payment">
+      <motion.div className="universe" style={reduceMotion ? undefined : { rotateX, rotateY }}>
+        <div className="orbit orbit-one" aria-hidden="true" />
+        <div className="orbit orbit-two" aria-hidden="true" />
+        <div className="axis axis-x" aria-hidden="true" />
+        <div className="axis axis-y" aria-hidden="true" />
+
+        <div className="core-cube" aria-hidden="true">
+          <span className="cube-face cube-front"><LogoGlyph /></span>
+          <span className="cube-face cube-back"><LogoGlyph /></span>
+          <span className="cube-face cube-right" />
+          <span className="cube-face cube-left" />
+          <span className="cube-face cube-top" />
+          <span className="cube-face cube-bottom" />
+        </div>
+
+        <article className="space-card lead-card">
+          <span>New signal</span>
+          <strong>Harbor House</strong>
+          <p>Brand system · $6,850</p>
+          <i>Qualified</i>
+        </article>
+        <article className="space-card signed-card">
+          <span>Agreement</span>
+          <strong><Check /> Signed</strong>
+          <p>Today · 4:12 PM</p>
+        </article>
+        <article className="space-card paid-card">
+          <span>Invoice #C-1042</span>
+          <strong>$3,425</strong>
+          <p>Paid in full</p>
+        </article>
+        <article className="space-card project-card">
+          <span>Delivery</span>
+          <strong>3 / 4</strong>
+          <p>Milestones complete</p>
+          <b><i /></b>
+        </article>
+      </motion.div>
+      <p className="drag-note">Move through the field</p>
+    </div>
+  );
+}
+
+function Hero() {
+  const reduceMotion = useReducedMotion();
+
+  return (
+    <section id="top" className="gravity-hero">
+      <div className="hero-grid" aria-hidden="true" />
+      <motion.h1 className="mega-title" initial={reduceMotion ? false : { opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}>
+        <span>Your work</span>
+        <span>has gravity.</span>
+      </motion.h1>
+      <ClientUniverse />
+      <motion.div className="hero-pitch" initial={reduceMotion ? false : { y: 18 }} animate={{ y: 0 }} transition={{ duration: .7, delay: .35 }}>
+        <p>Centralee pulls leads, agreements, delivery, invoices, and client context into one living system.</p>
+        <a href={appLinks.signup}>Start your workspace <ArrowRight /></a>
+      </motion.div>
+      <a className="scroll-cue" href="#system"><span>See the system</span><ArrowDown /></a>
+      <div className="hero-coordinate">01 — Independent work, with weight</div>
+    </section>
+  );
+}
+
+function WordTunnel() {
+  return (
+    <section className="word-tunnel" aria-label="From first hello to final payment">
+      <div className="tunnel-line tunnel-forward"><span>HELLO → SIGNED → BUILT → BILLED → PAID → </span><span aria-hidden="true">HELLO → SIGNED → BUILT → BILLED → PAID → </span></div>
+      <div className="tunnel-line tunnel-back"><span>ONE RECORD / ZERO DROPPED CONTEXT / </span><span aria-hidden="true">ONE RECORD / ZERO DROPPED CONTEXT / </span></div>
+    </section>
+  );
+}
+
+function System() {
+  return (
+    <section id="system" className="system-section">
+      <div className="system-heading">
+        <span>One operating record</span>
+        <h2>Every moving part.<br />One center of gravity.</h2>
+      </div>
+
+      <div className="product-space">
+        <div className="giant-outline" aria-hidden="true">CONNECTED</div>
+        <motion.div className="product-slab" initial={{ rotateX: 8, rotateY: -12, y: 70 }} whileInView={{ rotateX: 2, rotateY: -5, y: 0 }} viewport={{ once: true, margin: "-15%" }} transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}>
+          <div className="slab-bar"><span /><span /><span /><p>app.centralee.com / command center</p></div>
+          <img src="/landing-hero.png" alt="Centralee command center connecting pipeline, projects, invoices, and meetings" />
+          <div className="slab-edge" aria-hidden="true" />
+        </motion.div>
+        <div className="depth-label depth-left"><span>Live pipeline</span><strong>$24,800</strong></div>
+        <div className="depth-label depth-right"><span>Client record</span><strong>Context intact</strong></div>
+      </div>
+
+      <div className="collapse-story">
+        <p>Before Centralee</p>
+        <div className="old-tools">{oldWay.map((tool) => <span key={tool}>{tool}</span>)}</div>
+        <ArrowDown />
+        <div className="one-record"><Mark /><span>One client record moves with the work.</span></div>
+      </div>
+    </section>
+  );
+}
+
+function Flow() {
+  const [active, setActive] = useState(0);
+  const [completed, setCompleted] = useState<boolean[]>(journey.map(() => false));
+  const stage = journey[active];
+  const done = completed[active];
+
+  const runHandoff = () => {
+    if (!done) {
+      setCompleted((current) => current.map((value, index) => index === active ? true : value));
+      return;
+    }
+
+    if (active === journey.length - 1) {
+      setCompleted(journey.map(() => false));
+      setActive(0);
+      return;
+    }
+
+    setActive((current) => current + 1);
+  };
+
+  return (
+    <section id="flow" className="flow-section">
+      <header>
+        <div>
+          <span>From first signal to money in the bank</span>
+          <h2>Not modules.<br />Momentum.</h2>
+        </div>
+        <p>Choose a stage, then run the handoff. You are moving one Harbor House record through Centralee—not watching four disconnected demos.</p>
+      </header>
+
+      <div className="journey-experience">
+        <nav className="journey-rail" aria-label="Interactive client journey">
+          {journey.map((item, index) => (
+            <button
+              key={item.word}
+              className={`${active === index ? "is-active" : ""} ${completed[index] ? "is-complete" : ""}`}
+              onClick={() => setActive(index)}
+              aria-current={active === index ? "step" : undefined}
+            >
+              <span>0{index + 1}</span>
+              <strong>{item.word}</strong>
+              <small>{item.route}</small>
+              <i>{completed[index] ? <Check /> : <ArrowRight />}</i>
+            </button>
+          ))}
+        </nav>
+
+        <div className="journey-viewport" aria-live="polite">
+          <div className="journey-ghost" aria-hidden="true">{stage.word}</div>
+          <div className="journey-progress" aria-hidden="true"><i style={{ transform: `scaleX(${(active + (done ? 1 : .45)) / journey.length})` }} /></div>
+          <div className={done ? "handoff-beam is-active" : "handoff-beam"} aria-hidden="true"><i /><i /><i /></div>
+
+          <motion.div
+            className="journey-record"
+            animate={{ rotateY: -7, rotateX: done ? -2 : 3 }}
+            transition={{ duration: .25, ease: [0.16, 1, 0.3, 1] }}
+          >
+              <div className="record-shadow record-shadow-two" aria-hidden="true" />
+              <div className="record-shadow record-shadow-one" aria-hidden="true" />
+              <article className="record-surface">
+                <div className="record-head">
+                  <span>{stage.route}</span>
+                  <b className={done ? "is-done" : ""}>{done ? stage.after : stage.before}</b>
+                </div>
+                <div className="record-body">
+                  <p>Harbor House / Client record</p>
+                  <h3>{stage.title}</h3>
+                  <div className="record-fields">
+                    {stage.fields.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
+                  </div>
+                </div>
+                <button className={done ? "record-action is-done" : "record-action"} onClick={runHandoff}>
+                  <span>{done ? stage.next : stage.action}</span>
+                  {done ? <ArrowRight /> : <span className="action-disc"><ArrowRight /></span>}
+                </button>
+              </article>
+          </motion.div>
+
+          <aside className="handoff-explainer">
+            <span>{done ? "Handoff complete" : "What moves with it"}</span>
+            <p>{done ? stage.outcome : stage.description}</p>
+            <div>{stage.carries.map((item) => <small key={item}><Check />{item}</small>)}</div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Closing() {
+  return (
+    <section className="closing-section">
+      <div className="closing-core" aria-hidden="true"><div><LogoGlyph /></div><i /><i /><i /></div>
+      <p>Your next client is already moving.</p>
+      <h2>Give the work<br /><span>a world of its own.</span></h2>
+      <a href={appLinks.signup}>Build your workspace <ArrowRight /></a>
+      <small>Start free · Move at your pace</small>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="site-footer">
+      <a className="brand" href="#top"><Mark /><span>Centralee</span></a>
+      <p>The operating system for independent work.</p>
+      <nav aria-label="Footer links"><a href="/product/">Product</a><a href="/pricing/">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+      <span>© {new Date().getFullYear()} Centralee</span>
+    </footer>
+  );
+}
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="landing-page">
+      <a className="skip-link" href="#system">Skip to content</a>
       <Header />
-      <main>
-        <Hero />
-        <Problem />
-        <Features />
-        <ExperienceSimulator />
-        <FAQ />
-      </main>
+      <main><Hero /><WordTunnel /><System /><Flow /><Closing /></main>
       <Footer />
     </div>
   );

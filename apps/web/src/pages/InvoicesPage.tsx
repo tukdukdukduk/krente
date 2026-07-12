@@ -385,7 +385,7 @@ export function InvoicesPage() {
         email: recipientEmail || undefined
       },
       senderSnapshot: {
-        name: settings.contactName || settings.businessName || "Workspace Studio",
+        name: settings.contactName || settings.businessName || "Centralee workspace",
         companyName: settings.businessName || undefined,
         email: settings.email || undefined,
         phone: settings.phone || undefined,
@@ -462,11 +462,11 @@ export function InvoicesPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-5" data-tour="invoices-header">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 px-3 py-1 text-[11px] font-bold tracking-wider text-blue-600 uppercase">
-            <Receipt className="h-3.5 w-3.5" /> Billing & Revenue Operations
+            <Receipt className="h-3.5 w-3.5" /> Get paid
           </span>
-          <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-foreground">Invoices & Receivables</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-foreground">Invoices</h2>
           <p className="text-xs text-muted-foreground mt-0.5 max-w-2xl">
-            Manage billing snapshots, issue project-linked or standalone invoices, track real-time collection, and dispatch automated payment notices.
+            Send polished invoices, follow what is outstanding, and keep cash flow visible.
           </p>
         </div>
 
@@ -752,7 +752,7 @@ export function InvoicesPage() {
         <DialogContent className="sm:max-w-3xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-              <Receipt className="h-5 w-5 text-primary" /> Invoice Creation Studio
+              <Receipt className="h-5 w-5 text-primary" /> Create an invoice
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Configure billing snapshots, specify line items, apply tax rates, and select collection methods.

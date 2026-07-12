@@ -35,6 +35,14 @@ packages/
   config/   Shared route and product constants
   shared/   Shared Zod schemas and TypeScript types
 docs/
+  README.md
+  strategy/     Vision, mission, positioning, and company strategy
+  technical/    Architecture, API, data model, and email system notes
+  product/      Product overview and positioning
+  design/       Logo, design system, typography, UX, and UI rules
+  business/     Pricing, willingness to pay, and unit economics
+  research/     Market, customer, SEO, and competitor research
+  operations/   Git workflow and operating notes
 ```
 
 ## First App Routes
@@ -98,7 +106,19 @@ security email only. Use ZeptoMail for workspace transactional email from
 
 ## Docs
 
-- [Architecture](docs/architecture.md)
-- [API Plan](docs/api.md)
-- [Data Model](docs/data-model.md)
-- [Project Git Workflow](docs/project-git.md)
+- [Docs Index](docs/README.md)
+- [Vision and Mission](docs/strategy/vision-and-mission.md)
+- [Positioning](docs/strategy/positioning.md)
+- [Company Strategy](docs/strategy/company-strategy.md)
+- [Market and Customer Research](docs/research/market-and-customer-research.md)
+- [Customer Discovery Plan](docs/research/customer-discovery-plan.md)
+- [Architecture](docs/technical/architecture.md)
+- [API Plan](docs/technical/api.md)
+- [Data Model](docs/technical/data-model.md)
+- [Product Overview](docs/product/product-overview.md)
+- [Product Feature Inventory](docs/product/feature-inventory.md)
+- [Design System](docs/design/design-system.md)
+- [Pricing Strategy](docs/business/pricing-strategy.md)
+- [Willingness To Pay](docs/business/willingness-to-pay.md)
+- [Unit Economics](docs/business/unit-economics.md)
+- [Project Git Workflow](docs/operations/git-workflow.md)

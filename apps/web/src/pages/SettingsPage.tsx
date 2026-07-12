@@ -281,12 +281,12 @@ export function SettingsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Sparkles className="h-3 w-3" /> Workspace Studio
+              <Sparkles className="h-3 w-3" /> System
             </span>
           </div>
-          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Settings & Workspace Studio</h2>
+          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Workspace settings</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Configure reusable billing profiles, invoice defaults, payment methods, tax labels, and client meeting availability.
+            Set the defaults that keep your documents, payments, and client scheduling consistent.
           </p>
         </div>
 
@@ -417,7 +417,7 @@ export function SettingsPage() {
               <input
                 value={settings.businessName ?? ""}
                 onChange={(e) => updateField("businessName", e.target.value)}
-                placeholder="e.g. Acme Studio"
+                placeholder="e.g. Northstar Design"
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
               {settings.businessName && /^\d+$/.test(settings.businessName.trim()) && (
@@ -760,7 +760,7 @@ export function SettingsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-4">
             <div>
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-purple-600" /> Client Meeting Booking Hub
+                <Calendar className="h-5 w-5 text-purple-600" /> Client meeting booking
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Toggle active working days and set consultation hours for client booking requests.

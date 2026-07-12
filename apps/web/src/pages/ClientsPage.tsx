@@ -403,12 +403,12 @@ export function ClientsPage() {
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
-              <Users className="h-3 w-3" /> Client CRM Engine
+              <Users className="h-3 w-3" /> Client work
             </span>
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Clients</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">
-            Track active client accounts, contract values, payment progress, and acquisition sources in one unified dashboard.
+            The people behind the work, with every project, document, and payment in reach.
           </p>
         </div>
 
@@ -715,7 +715,7 @@ export function ClientsPage() {
 
           <div className="pt-3 border-t border-border/60 space-y-2 text-xs">
             <div className="p-3 rounded-xl bg-muted/40 border border-border/50 flex items-center justify-between">
-              <span className="text-muted-foreground">Total Portfolio Worth:</span>
+              <span className="text-muted-foreground">Total client value:</span>
               <span className="font-mono font-bold text-foreground">{formatMoney(totals?.totalExpectedRevenue ?? 0)}</span>
             </div>
           </div>
@@ -727,7 +727,7 @@ export function ClientsPage() {
         <DialogContent className="sm:max-w-2xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-foreground flex items-center gap-2">
-              <UserPlus className="h-5 w-5 text-primary" /> Client Creation Studio
+              <UserPlus className="h-5 w-5 text-primary" /> Add a client
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
               Create a direct client or pick an existing lead to convert into a won client.

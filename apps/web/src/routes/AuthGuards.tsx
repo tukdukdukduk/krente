@@ -1,5 +1,22 @@
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
+import { AuthSpinner } from "../components/AuthLayout";
+import { BrandMark } from "../components/BrandMark";
+
+function AuthLoadingScreen() {
+  return (
+    <main className="grid min-h-dvh place-items-center bg-background px-4 text-foreground">
+      <div className="flex flex-col items-center text-center" role="status" aria-live="polite">
+        <span className="grid size-12 place-items-center rounded-xl bg-foreground text-background">
+          <BrandMark className="size-7" />
+        </span>
+        <AuthSpinner className="mt-6 h-5 w-5 text-primary" />
+        <p className="mt-3 text-sm font-semibold">Opening your workspace…</p>
+        <p className="mt-1 text-xs text-muted-foreground">Checking your secure session</p>
+      </div>
+    </main>
+  );
+}
 
 /**
  * Shown at `/` — waits for Firebase auth state to resolve, then:
@@ -10,29 +27,7 @@ export function RootRedirect() {
   const { isLoading, isAuthenticated, session } = useAuth();
 
   if (isLoading) {
-    return (
-      <main
-        style={{
-          display: "flex",
-          minHeight: "100svh",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "#f7f5ef"
-        }}
-      >
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            border: "3px solid #ded9cd",
-            borderTopColor: "#165c4a",
-            borderRadius: "50%",
-            animation: "spin 0.8s linear infinite"
-          }}
-        />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </main>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (isAuthenticated) {
@@ -50,29 +45,7 @@ export function GuestGuard({ children }: { children: React.ReactNode }) {
   const { isLoading, isAuthenticated, session } = useAuth();
 
   if (isLoading) {
-    return (
-      <main
-        style={{
-          display: "flex",
-          minHeight: "100svh",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "#f7f5ef"
-        }}
-      >
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            border: "3px solid #ded9cd",
-            borderTopColor: "#165c4a",
-            borderRadius: "50%",
-            animation: "spin 0.8s linear infinite"
-          }}
-        />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </main>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (isAuthenticated) {
