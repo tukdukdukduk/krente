@@ -6,6 +6,7 @@ import { useParams } from "react-router-dom";
 import { BrandMark } from "../components/BrandMark";
 import { Button } from "../components/ui/button";
 import { apiGet, apiPost } from "../lib/apiClient";
+import { sanitizePersonNameInput } from "../lib/inputValidation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -247,7 +248,7 @@ export function PublicContractSigningPage() {
                         id="contract-signer-name"
                         required
                         value={signerName}
-                        onChange={(event) => setSignerName(event.target.value)}
+                        onChange={(event) => setSignerName(sanitizePersonNameInput(event.target.value))}
                         placeholder="Enter your full legal name"
                         className="min-h-11 w-full rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] px-3 text-sm text-[#10231D] placeholder:text-[#617069] focus:border-[#0B3429] focus:outline-none focus:ring-2 focus:ring-[#D8F06F]"
                       />
@@ -273,7 +274,7 @@ export function PublicContractSigningPage() {
                         id="contract-typed-signature"
                         required
                         value={typedSignature}
-                        onChange={(event) => setTypedSignature(event.target.value)}
+                        onChange={(event) => setTypedSignature(sanitizePersonNameInput(event.target.value))}
                         placeholder="Type your full legal name"
                         className="min-h-[5.5rem] w-full rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] px-3 font-signature text-2xl text-[#0B3429] placeholder:font-sans placeholder:text-sm placeholder:text-[#617069] focus:border-[#0B3429] focus:outline-none focus:ring-2 focus:ring-[#D8F06F]"
                       />

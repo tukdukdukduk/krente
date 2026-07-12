@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { BrandMark } from "../components/BrandMark";
 import { DocumentPdfModal } from "../components/pdf/DocumentPdfModal";
 import { apiGet, apiPost } from "../lib/apiClient";
+import { sanitizePersonNameInput } from "../lib/inputValidation";
 import {
   ArrowUpRight,
   Calendar,
@@ -415,7 +416,7 @@ export function PublicProjectPortalPage() {
                       id="portal-client-name"
                       className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D7D6CE] bg-[#FFFEF8] px-3 text-sm text-[#10231D] placeholder:text-[#617069] focus:border-[#0B3429] focus:outline-none focus:ring-2 focus:ring-[#D8F06F]"
                       placeholder="Enter your name"
-                      onChange={(event) => setClientName(event.target.value)}
+                      onChange={(event) => setClientName(sanitizePersonNameInput(event.target.value))}
                       required
                       value={clientName}
                     />

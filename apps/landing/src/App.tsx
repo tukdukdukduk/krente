@@ -65,6 +65,62 @@ const journey = [
   },
 ];
 
+type PricingPlan = {
+  name: string;
+  price: string;
+  descriptor: string;
+  description: string;
+  features: readonly string[];
+  action: string;
+  featured?: boolean;
+  upcoming?: boolean;
+};
+
+const pricingPlans: readonly PricingPlan[] = [
+  {
+    name: "Free",
+    price: "₹0",
+    descriptor: "Learn the system",
+    description: "For a freelancer setting up a connected operating habit for the first time.",
+    features: ["3 active client records", "Pipeline and client map", "Core proposals, contracts, and invoices", "Centralee-branded client links"],
+    action: "Start free"
+  },
+  {
+    name: "Basic",
+    price: "₹499",
+    descriptor: "Build your practice",
+    description: "For early freelancers replacing loose docs and spreadsheets with one workflow.",
+    features: ["10 active client records", "Reusable document templates", "Project and invoice handoffs", "Email delivery and status tracking"],
+    action: "Choose Basic"
+  },
+  {
+    name: "Operational",
+    price: "₹999",
+    descriptor: "Run the full loop",
+    description: "For working freelancers who need every accepted promise to become organized delivery.",
+    features: ["Unlimited solo core workflow", "Digital signatures and client portals", "Meeting requests and reminders", "Connected financial and CRM views"],
+    action: "Choose Operational",
+    featured: true
+  },
+  {
+    name: "Pro",
+    price: "₹1,999",
+    descriptor: "Scale the system",
+    description: "For established independents managing more volume, polish, and repeatable operations.",
+    features: ["Advanced workflow templates", "Custom client-facing branding", "Deeper operating reports", "Priority setup support"],
+    action: "Choose Pro"
+  },
+  {
+    name: "Agency",
+    price: "₹4,999",
+    descriptor: "Bring the team",
+    description: "For small studios ready to coordinate shared clients, delivery, and commercial records.",
+    features: ["Up to 5 collaborators", "Roles and shared ownership", "Agency template library", "Priority migration and support"],
+    action: "Join agency waitlist",
+    upcoming: true
+  }
+];
+
 function LogoGlyph() {
   return (
     <svg viewBox="0 0 128 128" role="presentation">
@@ -86,6 +142,7 @@ function Header() {
       <nav className={open ? "nav-links is-open" : "nav-links"} aria-label="Primary navigation">
         <a href="#system" onClick={() => setOpen(false)}>The system</a>
         <a href="#flow" onClick={() => setOpen(false)}>The flow</a>
+        <a href="#pricing" onClick={() => setOpen(false)}>Pricing</a>
         <a href={appLinks.login}>Log in</a>
         <a className="nav-cta" href={appLinks.signup}>Enter Centralee <ArrowRight /></a>
       </nav>
@@ -309,6 +366,42 @@ function Flow() {
   );
 }
 
+function Pricing() {
+  return (
+    <section id="pricing" className="pricing-section">
+      <header className="pricing-heading">
+        <div>
+          <span>Five ways to begin</span>
+          <h2>Pay for the<br />operation you run.</h2>
+        </div>
+        <div>
+          <p>Start with the connected core. Move up when client volume, repeatable workflows, or a team make the system more valuable.</p>
+          <small>Founding monthly pricing for India · taxes may apply · plan limits will be refined with early customers.</small>
+        </div>
+      </header>
+
+      <div className="pricing-grid">
+        {pricingPlans.map((plan, index) => (
+          <article key={plan.name} className={`${plan.featured ? "is-featured" : ""} ${plan.upcoming ? "is-upcoming" : ""}`}>
+            <div className="plan-index">0{index + 1}</div>
+            <div className="plan-name-row">
+              <h3>{plan.name}</h3>
+              {plan.featured ? <span>Best starting point</span> : plan.upcoming ? <span>Opening next</span> : null}
+            </div>
+            <p className="plan-descriptor">{plan.descriptor}</p>
+            <div className="plan-price"><strong>{plan.price}</strong><span>/ month</span></div>
+            <p className="plan-description">{plan.description}</p>
+            <ul>
+              {plan.features.map((feature) => <li key={feature}><Check />{feature}</li>)}
+            </ul>
+            <a href={appLinks.signup}>{plan.action}<ArrowRight /></a>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Closing() {
   return (
     <section className="closing-section">
@@ -337,7 +430,7 @@ export default function App() {
     <div className="landing-page">
       <a className="skip-link" href="#system">Skip to content</a>
       <Header />
-      <main><Hero /><WordTunnel /><System /><Flow /><Closing /></main>
+      <main><Hero /><WordTunnel /><System /><Flow /><Pricing /><Closing /></main>
       <Footer />
     </div>
   );

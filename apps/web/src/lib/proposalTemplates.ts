@@ -36,14 +36,14 @@ Deliver a high-performance, responsive web application tailored to business goal
   - Database schema definition & API spec documentation.
   - User role permissions & auth setup.
 - **Phase 2: Frontend & Core UI Component Development**
-  - Modern responsive dashboard interfaces with dark/light mode support.
+  - Responsive, accessible product interfaces for the agreed priority workflows.
   - Interactive tables, real-time filters, and state management.
-- **Phase 3: Backend API & Third-party Integrations**
-  - RESTful / GraphQL endpoint development with rate-limiting & validation.
-  - Payment gateway integration (Stripe / Razorpay) & webhooks.
+- **Phase 3: Application Services & Agreed Integrations**
+  - Secure application services with validation, access control, and documented interfaces.
+  - Integration of the third-party systems confirmed during discovery.
 - **Phase 4: QA, Performance Optimization & Launch**
   - End-to-end unit and integration testing.
-  - Cloud hosting setup (Vercel / Cloudflare / AWS) and domain SSL setup.`,
+  - Production deployment, domain configuration, handover notes, and launch support.`,
     defaultTimeline: "6 Weeks (Milestones: Week 2 Architecture, Week 4 Core Features, Week 6 Launch)",
     defaultTerms: "50% Upfront deposit before kickoff. 25% upon Milestone 2 code review. 25% final balance upon launch.",
     defaultLineItems: [
@@ -125,10 +125,10 @@ Establish a distinctive, modern brand identity that captures your company's core
 Build and deploy a smooth, high-performance cross-platform mobile application for iOS App Store and Google Play Store.
 
 ### Key Deliverables
-- **Mobile Architecture & Native Bridge Configuration**
-  - React Native / Expo foundation setup.
+- **Mobile Architecture & Platform Setup**
+  - Agreed cross-platform or native foundation, environments, and release workflow.
 - **Core Feature Implementation**
-  - Biometric login (FaceID / TouchID), push notifications (Firebase FCM), and offline storage.
+  - The authentication, notifications, and offline behavior confirmed in the final scope.
 - **API Synchronization & State Management**
   - Real-time sync, background data refetching, and caching.
 - **App Store & Play Store Publishing**
@@ -198,6 +198,138 @@ Provide reliable, on-demand senior engineering support, ongoing feature developm
     defaultLineItems: [
       { description: "Monthly Dedicated Engineering Hours (40 Hrs)", quantity: 1, unitPrice: 80000 },
       { description: "Priority Production SLA Support & Maintenance", quantity: 1, unitPrice: 15000 }
+    ]
+  },
+  {
+    id: "consulting-advisory",
+    title: "Strategy and Advisory Engagement",
+    category: "Consulting",
+    tagline: "A decision-led consulting engagement with discovery, recommendations, working sessions, and an action plan.",
+    icon: "Sparkles",
+    estimatedValue: 75000,
+    serviceCommitment: "Four-week advisory engagement with two stakeholder workshops",
+    discoveryQuestions: ["Which decision or outcome must this engagement unlock?", "Who needs to participate in discovery and approve recommendations?", "What existing research, data, or constraints should shape the work?"],
+    defaultScope: `### Intended Outcome
+Help the client reach a clear, evidence-based decision and leave with an executable plan rather than a generic report.
+
+### Included Work
+- **Discovery and Context Review**
+  - Stakeholder interviews and review of the material supplied by the client.
+  - Agreement on the decision criteria, constraints, and success measures.
+- **Analysis and Working Sessions**
+  - Research and analysis focused on the agreed business question.
+  - Two facilitated working sessions with written decisions and open questions.
+- **Recommendation and Action Plan**
+  - Prioritized recommendations with rationale, dependencies, risks, and owners.
+  - A 30/60/90-day action plan and final decision readout.
+
+### Boundaries
+Implementation, third-party research costs, and work outside the agreed decision area are quoted separately.`,
+    defaultTimeline: "4 Weeks (Discovery, Analysis, Recommendation, Final Readout)",
+    defaultTerms: "50% on booking. 50% before the final recommendation and action-plan handoff.",
+    defaultLineItems: [
+      { description: "Discovery, stakeholder interviews, and context review", quantity: 1, unitPrice: 20000 },
+      { description: "Analysis and facilitated decision workshops", quantity: 1, unitPrice: 30000 },
+      { description: "Recommendation deck and 30/60/90-day action plan", quantity: 1, unitPrice: 25000 }
+    ]
+  },
+  {
+    id: "writing-content-package",
+    title: "Messaging and Content Package",
+    category: "Writing & Copy",
+    tagline: "Audience research, message direction, priority copy assets, revision rounds, and a usable voice guide.",
+    icon: "FileText",
+    estimatedValue: 65000,
+    serviceCommitment: "Three-week writing engagement with two consolidated revision rounds",
+    discoveryQuestions: ["Who is the primary audience and what action should the copy drive?", "Which pages or assets are in scope, and who approves them?", "What proof, research, or existing voice material can be supplied?"],
+    defaultScope: `### Communication Goal
+Create clear, credible copy that helps the intended audience understand the offer and take the agreed next action.
+
+### Included Work
+- **Research and Message Direction**
+  - Intake, source-material review, audience and competitor scan.
+  - Message hierarchy, proof points, objections, and voice direction.
+- **Priority Copy Assets**
+  - Drafting of the pages or campaign assets named in the final scope.
+  - Headlines, calls to action, supporting copy, and basic metadata where relevant.
+- **Review and Handoff**
+  - Two consolidated revision rounds based on one client feedback document per round.
+  - Final approved copy and a concise voice-and-usage note.
+
+### Boundaries
+Design, development, legal review, translation, and net-new research interviews are excluded unless listed as line items.`,
+    defaultTimeline: "3 Weeks (Direction, First Draft, Revisions and Handoff)",
+    defaultTerms: "50% to reserve the work. 50% before release of final editable files. Feedback is due within three business days per round.",
+    defaultLineItems: [
+      { description: "Audience research and message hierarchy", quantity: 1, unitPrice: 15000 },
+      { description: "Priority page or campaign copy package", quantity: 1, unitPrice: 40000 },
+      { description: "Two revision rounds and voice guide", quantity: 1, unitPrice: 10000 }
+    ]
+  },
+  {
+    id: "video-production",
+    title: "Video Production Package",
+    category: "Video & Creative",
+    tagline: "A controlled production from creative treatment and pre-production through edit, feedback, and final masters.",
+    icon: "Sparkles",
+    estimatedValue: 110000,
+    serviceCommitment: "Four-week production window after brief, assets, and shoot access are confirmed",
+    discoveryQuestions: ["Where will the final video be used and what must viewers do or feel?", "Who supplies talent, location, brand assets, and approvals?", "Which aspect ratios, durations, captions, or cut-downs are required?"],
+    defaultScope: `### Creative Outcome
+Produce a focused video asset designed for the agreed audience, channel, and conversion or communication goal.
+
+### Included Work
+- **Creative Development and Pre-production**
+  - Brief alignment, treatment, script or outline, shot list, and production schedule.
+  - Confirmation of supplied assets, locations, talent, and approval responsibilities.
+- **Production**
+  - One agreed production day or supplied-footage assembly, as selected in the final scope.
+  - Direction and capture of the footage and audio explicitly listed in the shot plan.
+- **Post-production and Delivery**
+  - Primary edit, licensed or client-supplied music, basic sound mix, color treatment, and captions.
+  - Two consolidated feedback rounds and delivery of agreed masters and cut-downs.
+
+### Boundaries
+Travel, talent, locations, advanced animation, stock licenses, and reshoots caused by changed scope require written approval and separate cost.`,
+    defaultTimeline: "4 Weeks (Pre-production, Production, First Cut, Final Masters)",
+    defaultTerms: "50% to book production. 25% after capture or assembly. 25% before delivery of clean final masters.",
+    defaultLineItems: [
+      { description: "Creative treatment, script, and pre-production", quantity: 1, unitPrice: 25000 },
+      { description: "Production or supplied-footage assembly", quantity: 1, unitPrice: 40000 },
+      { description: "Edit, two feedback rounds, and final masters", quantity: 1, unitPrice: 45000 }
+    ]
+  },
+  {
+    id: "virtual-assistance-retainer",
+    title: "Operations Support Retainer",
+    category: "Virtual Assistance",
+    tagline: "A recurring operations retainer with defined capacity, request channels, response expectations, and monthly review.",
+    icon: "ShieldCheck",
+    estimatedValue: 45000,
+    engagementType: "monthly_retainer",
+    serviceCommitment: "Up to 40 hours per month during agreed weekday coverage",
+    discoveryQuestions: ["Which recurring tasks and systems are in scope?", "What may be handled independently and what always needs approval?", "Which response times, access controls, and reporting cadence are required?"],
+    defaultScope: `### Retainer Outcome
+Keep recurring administrative and operating work moving reliably with clear ownership, safe access, and visible priorities.
+
+### Included Work
+- **Monthly Capacity and Priorities**
+  - Up to 40 hours per month for the agreed task categories.
+  - One shared request channel and a prioritized operating queue.
+- **Recurring Operations**
+  - Calendar, inbox, document, CRM, research, coordination, or reporting tasks specifically selected in the final scope.
+  - Written procedures for repeatable work and escalation of blocked or sensitive requests.
+- **Communication and Review**
+  - Weekday status updates at the agreed cadence and one monthly review.
+  - Time and outcome summary with recommendations for the next cycle.
+
+### Boundaries
+Unused hours do not roll over unless written otherwise. Purchases, account changes, regulated advice, and work requiring credentials need explicit authorization.`,
+    defaultTimeline: "Monthly Retainer (Priorities confirmed at the start of each cycle)",
+    defaultTerms: "Billed monthly in advance with 30 days' notice to pause or cancel. Work beyond included capacity requires written approval.",
+    defaultLineItems: [
+      { description: "Monthly operations support capacity (40 hours)", quantity: 1, unitPrice: 38000 },
+      { description: "Process documentation and monthly operations review", quantity: 1, unitPrice: 7000 }
     ]
   }
 ];

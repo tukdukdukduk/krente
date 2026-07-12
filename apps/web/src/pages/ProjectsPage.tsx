@@ -1,7 +1,11 @@
 import {
   clientSummaryItemSchema,
   projectSchema,
+  proposalSchema,
+  contractSchema,
   type ClientSummary,
+  type Proposal,
+  type Contract,
   type CreateProjectTask,
   type CreateProjectSubtask,
   type Project
@@ -54,11 +58,13 @@ import {
 
 type ComposerMode = "create" | "edit";
 
-export const PROJECTS_PAGE_SNAPSHOT_NAME = "projects-page-v1";
+export const PROJECTS_PAGE_SNAPSHOT_NAME = "projects-page-v2";
 
 const projectsPageSnapshotSchema = z.object({
   clients: z.array(clientSummaryItemSchema),
-  projects: z.array(projectSchema)
+  projects: z.array(projectSchema),
+  proposals: z.array(proposalSchema).default([]),
+  contracts: z.array(contractSchema).default([])
 });
 
 type ProjectsPageSnapshot = z.infer<typeof projectsPageSnapshotSchema>;
@@ -66,8 +72,11 @@ type ProjectsPageSnapshot = z.infer<typeof projectsPageSnapshotSchema>;
 type ProjectDraft = {
   projectType: Project["kind"];
   clientId: string;
+  proposalId: string;
+  contractId: string;
   projectName: string;
   projectWorth: string;
+  currency: string;
   projectDeadline: string;
   estimatedHours: string;
   description: string;
@@ -84,8 +93,11 @@ function emptyDraft(): ProjectDraft {
   return {
     projectType: "standalone",
     clientId: "",
+    proposalId: "",
+    contractId: "",
     projectName: "",
     projectWorth: "",
+    currency: "INR",
     projectDeadline: "",
     estimatedHours: "",
     description: "",
@@ -113,8 +125,11 @@ function draftFromProject(project: Project): ProjectDraft {
   return {
     projectType: project.kind,
     clientId: project.clientId ?? "",
+    proposalId: project.proposalId ?? "",
+    contractId: project.contractId ?? "",
     projectName: project.name,
     projectWorth: String(project.worth),
+    currency: project.currency,
     projectDeadline: project.dueDate ?? "",
     estimatedHours: String(project.estimatedHours),
     description: project.description ?? "",
@@ -149,6 +164,8 @@ export function ProjectsPage() {
   const { token, session } = useAuth();
   const [clients, setClients] = useState<ClientSummary["items"]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
   const [error, setError] = useState("");
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -204,14 +221,18 @@ export function ProjectsPage() {
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
 
   async function fetchData(authToken: string): Promise<ProjectsPageSnapshot> {
-    const [clientSummary, nextProjects] = await Promise.all([
+    const [clientSummary, nextProjects, nextProposals, nextContracts] = await Promise.all([
       apiGet<ClientSummary>("/v1/clients", authToken),
-      apiGet<Project[]>("/v1/projects", authToken)
+      apiGet<Project[]>("/v1/projects", authToken),
+      apiGet<Proposal[]>("/v1/proposals", authToken),
+      apiGet<Contract[]>("/v1/contracts", authToken)
     ]);
 
     return {
       clients: clientSummary.items,
-      projects: nextProjects
+      projects: nextProjects,
+      proposals: nextProposals,
+      contracts: nextContracts
     };
   }
 
@@ -220,12 +241,16 @@ export function ProjectsPage() {
     projectsRef.current = snapshot.projects;
     setClients(snapshot.clients);
     setProjects(snapshot.projects);
+    setProposals(snapshot.proposals);
+    setContracts(snapshot.contracts);
   }
 
   function saveSnapshot(nextProjects: Project[], nextClients = clientsRef.current) {
     saveWorkspaceSnapshot(snapshotScope, PROJECTS_PAGE_SNAPSHOT_NAME, {
       clients: nextClients,
-      projects: nextProjects
+      projects: nextProjects,
+      proposals,
+      contracts
     });
   }
 
@@ -281,6 +306,36 @@ export function ProjectsPage() {
     () => projects.find((project) => project.id === activeProjectId) ?? null,
     [activeProjectId, projects]
   );
+  const selectedClient = useMemo(() => clients.find((client) => client.id === draft.clientId), [clients, draft.clientId]);
+  const eligibleProposals = useMemo(
+    () => proposals.filter((proposal) => proposal.status === "accepted" && (proposal.clientId === draft.clientId || (!proposal.clientId && selectedClient?.email && proposal.contactEmail === selectedClient.email))),
+    [draft.clientId, proposals, selectedClient?.email]
+  );
+  const eligibleContracts = useMemo(
+    () => contracts.filter((contract) =>
+      (contract.clientId === draft.clientId || Boolean(draft.proposalId && contract.proposalId === draft.proposalId)) &&
+      (!draft.proposalId || !contract.proposalId || contract.proposalId === draft.proposalId)
+    ),
+    [contracts, draft.clientId, draft.proposalId]
+  );
+
+  function selectProposal(proposalId: string) {
+    const proposal = proposals.find((item) => item.id === proposalId);
+    if (!proposal) {
+      updateDraft({ proposalId: "", contractId: "" });
+      return;
+    }
+    const matchingContract = contracts.find((contract) => contract.proposalId === proposal.id);
+    updateDraft({
+      proposalId: proposal.id,
+      contractId: matchingContract?.id ?? "",
+      projectName: proposal.title,
+      projectWorth: String(proposal.value),
+      currency: proposal.currency,
+      description: [proposal.scope, proposal.timeline ? `Timeline: ${proposal.timeline}` : "", proposal.clientResponsibilities ? `Client responsibilities: ${proposal.clientResponsibilities}` : ""].filter(Boolean).join("\n\n"),
+      draftTasks: (proposal.lineItems.length ? proposal.lineItems : [{ description: proposal.title }]).map((item) => ({ title: item.description, estimatedHours: 0, subtasks: [] }))
+    });
+  }
 
   // Filtered Projects List
   const filteredProjects = useMemo(() => {
@@ -394,7 +449,10 @@ export function ProjectsPage() {
       name: draft.projectName,
       kind: draft.projectType,
       ...(draft.projectType === "client_linked" ? { clientId: draft.clientId } : {}),
+      ...(draft.proposalId ? { proposalId: draft.proposalId } : {}),
+      ...(draft.contractId ? { contractId: draft.contractId } : {}),
       worth: draft.projectWorth ? Number(draft.projectWorth) : 0,
+      currency: draft.currency,
       dueDate: draft.projectDeadline || undefined,
       estimatedHours: draft.estimatedHours ? Number(draft.estimatedHours) : 0,
       description: draft.description || undefined,
@@ -815,7 +873,7 @@ export function ProjectsPage() {
               <button
                 type="button"
                 aria-pressed={draft.projectType === "standalone"}
-                onClick={() => updateDraft({ projectType: "standalone", clientId: "" })}
+                onClick={() => updateDraft({ projectType: "standalone", clientId: "", proposalId: "", contractId: "" })}
                 className={`rounded-xl border p-3.5 text-left transition-all ${
                   draft.projectType === "standalone"
                     ? "border-primary bg-primary/5 text-primary font-bold shadow-xs"
@@ -843,7 +901,7 @@ export function ProjectsPage() {
                   <select
                     required
                     value={draft.clientId}
-                    onChange={(e) => updateDraft({ clientId: e.target.value })}
+                    onChange={(e) => updateDraft({ clientId: e.target.value, proposalId: "", contractId: "" })}
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   >
                     <option value="">Choose client...</option>
@@ -853,6 +911,38 @@ export function ProjectsPage() {
                       </option>
                     ))}
                   </select>
+                  {draft.clientId && composerMode === "create" ? (
+                    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-foreground">Accepted proposal</label>
+                        <select
+                          value={draft.proposalId}
+                          onChange={(event) => selectProposal(event.target.value)}
+                          className="min-h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        >
+                          <option value="">Create without a proposal</option>
+                          {eligibleProposals.map((proposal) => (
+                            <option key={proposal.id} value={proposal.id}>{proposal.title} · {formatMoney(proposal.value, proposal.currency)}</option>
+                          ))}
+                        </select>
+                        <p className="mt-1 text-[11px] text-muted-foreground">Imports the accepted value, scope, and deliverables.</p>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-foreground">Related contract</label>
+                        <select
+                          value={draft.contractId}
+                          onChange={(event) => updateDraft({ contractId: event.target.value })}
+                          className="min-h-11 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        >
+                          <option value="">No contract linked</option>
+                          {eligibleContracts.map((contract) => (
+                            <option key={contract.id} value={contract.id}>{contract.title} · {contract.status.replaceAll("_", " ")}</option>
+                          ))}
+                        </select>
+                        <p className="mt-1 text-[11px] text-muted-foreground">Keeps delivery connected to its legal agreement.</p>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               )}
 
@@ -869,7 +959,7 @@ export function ProjectsPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-foreground mb-1 block">Project Worth (INR) *</label>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">Project worth ({draft.currency}) *</label>
                   <input
                     type="number"
                     min="0"

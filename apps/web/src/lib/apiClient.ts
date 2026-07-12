@@ -2,6 +2,13 @@ import { firebaseAuth } from "./firebase";
 import { triggerBackgroundSync } from "./syncWorkspaceData";
 import { clearStoredSessionSnapshot } from "../auth/sessionSnapshot";
 import { clearWorkspaceSnapshots } from "./workspaceSnapshots";
+import {
+  completeQueuedMutation,
+  incrementQueuedMutation,
+  listQueuedMutations,
+  queueMutation,
+  type MutationOutboxRecord
+} from "./mutationOutbox";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8787";
 
@@ -9,6 +16,61 @@ type ApiSuccess<T> = {
   data: T;
   requestId: string;
 };
+
+const readFlights = new Map<string, Promise<unknown>>();
+const mutationFlights = new Map<string, Promise<unknown>>();
+
+function singleFlight<T>(registry: Map<string, Promise<unknown>>, key: string, request: () => Promise<T>): Promise<T> {
+  const pending = registry.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+
+  const next = request().finally(() => {
+    if (registry.get(key) === next) registry.delete(key);
+  });
+  registry.set(key, next);
+  return next;
+}
+
+function mutationKey(method: string, path: string, body?: unknown) {
+  return `${method}:${path}:${body === undefined ? "" : JSON.stringify(body)}`;
+}
+
+function idempotencyKey() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function outboxRecord(
+  method: MutationOutboxRecord["method"],
+  path: string,
+  body: unknown,
+  requestKey: string,
+  authenticated: boolean
+): MutationOutboxRecord {
+  return {
+    id: requestKey,
+    method,
+    path,
+    ...(body === undefined ? {} : { body }),
+    idempotencyKey: requestKey,
+    authenticated,
+    createdAt: new Date().toISOString(),
+    attempts: 0
+  };
+}
+
+async function finalizeMutation<T>(response: Response, record: MutationOutboxRecord, activeToken?: string) {
+  try {
+    const result = await parseResponse<T>(response);
+    await completeQueuedMutation(record.id);
+    if (activeToken) triggerBackgroundSync(activeToken);
+    return result;
+  } catch (error) {
+    if (response.status < 500 && response.status !== 429) await completeQueuedMutation(record.id);
+    throw error;
+  }
+}
 
 async function getValidToken(providedToken?: string): Promise<string | undefined> {
   if (firebaseAuth.currentUser) {
@@ -50,7 +112,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return body.data;
 }
 
-export async function apiGet<T>(path: string, token?: string): Promise<T> {
+async function performGet<T>(path: string, token?: string): Promise<T> {
   let activeToken = await getValidToken(token);
   let response = await fetch(`${apiBaseUrl}${path}`, {
     headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined
@@ -72,16 +134,26 @@ export async function apiGet<T>(path: string, token?: string): Promise<T> {
   return parseResponse<T>(response);
 }
 
-export async function apiPost<T>(path: string, body: unknown, token?: string): Promise<T> {
+export function apiGet<T>(path: string, token?: string): Promise<T> {
+  return singleFlight(readFlights, `GET:${path}`, () => performGet<T>(path, token));
+}
+
+async function performPost<T>(path: string, body: unknown, token?: string): Promise<T> {
+  const requestKey = idempotencyKey();
   let activeToken = await getValidToken(token);
-  let response = await fetch(`${apiBaseUrl}${path}`, {
+  const record = outboxRecord("POST", path, body, requestKey, Boolean(activeToken));
+  const queued = queueMutation(record);
+  const initialRequest = fetch(`${apiBaseUrl}${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
+      "x-idempotency-key": requestKey,
       ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {})
     },
     body: JSON.stringify(body)
   });
+  await queued;
+  let response = await initialRequest;
 
   if (response.status === 401 && token) {
     const refreshedToken = await forceRefreshToken();
@@ -91,6 +163,7 @@ export async function apiPost<T>(path: string, body: unknown, token?: string): P
         method: "POST",
         headers: {
           "content-type": "application/json",
+          "x-idempotency-key": requestKey,
           Authorization: `Bearer ${activeToken}`
         },
         body: JSON.stringify(body)
@@ -101,23 +174,29 @@ export async function apiPost<T>(path: string, body: unknown, token?: string): P
     }
   }
 
-  const result = await parseResponse<T>(response);
-  if (activeToken) {
-    triggerBackgroundSync(activeToken);
-  }
-  return result;
+  return finalizeMutation<T>(response, record, activeToken);
 }
 
-export async function apiPatch<T>(path: string, body: unknown, token?: string): Promise<T> {
+export function apiPost<T>(path: string, body: unknown, token?: string): Promise<T> {
+  return singleFlight(mutationFlights, mutationKey("POST", path, body), () => performPost<T>(path, body, token));
+}
+
+async function performPatch<T>(path: string, body: unknown, token?: string): Promise<T> {
+  const requestKey = idempotencyKey();
   let activeToken = await getValidToken(token);
-  let response = await fetch(`${apiBaseUrl}${path}`, {
+  const record = outboxRecord("PATCH", path, body, requestKey, Boolean(activeToken));
+  const queued = queueMutation(record);
+  const initialRequest = fetch(`${apiBaseUrl}${path}`, {
     method: "PATCH",
     headers: {
       "content-type": "application/json",
+      "x-idempotency-key": requestKey,
       ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {})
     },
     body: JSON.stringify(body)
   });
+  await queued;
+  let response = await initialRequest;
 
   if (response.status === 401 && token) {
     const refreshedToken = await forceRefreshToken();
@@ -127,6 +206,7 @@ export async function apiPatch<T>(path: string, body: unknown, token?: string): 
         method: "PATCH",
         headers: {
           "content-type": "application/json",
+          "x-idempotency-key": requestKey,
           Authorization: `Bearer ${activeToken}`
         },
         body: JSON.stringify(body)
@@ -137,19 +217,27 @@ export async function apiPatch<T>(path: string, body: unknown, token?: string): 
     }
   }
 
-  const result = await parseResponse<T>(response);
-  if (activeToken) {
-    triggerBackgroundSync(activeToken);
-  }
-  return result;
+  return finalizeMutation<T>(response, record, activeToken);
 }
 
-export async function apiDelete<T>(path: string, token?: string): Promise<T> {
+export function apiPatch<T>(path: string, body: unknown, token?: string): Promise<T> {
+  return singleFlight(mutationFlights, mutationKey("PATCH", path, body), () => performPatch<T>(path, body, token));
+}
+
+async function performDelete<T>(path: string, token?: string): Promise<T> {
+  const requestKey = idempotencyKey();
   let activeToken = await getValidToken(token);
-  let response = await fetch(`${apiBaseUrl}${path}`, {
+  const record = outboxRecord("DELETE", path, undefined, requestKey, Boolean(activeToken));
+  const queued = queueMutation(record);
+  const initialRequest = fetch(`${apiBaseUrl}${path}`, {
     method: "DELETE",
-    headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined
+    headers: {
+      "x-idempotency-key": requestKey,
+      ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {})
+    }
   });
+  await queued;
+  let response = await initialRequest;
 
   if (response.status === 401 && token) {
     const refreshedToken = await forceRefreshToken();
@@ -157,7 +245,7 @@ export async function apiDelete<T>(path: string, token?: string): Promise<T> {
       activeToken = refreshedToken;
       response = await fetch(`${apiBaseUrl}${path}`, {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${activeToken}` }
+        headers: { Authorization: `Bearer ${activeToken}`, "x-idempotency-key": requestKey }
       });
     }
     if (response.status === 401) {
@@ -165,9 +253,72 @@ export async function apiDelete<T>(path: string, token?: string): Promise<T> {
     }
   }
 
-  const result = await parseResponse<T>(response);
-  if (activeToken) {
-    triggerBackgroundSync(activeToken);
+  return finalizeMutation<T>(response, record, activeToken);
+}
+
+export function apiDelete<T>(path: string, token?: string): Promise<T> {
+  return singleFlight(mutationFlights, mutationKey("DELETE", path), () => performDelete<T>(path, token));
+}
+
+let isReplayingOutbox = false;
+
+export async function replayMutationOutbox(token?: string) {
+  if (isReplayingOutbox || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+  isReplayingOutbox = true;
+  let syncedAny = false;
+  try {
+    for (const record of await listQueuedMutations()) {
+      let activeToken = record.authenticated ? await getValidToken(token) : undefined;
+      if (record.authenticated && !activeToken) continue;
+      try {
+        let response = await fetch(`${apiBaseUrl}${record.path}`, {
+          method: record.method,
+          headers: {
+            ...(record.method === "DELETE" ? {} : { "content-type": "application/json" }),
+            "x-idempotency-key": record.idempotencyKey,
+            "x-idempotency-replay": "1",
+            ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {})
+          },
+          ...(record.method === "DELETE" ? {} : { body: JSON.stringify(record.body) })
+        });
+
+        if (response.status === 401 && record.authenticated) {
+          const refreshedToken = await forceRefreshToken();
+          if (refreshedToken) {
+            activeToken = refreshedToken;
+            response = await fetch(`${apiBaseUrl}${record.path}`, {
+              method: record.method,
+              headers: {
+                ...(record.method === "DELETE" ? {} : { "content-type": "application/json" }),
+                "x-idempotency-key": record.idempotencyKey,
+                "x-idempotency-replay": "1",
+                Authorization: `Bearer ${activeToken}`
+              },
+              ...(record.method === "DELETE" ? {} : { body: JSON.stringify(record.body) })
+            });
+          }
+        }
+
+        if (response.ok || (response.status < 500 && response.status !== 429)) {
+          await completeQueuedMutation(record.id);
+          syncedAny ||= response.ok;
+        } else {
+          await incrementQueuedMutation(record.id);
+        }
+      } catch {
+        await incrementQueuedMutation(record.id);
+        break;
+      }
+    }
+  } finally {
+    isReplayingOutbox = false;
+    if (syncedAny) {
+      const activeToken = await getValidToken(token);
+      if (activeToken) triggerBackgroundSync(activeToken);
+    }
   }
-  return result;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => void replayMutationOutbox());
 }

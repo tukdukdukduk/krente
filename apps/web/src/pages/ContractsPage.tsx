@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPost, apiPatch, apiDelete } from "../lib/apiClient";
 import fpPromise from "@fingerprintjs/fingerprintjs";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { sanitizePersonNameInput } from "../lib/inputValidation";
 import {
   CONTRACT_TEMPLATE_PRESETS,
   generateContractContent,
@@ -61,6 +62,44 @@ function absoluteSigningUrl(path: string) {
     return path;
   }
   return new URL(path, window.location.origin).toString();
+}
+
+function acceptedProposalAgreement(proposal: Proposal) {
+  const commercialLines = proposal.lineItems.length
+    ? proposal.lineItems.map((item) => `- ${item.description}: ${item.quantity} × ${proposal.currency} ${item.unitPrice.toLocaleString()} = ${proposal.currency} ${item.total.toLocaleString()}`).join("\n")
+    : "- Services and fees as described in the accepted proposal.";
+
+  return `SERVICE AGREEMENT · ${proposal.title}
+
+This agreement carries forward the commercial terms accepted in the linked proposal.
+
+1. ENGAGEMENT
+${proposal.engagementType === "monthly_retainer" ? "Monthly retainer" : "One-time project"}${proposal.serviceCommitment ? ` · ${proposal.serviceCommitment}` : ""}
+
+2. SCOPE AND DELIVERABLES
+${proposal.scope || "As described in the accepted proposal."}
+
+3. COMMERCIAL TERMS
+Agreed value: ${proposal.currency} ${proposal.value.toLocaleString()}
+${commercialLines}
+
+4. TIMELINE
+${proposal.timeline || "The parties will confirm the delivery schedule at kickoff."}
+
+5. PAYMENT TERMS
+${proposal.terms || "Payment will follow the schedule in the accepted proposal."}
+
+6. CLIENT RESPONSIBILITIES
+${proposal.clientResponsibilities || "The client will provide timely access, materials, feedback, and approvals needed for delivery."}
+
+7. REVISIONS AND CHANGE REQUESTS
+${proposal.revisionPolicy || "Changes outside the accepted scope require written approval and may affect fees or timing."}
+
+8. COMMUNICATION
+${proposal.communicationCadence || "The parties will use the agreed project channel for approvals and delivery communication."}
+
+9. CANCELLATION
+${proposal.cancellationTerms || "Work completed and approved costs incurred before cancellation remain payable."}`;
 }
 
 export function ContractsPage() {
@@ -232,6 +271,7 @@ export function ContractsPage() {
       const email = prop.contactEmail || "";
       setRecipientName(name);
       if (email) setRecipientEmail(email);
+      setTitle(`Agreement: ${prop.title}`);
       setWizardAnswers((prev) => ({
         ...prev,
         clientName: name,
@@ -243,9 +283,12 @@ export function ContractsPage() {
 
   // Live auto-generate content when preset or answers change
   useEffect(() => {
-    const generated = generateContractContent(selectedPresetId, wizardAnswers);
+    const selectedProposal = proposals.find((proposal) => proposal.id === selectedProposalId);
+    const generated = ecosystemSource === "proposal" && selectedProposal
+      ? acceptedProposalAgreement(selectedProposal)
+      : generateContractContent(selectedPresetId, wizardAnswers);
     setEditableContent(generated);
-  }, [selectedPresetId, wizardAnswers]);
+  }, [ecosystemSource, proposals, selectedProposalId, selectedPresetId, wizardAnswers]);
 
   const totals = useMemo(
     () => ({
@@ -344,9 +387,12 @@ export function ContractsPage() {
     setIsCreating(true);
 
     try {
+      const selectedProposal = proposals.find((proposal) => proposal.id === selectedProposalId);
       const linkedMode: CreateContract["linkedMode"] =
         ecosystemSource === "client" || ecosystemSource === "project"
           ? "project"
+          : ecosystemSource === "proposal"
+          ? "proposal"
           : ecosystemSource === "invoice"
           ? "invoice"
           : "standalone";
@@ -355,12 +401,19 @@ export function ContractsPage() {
           title: title || selectedPreset.defaultTitle,
           templateId: selectedPreset.templateId,
           linkedMode,
-          clientId: selectedClientId || undefined,
-          projectId: selectedProjectId || undefined,
+          clientId: selectedClientId || selectedProposal?.clientId || undefined,
+          proposalId: selectedProposalId || undefined,
+          projectId: selectedProjectId || selectedProposal?.projectId || undefined,
           invoiceId: selectedInvoiceId || undefined,
           content: editableContent,
           recipientName: recipientName || undefined,
           recipientEmail: recipientEmail || undefined,
+          linkedSnapshot: selectedProposal ? {
+            clientName: selectedProposal.contactName,
+            projectName: selectedProposal.title,
+            invoiceTotal: selectedProposal.value,
+            currency: selectedProposal.currency
+          } : undefined,
           status: "draft"
         };
 
@@ -395,7 +448,7 @@ export function ContractsPage() {
           const deviceFingerprint = fpResult.visitorId;
 
           const signed = await apiPost<Contract>(`/v1/contracts/${contractForSigning.id}/sign-sender`, {
-            signerName: session?.user?.email || "Provider",
+            signerName: session?.profile?.name || session?.user?.name || "Provider",
             signerEmail: session?.user?.email || "provider@example.com",
             typedSignature: senderSignature,
             deviceFingerprint,
@@ -930,7 +983,7 @@ export function ContractsPage() {
                         className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                       >
                         <option value="">Select proposal...</option>
-                        {proposals.map((pr) => (
+                        {proposals.filter((proposal) => proposal.status === "accepted").map((pr) => (
                           <option key={pr.id} value={pr.id}>
                             {pr.title} · Value: ₹{pr.value} {pr.contactName ? `(${pr.contactName})` : ""}
                           </option>
@@ -974,7 +1027,7 @@ export function ContractsPage() {
                     <label className="text-xs font-semibold text-foreground mb-1 block">Recipient Name</label>
                     <input
                       value={recipientName}
-                      onChange={(e) => setRecipientName(e.target.value)}
+                      onChange={(e) => setRecipientName(sanitizePersonNameInput(e.target.value))}
                       placeholder="e.g. Sarah Connor"
                       className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
@@ -1090,7 +1143,7 @@ export function ContractsPage() {
                       type="text"
                       required
                       value={senderSignature}
-                      onChange={(e) => setSenderSignature(e.target.value)}
+                      onChange={(e) => setSenderSignature(sanitizePersonNameInput(e.target.value))}
                       placeholder="Type your full name..."
                       className="w-full rounded-xl border border-input bg-background px-4 py-3 text-2xl text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 font-signature"
                     />

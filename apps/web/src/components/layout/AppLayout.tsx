@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { appRoutes, type AppRoutePath } from "@centralee/config";
 import {
   BriefcaseBusiness,
+  Bell,
+  CloudOff,
   ChevronRight,
   ContactRound,
   FileSignature,
@@ -13,6 +15,7 @@ import {
   LogOut,
   Menu,
   ReceiptText,
+  RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
@@ -35,6 +38,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../ui/sheet";
 import { PageTour } from "../tour/PageTour";
 import { NotificationsDropdown } from "./NotificationsDropdown";
+import { queuedMutationCount } from "../../lib/mutationOutbox";
 
 const routeIcons: Record<AppRoutePath, LucideIcon> = {
   "/dashboard": LayoutDashboard,
@@ -47,6 +51,7 @@ const routeIcons: Record<AppRoutePath, LucideIcon> = {
   "/invoices": ReceiptText,
   "/contracts": FileSignature,
   "/payments": Landmark,
+  "/notifications": Bell,
   "/settings": SlidersHorizontal,
 };
 
@@ -56,7 +61,7 @@ const navigationGroups: Array<{ label: string; paths: AppRoutePath[] }> = [
   { label: "Win work", paths: ["/proposals", "/contracts"] },
   { label: "Do the work", paths: ["/projects"] },
   { label: "Get paid", paths: ["/invoices", "/payments"] },
-  { label: "System", paths: ["/settings"] },
+  { label: "System", paths: ["/notifications", "/settings"] },
 ];
 
 const routeByPath = new Map(appRoutes.map((route) => [route.path, route]));
@@ -173,6 +178,38 @@ function WorkspaceCommandMenu({ open, onOpenChange }: { open: boolean; onOpenCha
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function WorkspaceSyncIndicator() {
+  const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    const refreshCount = (event?: Event) => {
+      const detail = (event as CustomEvent<{ pendingCount?: number }> | undefined)?.detail;
+      if (typeof detail?.pendingCount === "number") setPendingCount(detail.pendingCount);
+      else void queuedMutationCount().then(setPendingCount);
+    };
+    const online = () => { setIsOnline(true); refreshCount(); };
+    const offline = () => setIsOnline(false);
+    refreshCount();
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    window.addEventListener("centralee:sync-state", refreshCount);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("centralee:sync-state", refreshCount);
+    };
+  }, []);
+
+  if (isOnline && pendingCount === 0) return null;
+  return (
+    <div className={`hidden min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold sm:flex ${isOnline ? "bg-primary/10 text-primary" : "bg-amber-100 text-amber-800"}`} role="status" aria-live="polite">
+      {isOnline ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CloudOff className="h-3.5 w-3.5" />}
+      {isOnline ? `Syncing ${pendingCount}` : pendingCount ? `${pendingCount} saved offline` : "Offline"}
+    </div>
   );
 }
 
@@ -310,6 +347,7 @@ export function AppLayout() {
             <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setIsCommandOpen(true)} aria-label="Search workspace">
               <Search className="h-5 w-5" />
             </Button>
+            <WorkspaceSyncIndicator />
             <NotificationsDropdown />
             <div className="relative" ref={profileMenuRef}>
               <button
@@ -366,6 +404,7 @@ export function AppLayout() {
 
         <div className="workspace-content safe-area-bottom mx-auto w-full max-w-[1480px] min-w-0 flex-1 p-4 sm:p-6 lg:p-8 xl:p-10">
           <motion.div
+            key={location.pathname}
             initial={reduceMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.16, 1, 0.3, 1] }}

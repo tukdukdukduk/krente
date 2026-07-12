@@ -1,10 +1,11 @@
 import type { AuthSession } from "@centralee/shared";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { apiGet } from "../lib/apiClient";
+import { apiGet, replayMutationOutbox } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 import { clearWorkspaceSnapshots } from "../lib/workspaceSnapshots";
 import { triggerBackgroundSync } from "../lib/syncWorkspaceData";
+import { preloadWorkspacePages } from "../routes/pageRegistry";
 import {
   clearStoredSessionSnapshot,
   loadStoredSessionSnapshot,
@@ -75,7 +76,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cachedAt: Date.now()
     });
     if (nextSession.profile?.onboardingStatus === "complete") {
-      triggerBackgroundSync(idToken, nextSession.profile?.username ?? "default");
+      const workspaceScope = nextSession.workspace?.id ?? nextSession.user.uid;
+      triggerBackgroundSync(idToken, workspaceScope);
+      void preloadWorkspacePages();
+      void replayMutationOutbox(idToken);
     }
 
     return nextSession;

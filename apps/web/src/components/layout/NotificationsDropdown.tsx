@@ -157,11 +157,11 @@ export function NotificationsDropdown() {
         {notifications.length > 0 && (
           <div className="p-2 border-t border-border/40 bg-muted/10">
             <Link 
-              to="/dashboard"
+              to="/notifications"
               onClick={() => setIsOpen(false)} 
               className="block w-full text-center text-xs font-medium text-primary hover:text-primary/80 py-2 rounded-md hover:bg-muted/50 transition-colors"
             >
-              Manage all requests
+              View all notifications
             </Link>
           </div>
         )}

@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { sanitizePersonNameInput, sanitizePhoneInput } from "../lib/inputValidation";
 import { motion } from "motion/react";
 import {
   Dialog,
@@ -47,6 +48,7 @@ export function LeadsPage() {
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [leadError, setLeadError] = useState("");
+  const [isSavingLead, setIsSavingLead] = useState(false);
 
   // Dialog & Filtering states
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -196,7 +198,7 @@ export function LeadsPage() {
 
   async function createLead(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) {
+    if (!token || isSavingLead) {
       return;
     }
 
@@ -204,6 +206,7 @@ export function LeadsPage() {
     const sourceCostValue = selectedSource?.costType ?? customSourceCostType;
 
     setLeadError("");
+    setIsSavingLead(true);
     try {
       const lead = await apiPost<Lead>(
         "/v1/leads",
@@ -233,6 +236,8 @@ export function LeadsPage() {
       setIsAddDialogOpen(false);
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Could not create lead.");
+    } finally {
+      setIsSavingLead(false);
     }
   }
 
@@ -262,11 +267,12 @@ export function LeadsPage() {
 
   async function saveLead(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !editingLead) {
+    if (!token || !editingLead || isSavingLead) {
       return;
     }
 
     setLeadError("");
+    setIsSavingLead(true);
 
     try {
       const updated = await apiPatch<Lead>(
@@ -287,6 +293,8 @@ export function LeadsPage() {
       setEditingLead(null);
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Could not update lead.");
+    } finally {
+      setIsSavingLead(false);
     }
   }
 
@@ -745,7 +753,7 @@ export function LeadsPage() {
                 <input
                   type="text"
                   value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
+                  onChange={(e) => setContactName(sanitizePersonNameInput(e.target.value))}
                   placeholder="e.g. Sarah Jenkins"
                   className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
@@ -766,9 +774,11 @@ export function LeadsPage() {
                 <label className="text-xs font-semibold text-foreground mb-1 block">Phone Number</label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  pattern="[0-9]{7,15}"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. +91 9876543210"
+                  onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+                  placeholder="e.g. 919876543210"
                   className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </div>
@@ -867,11 +877,12 @@ export function LeadsPage() {
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm"
-              >
-                Create Lead
+                <button
+                  type="submit"
+                  disabled={isSavingLead}
+                  className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm"
+                >
+                  {isSavingLead ? "Saving…" : "Create Lead"}
               </button>
             </div>
           </form>
@@ -909,7 +920,7 @@ export function LeadsPage() {
                   <input
                     type="text"
                     value={editingContactName}
-                    onChange={(e) => setEditingContactName(e.target.value)}
+                    onChange={(e) => setEditingContactName(sanitizePersonNameInput(e.target.value))}
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
@@ -928,8 +939,10 @@ export function LeadsPage() {
                   <label className="text-xs font-semibold text-foreground mb-1 block">Phone Number</label>
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]{7,15}"
                     value={editingPhone}
-                    onChange={(e) => setEditingPhone(e.target.value)}
+                    onChange={(e) => setEditingPhone(sanitizePhoneInput(e.target.value))}
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
                 </div>
@@ -991,9 +1004,10 @@ export function LeadsPage() {
                   </button>
                   <button
                     type="submit"
+                    disabled={isSavingLead}
                     className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-sm"
                   >
-                    Save Changes
+                    {isSavingLead ? "Saving…" : "Save Changes"}
                   </button>
                 </div>
               </div>

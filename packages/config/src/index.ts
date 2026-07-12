@@ -9,6 +9,7 @@ export const appRoutes = [
   { path: "/invoices", label: "Invoices", section: "money" },
   { path: "/contracts", label: "Contracts", section: "documents" },
   { path: "/payments", label: "Payments", section: "money" },
+  { path: "/notifications", label: "Notifications", section: "system" },
   { path: "/settings", label: "Settings", section: "account" }
 ] as const;
 
@@ -30,6 +31,7 @@ export const apiRouteGroups = [
   "/v1/contracts",
   "/v1/money",
   "/v1/meetings",
+  "/v1/notifications",
   "/v1/client-links",
   "/v1/email",
   "/v1/uploads/imagekit-signature",

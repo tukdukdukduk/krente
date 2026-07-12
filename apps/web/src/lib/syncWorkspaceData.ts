@@ -1,11 +1,15 @@
+import { loadStoredSessionSnapshot } from "../auth/sessionSnapshot";
 import { apiGet } from "./apiClient";
 import { saveWorkspaceSnapshot } from "./workspaceSnapshots";
 
-import { loadStoredSessionSnapshot } from "../auth/sessionSnapshot";
-
 let syncInProgress = false;
 let lastSyncTime = 0;
-const MIN_SYNC_INTERVAL_MS = 3000; // Throttle background syncs
+const MIN_SYNC_INTERVAL_MS = 3000;
+
+function activeWorkspaceScope(fallback = "default") {
+  const session = loadStoredSessionSnapshot()?.session;
+  return session?.workspace?.id ?? session?.user.uid ?? fallback;
+}
 
 export async function syncAllWorkspaceData(token: string, workspaceScope = "default") {
   if (!token || syncInProgress) return;
@@ -15,33 +19,90 @@ export async function syncAllWorkspaceData(token: string, workspaceScope = "defa
 
   syncInProgress = true;
   lastSyncTime = Date.now();
+  const scope = workspaceScope === "default" ? activeWorkspaceScope(workspaceScope) : workspaceScope;
+
+  const endpoints = [
+    "/v1/dashboard",
+    "/v1/meetings",
+    "/v1/notifications",
+    "/v1/crm",
+    "/v1/clients",
+    "/v1/lead-sources",
+    "/v1/leads",
+    "/v1/pipeline",
+    "/v1/pipeline/performance",
+    "/v1/proposals",
+    "/v1/contracts",
+    "/v1/projects",
+    "/v1/invoices",
+    "/v1/settings",
+    "/v1/money",
+    "/v1/money/entries",
+    "/v1/money/accounts",
+    "/v1/money/journal-entries"
+  ] as const;
 
   try {
-    const endpoints: Array<{ path: string; snapshotName: string }> = [
-      { path: "/v1/projects", snapshotName: "projects.v1" },
-      { path: "/v1/clients", snapshotName: "clients.v1" },
-      { path: "/v1/invoices", snapshotName: "invoices.v1" },
-      { path: "/v1/contracts", snapshotName: "contracts.v1" },
-      { path: "/v1/leads", snapshotName: "leads.v1" },
-      { path: "/v1/pipeline", snapshotName: "pipeline.v1" },
-      { path: "/v1/proposals", snapshotName: "proposals.v1" },
-      { path: "/v1/crm", snapshotName: "crm.v1" },
-      { path: "/v1/dashboard", snapshotName: "dashboard.v1" },
-      { path: "/v1/money", snapshotName: "money.v1" },
-      { path: "/v1/pipeline/performance", snapshotName: "pipeline-performance.v1" }
-    ];
+    const settled = await Promise.allSettled(endpoints.map(async (path) => [path, await apiGet<unknown>(path, token)] as const));
+    const data = new Map<string, unknown>();
+    for (const result of settled) {
+      if (result.status === "fulfilled") data.set(result.value[0], result.value[1]);
+    }
 
-    // Fetch all endpoints in parallel in background
-    await Promise.all(
-      endpoints.map(async ({ path, snapshotName }) => {
-        try {
-          const data = await apiGet(path, token);
-          saveWorkspaceSnapshot(workspaceScope, snapshotName, data);
-        } catch {
-          // Ignore individual fetch failure in background sync
-        }
-      })
-    );
+    const value = <T,>(path: (typeof endpoints)[number], fallback: T): T => (data.get(path) as T | undefined) ?? fallback;
+    const clients = value<{ items?: unknown[] }>("/v1/clients", { items: [] });
+    const leads = value<unknown[]>("/v1/leads", []);
+    const sources = value<unknown[]>("/v1/lead-sources", []);
+    const projects = value<unknown[]>("/v1/projects", []);
+    const proposals = value<unknown[]>("/v1/proposals", []);
+    const contracts = value<unknown[]>("/v1/contracts", []);
+    const invoices = value<unknown[]>("/v1/invoices", []);
+    const meetings = value<Array<{ status?: string; requestedStartAt?: string }>>("/v1/meetings", []);
+
+    for (const [path, endpointData] of data) {
+      saveWorkspaceSnapshot(scope, `endpoint:${path}`, endpointData);
+    }
+
+    if (data.has("/v1/dashboard")) saveWorkspaceSnapshot(scope, "dashboard-page-v3", {
+      dashboard: value("/v1/dashboard", {}),
+      notifications: meetings.filter((meeting) => meeting.status === "pending").sort((left, right) => (left.requestedStartAt ?? "").localeCompare(right.requestedStartAt ?? "")),
+      tasks: []
+    });
+    if (data.has("/v1/crm")) saveWorkspaceSnapshot(scope, "crm-page-v2", value("/v1/crm", {}));
+    if (data.has("/v1/clients")) saveWorkspaceSnapshot(scope, "clients-page-v1", { summary: clients, sources, leads });
+    if (data.has("/v1/leads")) saveWorkspaceSnapshot(scope, "leads-page-v1", { sources, leads });
+    if (data.has("/v1/pipeline/performance")) saveWorkspaceSnapshot(scope, "pipeline-page-v2", {
+      sources,
+      performance: value("/v1/pipeline/performance", {})
+    });
+    if (data.has("/v1/proposals")) saveWorkspaceSnapshot(scope, "proposals-page-v1", { leads, proposals });
+    if (data.has("/v1/projects") && data.has("/v1/clients")) saveWorkspaceSnapshot(scope, "projects-page-v2", {
+      clients: clients.items ?? [],
+      projects,
+      proposals,
+      contracts
+    });
+    if (data.has("/v1/contracts")) saveWorkspaceSnapshot(scope, "contracts-page-v2", {
+      contracts,
+      clients: clients.items ?? [],
+      projects,
+      invoices,
+      proposals
+    });
+    if (data.has("/v1/settings") && data.has("/v1/invoices")) saveWorkspaceSnapshot(scope, "invoices-page-v2", {
+      settings: value("/v1/settings", {}),
+      invoices,
+      projects,
+      contracts,
+      proposals
+    });
+    if (data.has("/v1/money")) saveWorkspaceSnapshot(scope, "payments-page-v3", {
+      summary: value("/v1/money", {}),
+      entries: value("/v1/money/entries", []),
+      accounts: value("/v1/money/accounts", []),
+      journals: value("/v1/money/journal-entries", [])
+    });
+    if (data.has("/v1/notifications")) saveWorkspaceSnapshot(scope, "notifications-page-v1", value("/v1/notifications", []));
   } finally {
     syncInProgress = false;
   }
@@ -49,14 +110,11 @@ export async function syncAllWorkspaceData(token: string, workspaceScope = "defa
 
 export function triggerBackgroundSync(token: string | undefined | null, workspaceScope = "default") {
   if (!token) return;
+  const scope = workspaceScope === "default" ? activeWorkspaceScope(workspaceScope) : workspaceScope;
 
   if (typeof window !== "undefined" && "requestIdleCallback" in window) {
-    window.requestIdleCallback(() => {
-      void syncAllWorkspaceData(token, workspaceScope);
-    });
+    window.requestIdleCallback(() => void syncAllWorkspaceData(token, scope), { timeout: 600 });
   } else {
-    setTimeout(() => {
-      void syncAllWorkspaceData(token, workspaceScope);
-    }, 100);
+    setTimeout(() => void syncAllWorkspaceData(token, scope), 100);
   }
 }

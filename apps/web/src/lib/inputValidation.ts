@@ -69,8 +69,17 @@ export function isValidPaypal(paypal: string | null | undefined): boolean {
 export function isValidName(name: string | null | undefined): boolean {
   if (!name || !name.trim()) return false;
   const trimmed = name.trim();
-  if (/^\d+$/.test(trimmed)) return false;
-  return trimmed.length >= 2;
+  return trimmed.length >= 2 && trimmed.length <= 100 && /^[\p{L}\p{M}.'’ -]+$/u.test(trimmed);
+}
+
+/** Keeps personal-name fields usable across languages while removing digits and unrelated symbols. */
+export function sanitizePersonNameInput(value: string): string {
+  return value.replace(/[^\p{L}\p{M}.'’ -]/gu, "").slice(0, 100);
+}
+
+/** Phone entry is digits-only in the UI; formatting and country-code controls stay separate. */
+export function sanitizePhoneInput(value: string): string {
+  return value.replace(/\D/g, "").slice(0, 15);
 }
 
 /**

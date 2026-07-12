@@ -73,14 +73,15 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
     }
 
     const currentTarget = steps[stepIndex].target;
-    const element = document.querySelector(currentTarget) as HTMLElement | null;
-    if (!element) {
-      setTargetRect(null);
-      return;
-    }
-
+    let element: HTMLElement | null = null;
     let frame = 0;
+    let settleTimer = 0;
+    let missingTimer = 0;
+    let resizeObserver: ResizeObserver | null = null;
+    const mutationObserver = new MutationObserver(() => attachTarget());
+
     const measure = () => {
+      if (!element) return;
       const rect = element.getBoundingClientRect();
       const nextRect = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
       setTargetRect((previous) =>
@@ -98,20 +99,45 @@ export function PageTour({ route, userId }: { route: AppRoutePath; userId: strin
       frame = window.requestAnimationFrame(measure);
     };
 
-    element.scrollIntoView({ block: "center", inline: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
-    requestMeasure();
-    const settleTimer = window.setTimeout(requestMeasure, reduceMotion ? 0 : 350);
-    const observer = new ResizeObserver(requestMeasure);
-    observer.observe(element);
-    window.addEventListener("resize", requestMeasure);
-    window.addEventListener("scroll", requestMeasure, true);
+    function attachTarget() {
+      if (element) return;
+      const candidate = document.querySelector(currentTarget) as HTMLElement | null;
+      if (!candidate) return;
+      element = candidate;
+      mutationObserver.disconnect();
+      window.clearTimeout(missingTimer);
+      element.scrollIntoView({ block: "center", inline: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      requestMeasure();
+      settleTimer = window.setTimeout(requestMeasure, reduceMotion ? 0 : 160);
+      resizeObserver = new ResizeObserver(requestMeasure);
+      resizeObserver.observe(element);
+      window.addEventListener("resize", requestMeasure);
+      window.addEventListener("scroll", requestMeasure, true);
+    }
+
+    const cancelLateTour = () => {
+      if (!element) setIsOpen(false);
+    };
+
+    setTargetRect(null);
+    attachTarget();
+    if (!element) {
+      mutationObserver.observe(document.body, { childList: true, subtree: true });
+      missingTimer = window.setTimeout(() => setIsOpen(false), 900);
+      document.addEventListener("pointerdown", cancelLateTour, { once: true });
+      document.addEventListener("keydown", cancelLateTour, { once: true });
+    }
 
     return () => {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(settleTimer);
-      observer.disconnect();
+      window.clearTimeout(missingTimer);
+      mutationObserver.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", requestMeasure);
       window.removeEventListener("scroll", requestMeasure, true);
+      document.removeEventListener("pointerdown", cancelLateTour);
+      document.removeEventListener("keydown", cancelLateTour);
     };
   }, [isOpen, reduceMotion, stepIndex, steps]);
 

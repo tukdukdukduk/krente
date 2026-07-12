@@ -69,8 +69,6 @@ export function getInvoiceSendEmailTemplate(input: InvoiceSendEmailInput) {
     html: renderEmailLayout({
       headline: `Invoice ${invoiceNumber}`,
       bodyHtml: `<p>Hi ${recipientName},</p><p>${senderName} sent invoice <strong>${invoiceNumber}</strong>.</p><p>Amount due: ${escapeHtml(amount)}</p><p>Due date: ${dueDate}</p>`,
-      buttonLabel: "View Invoice",
-      actionLink: "#", // Add action link when available in input, currently not passed
       footerHtml: CLIENT_FOOTER_HTML
     }),
     text: [

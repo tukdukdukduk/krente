@@ -3,12 +3,23 @@ import { routeAuthRequest } from "./auth/authRoutes";
 import type { Env } from "./env";
 import { routeGrowthRequest, routePublicGrowthRequest } from "./growth/growthRoutes";
 import { corsHeaders, errorResponse, jsonResponse } from "./responses";
+import { readIdempotentResponse, saveIdempotentResponse } from "./idempotencyStore";
 
 function isKnownRouteGroup(pathname: string) {
   return apiRouteGroups.some((routeGroup) => pathname === routeGroup || pathname.startsWith(`${routeGroup}/`));
 }
 
-export async function routeRequest(request: Request, env: Env): Promise<Response> {
+const pendingMutations = new Map<string, Promise<Response>>();
+const completedMutations = new Map<string, { response: Response; expiresAt: number }>();
+const IDEMPOTENCY_WINDOW_MS = 5 * 60 * 1000;
+
+function idempotencyScope(request: Request) {
+  const requestKey = request.headers.get("x-idempotency-key")?.trim();
+  if (!requestKey || request.method === "GET" || request.method === "OPTIONS") return null;
+  return `${request.method}:${new URL(request.url).pathname}:${requestKey}`;
+}
+
+async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
 
   if (request.method === "OPTIONS") {
@@ -86,4 +97,43 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
     console.error("[router] unhandled error:", err instanceof Error ? err.message : err);
     return errorResponse("internal_error", "An unexpected error occurred.", 500);
   }
+}
+
+export async function routeRequest(request: Request, env: Env, context?: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
+  const scope = idempotencyScope(request);
+  if (!scope) return routeRequestOnce(request, env);
+
+  const completed = completedMutations.get(scope);
+  if (completed && completed.expiresAt > Date.now()) return completed.response.clone();
+  if (completed) completedMutations.delete(scope);
+
+  const pending = pendingMutations.get(scope);
+  if (pending) return (await pending).clone();
+
+  if (request.headers.get("x-idempotency-replay") === "1") {
+    const persisted = await readIdempotentResponse(env, scope).catch(() => null);
+    if (persisted) return persisted;
+  }
+
+  const next = routeRequestOnce(request, env).then(async (response) => {
+    if (response.ok) {
+      completedMutations.set(scope, {
+        response: response.clone(),
+        expiresAt: Date.now() + IDEMPOTENCY_WINDOW_MS
+      });
+      if (completedMutations.size > 500) {
+        const oldestKey = completedMutations.keys().next().value as string | undefined;
+        if (oldestKey) completedMutations.delete(oldestKey);
+      }
+      const persist = saveIdempotentResponse(env, scope, response.clone()).catch((error) => {
+        console.error("[idempotency] save failed:", error instanceof Error ? error.message : error);
+      });
+      if (context) context.waitUntil(persist);
+      else await persist;
+    }
+    return response;
+  }).finally(() => pendingMutations.delete(scope));
+
+  pendingMutations.set(scope, next);
+  return (await next).clone();
 }

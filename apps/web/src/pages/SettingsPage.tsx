@@ -9,6 +9,8 @@ import {
   isValidUpiId,
   isValidPaypal,
   isValidName,
+  sanitizePersonNameInput,
+  sanitizePhoneInput,
   blockNonNumericKeystrokes
 } from "../lib/inputValidation";
 import { Button } from "../components/ui/button";
@@ -431,7 +433,7 @@ export function SettingsPage() {
               <label className="text-xs font-semibold text-foreground mb-1 block">Contact Name</label>
               <input
                 value={settings.contactName ?? ""}
-                onChange={(e) => updateField("contactName", e.target.value)}
+                onChange={(e) => updateField("contactName", sanitizePersonNameInput(e.target.value))}
                 placeholder="e.g. Alex Rivera"
                 className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
@@ -479,7 +481,9 @@ export function SettingsPage() {
                 <input
                   type="tel"
                   value={settings.phone ?? ""}
-                  onChange={(e) => updateField("phone", e.target.value.replace(/[^\d\s-]/g, ""))}
+                  inputMode="numeric"
+                  pattern="[0-9]{7,15}"
+                  onChange={(e) => updateField("phone", sanitizePhoneInput(e.target.value))}
                   placeholder="9876543210"
                   className={`w-full rounded-xl border bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 ${
                     settings.phone && !isValidPhoneNumber(settings.phone)

@@ -10,6 +10,7 @@ import {
   createMoneyEntrySchema,
   type CreateMeetingRequest,
   clientSummarySchema,
+  clientWorkspaceSchema,
   createMeetingRequestSchema,
   createDashboardReminderSchema,
   createProjectSchema,
@@ -29,6 +30,7 @@ import {
   pipelineSourcePerformanceSchema,
   publicContractSignatureSchema,
   publicContractSigningSchema,
+  publicProposalSignatureSchema,
   senderContractSigningSchema,
   createProposalSchema,
   createSourceSpendPlanSchema,
@@ -57,6 +59,7 @@ import {
   type CreateLead,
   type CreateLeadSource,
   type ClientSummary,
+  type ClientWorkspace,
   type CrmSummary,
   type DashboardReminder,
   type DashboardSummary,
@@ -164,6 +167,7 @@ export type GrowthStore = {
   listNotifications(workspaceId: string): Promise<PlatformNotification[]>;
   createNotification(workspaceId: string, notification: PlatformNotification): Promise<PlatformNotification>;
   markNotificationRead(workspaceId: string, notificationId: string): Promise<void>;
+  markAllNotificationsRead(workspaceId: string): Promise<void>;
   listMeetings(workspaceId: string): Promise<MeetingNotification[]>;
   confirmMeeting(workspaceId: string, meetingId: string, userId: string, googleMeetUrl?: string): Promise<ConfirmMeetingResult>;
   declineMeeting(workspaceId: string, meetingId: string, userId: string): Promise<MeetingNotification>;
@@ -197,6 +201,7 @@ export type GrowthStore = {
   updateProject(workspaceId: string, projectId: string, userId: string, input: UpdateProject): Promise<Project>;
   deleteProject(workspaceId: string, projectId: string, userId: string): Promise<Project>;
   listClients(workspaceId: string): Promise<ClientSummary>;
+  getClientWorkspace(workspaceId: string, clientId: string): Promise<ClientWorkspace | null>;
   createClient(workspaceId: string, userId: string, input: CreateClient): Promise<ClientSummary["items"][number]>;
   updateClient(workspaceId: string, clientId: string, userId: string, input: UpdateClient): Promise<ClientSummary["items"][number]>;
   deleteClient(workspaceId: string, clientId: string, userId: string): Promise<ClientSummary["items"][number]>;
@@ -326,13 +331,9 @@ async function deliverWorkspaceEmail(
   env: Env,
   sendWorkspaceEmail: (env: Env, input: SendWorkspaceEmailInput) => Promise<unknown>,
   input: SendWorkspaceEmailInput,
-  logScope: string
+  _logScope: string
 ) {
-  try {
-    await sendWorkspaceEmail(env, input);
-  } catch (error) {
-    console.error(`[${logScope}/email] send failed:`, error instanceof Error ? error.message : error);
-  }
+  await sendWorkspaceEmail(env, input);
 }
 
 export async function routePublicGrowthRequest(
@@ -366,12 +367,13 @@ export async function routePublicGrowthRequest(
 
     try {
       if (parts[6] === "accept") {
-        const body = ((await jsonBody(request).catch(() => ({}))) ?? {}) as Record<string, unknown>;
+        const parsed = publicProposalSignatureSchema.safeParse(await jsonBody(request).catch(() => ({})));
+        if (!parsed.success) {
+          return errorResponse("validation_error", "Enter a valid signer name, email, and typed signature.", 400);
+        }
         const signatureIp = request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for") ?? "127.0.0.1";
         const signaturePayload = {
-          signerName: typeof body.signerName === "string" ? body.signerName : undefined,
-          signerEmail: typeof body.signerEmail === "string" ? body.signerEmail : undefined,
-          typedSignature: typeof body.typedSignature === "string" ? body.typedSignature : undefined,
+          ...parsed.data,
           signatureIp
         };
         return jsonResponse(proposalSchema.parse(await store.acceptPublicProposal(parts[3], parts[4], parts[5], signaturePayload)));
@@ -515,6 +517,12 @@ export async function routeGrowthRequest(
       }
 
       return jsonResponse((await store.listNotifications(workspaceId)).map((item) => platformNotificationSchema.parse(item)));
+    }
+
+    if (url.pathname === "/v1/notifications/read-all") {
+      if (request.method !== "POST") return errorResponse("method_not_allowed", "Use POST to mark notifications read.", 405);
+      await store.markAllNotificationsRead(workspaceId);
+      return jsonResponse({ success: true });
     }
 
     if (parts[0] === "v1" && parts[1] === "notifications" && parts[2] && parts[3] === "read" && parts.length === 4) {
@@ -808,6 +816,13 @@ export async function routeGrowthRequest(
       }
 
       return jsonResponse(crmSummarySchema.parse(await store.getCrmSummary(workspaceId)));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "clients" && parts[2] && parts[3] === "workspace" && parts.length === 4) {
+      if (request.method !== "GET") return errorResponse("method_not_allowed", "Use GET for client workspaces.", 405);
+      const clientWorkspace = await store.getClientWorkspace(workspaceId, parts[2]);
+      if (!clientWorkspace) return errorResponse("not_found", "Client not found.", 404);
+      return jsonResponse(clientWorkspaceSchema.parse(clientWorkspace));
     }
 
     if (parts[0] === "v1" && parts[1] === "lead-sources" && parts[2] && parts.length === 3) {

@@ -1,9 +1,9 @@
-import type { CreateInvoice, Invoice, InvoiceSettings, Project, Contract } from "@centralee/shared";
+import type { CreateInvoice, Invoice, InvoiceSettings, Project, Contract, Proposal } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch, apiPost, apiDelete } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
-import { blockNonNumericKeystrokes, isValidEmail } from "../lib/inputValidation";
+import { blockNonNumericKeystrokes, isValidEmail, sanitizePersonNameInput } from "../lib/inputValidation";
 import {
   Dialog,
   DialogContent,
@@ -79,13 +79,14 @@ function formatCurrency(amount: number, currency = "INR") {
   return `${currency} ${amount.toLocaleString("en-IN")}`;
 }
 
-const INVOICES_PAGE_SNAPSHOT_NAME = "invoices-page-v1";
+const INVOICES_PAGE_SNAPSHOT_NAME = "invoices-page-v2";
 
 interface LineItemDraft {
   id: string;
   description: string;
   quantity: number;
   unitPrice: number;
+  sourceProposalLineItemId?: string;
 }
 
 export function InvoicesPage() {
@@ -96,6 +97,7 @@ export function InvoicesPage() {
   const [settings, setSettings] = useState<InvoiceSettings>(emptySettings);
   const [projects, setProjects] = useState<Project[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [proposals, setProposals] = useState<Proposal[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -110,6 +112,8 @@ export function InvoicesPage() {
   const [linkedMode, setLinkedMode] = useState<CreateInvoice["linkedMode"]>("standalone");
   const [projectId, setProjectId] = useState("");
   const [contractId, setContractId] = useState("");
+  const [proposalId, setProposalId] = useState("");
+  const [invoiceCurrency, setInvoiceCurrency] = useState("INR");
   const [recipientName, setRecipientName] = useState("");
   const [recipientCompany, setRecipientCompany] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
@@ -139,7 +143,7 @@ export function InvoicesPage() {
     if (!token) return;
 
     // 1. Instant local render (0ms)
-    const cached = loadWorkspaceSnapshot<{ settings: InvoiceSettings; invoices: Invoice[]; projects: Project[]; contracts?: Contract[] }>(
+    const cached = loadWorkspaceSnapshot<{ settings: InvoiceSettings; invoices: Invoice[]; projects: Project[]; contracts?: Contract[]; proposals?: Proposal[] }>(
       snapshotScope,
       INVOICES_PAGE_SNAPSHOT_NAME,
       { safeParse: (input: unknown) => (input && typeof input === "object" && "invoices" in input ? { success: true, data: input as any } : { success: false }) }
@@ -149,6 +153,7 @@ export function InvoicesPage() {
       setInvoices(cached.invoices);
       setProjects(cached.projects);
       if (cached.contracts) setContracts(cached.contracts);
+      if (cached.proposals) setProposals(cached.proposals);
     }
 
     // 2. Silent background revalidation
@@ -156,9 +161,10 @@ export function InvoicesPage() {
       apiGet<InvoiceSettings>("/v1/settings", token),
       apiGet<Invoice[]>("/v1/invoices", token),
       apiGet<Project[]>("/v1/projects", token),
-      apiGet<Contract[]>("/v1/contracts", token).catch(() => [])
+      apiGet<Contract[]>("/v1/contracts", token).catch(() => []),
+      apiGet<Proposal[]>("/v1/proposals", token).catch(() => [])
     ])
-      .then(([nextSettings, nextInvoices, nextProjects, nextContracts]) => {
+      .then(([nextSettings, nextInvoices, nextProjects, nextContracts, nextProposals]) => {
         const normalizedSettings = {
           ...emptySettings,
           ...nextSettings,
@@ -170,6 +176,8 @@ export function InvoicesPage() {
         setInvoices(nextInvoices);
         setProjects(nextProjects);
         setContracts(nextContracts);
+        setProposals(nextProposals);
+        setInvoiceCurrency(normalizedSettings.currency);
         setDueDate(addDays(today(), normalizedSettings.defaultDueDays));
         setNotes(normalizedSettings.defaultNotes ?? "");
         
@@ -177,7 +185,8 @@ export function InvoicesPage() {
           settings: normalizedSettings,
           invoices: nextInvoices,
           projects: nextProjects,
-          contracts: nextContracts
+          contracts: nextContracts,
+          proposals: nextProposals
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load invoices."));
@@ -262,6 +271,7 @@ export function InvoicesPage() {
   }, [subtotal, selectedTaxRate]);
 
   const finalTotal = subtotal + taxTotal;
+  const acceptedProposals = useMemo(() => proposals.filter((proposal) => proposal.status === "accepted"), [proposals]);
 
   function togglePaymentMethod(id: string) {
     setSelectedPaymentMethodIds((current) =>
@@ -277,9 +287,11 @@ export function InvoicesPage() {
   function openComposer(invoiceToEdit?: Invoice) {
     if (invoiceToEdit) {
       setEditingId(invoiceToEdit.id);
-      setLinkedMode(invoiceToEdit.contractId ? "project_and_contract" : invoiceToEdit.projectId ? "project" : "standalone");
+      setLinkedMode(invoiceToEdit.proposalId ? "proposal" : invoiceToEdit.contractId ? "project_and_contract" : invoiceToEdit.projectId ? "project" : "standalone");
       setProjectId(invoiceToEdit.projectId || "");
       setContractId(invoiceToEdit.contractId || "");
+      setProposalId(invoiceToEdit.proposalId || "");
+      setInvoiceCurrency(invoiceToEdit.currency);
       setRecipientName(invoiceToEdit.recipientSnapshot.name);
       setRecipientCompany(invoiceToEdit.recipientSnapshot.companyName || "");
       setRecipientEmail(invoiceToEdit.recipientSnapshot.email || "");
@@ -297,10 +309,38 @@ export function InvoicesPage() {
       setLineItems([{ id: "1", description: "Design & Development Retainer", quantity: 1, unitPrice: 25000 }]);
       setProjectId("");
       setContractId("");
+      setProposalId("");
+      setInvoiceCurrency(settings.currency);
       setNotes(settings.defaultNotes ?? "");
       setSelectedPaymentMethodIds([]);
     }
     setIsCreateModalOpen(true);
+  }
+
+  function importProposal(nextProposalId: string) {
+    setProposalId(nextProposalId);
+    const proposal = proposals.find((item) => item.id === nextProposalId);
+    if (!proposal) return;
+    setRecipientName(proposal.contactName || "");
+    setRecipientEmail(proposal.contactEmail || "");
+    setInvoiceCurrency(proposal.currency);
+    setProjectId(proposal.projectId || "");
+    const relatedContract = contracts.find((contract) => contract.proposalId === proposal.id);
+    setContractId(relatedContract?.id || "");
+    const proposalLines = proposal.lineItems.length ? proposal.lineItems : [{
+      id: `proposal_value_${proposal.id}`,
+      description: proposal.title,
+      quantity: 1,
+      unitPrice: proposal.value
+    }];
+    setLineItems(proposalLines.map((item) => ({
+      id: crypto.randomUUID(),
+      description: item.description,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+      sourceProposalLineItemId: item.id
+    })));
+    setNotes([proposal.terms, proposal.timeline ? `Timeline: ${proposal.timeline}` : ""].filter(Boolean).join("\n\n"));
   }
 
   async function deleteInvoice(id: string) {
@@ -314,7 +354,8 @@ export function InvoicesPage() {
         settings,
         invoices: updatedInvoices,
         projects,
-        contracts
+        contracts,
+        proposals
       });
       setStatusMessage("Invoice deleted successfully.");
       setTimeout(() => setStatusMessage(""), 4000);
@@ -343,7 +384,8 @@ export function InvoicesPage() {
       description: item.description || "Service Item",
       quantity: Number(item.quantity) || 1,
       unitPrice: Number(item.unitPrice) || 0,
-      total: (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0)
+      total: (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0),
+      sourceProposalLineItemId: item.sourceProposalLineItemId
     }));
 
     let formattedParts: any[] = [];
@@ -366,11 +408,12 @@ export function InvoicesPage() {
     const payload: any = {
       status: editingId ? undefined : "draft",
       linkedMode,
-      ...(linkedMode === "project" || linkedMode === "project_and_contract" ? { projectId } : {}),
-      ...(linkedMode === "contract" || linkedMode === "project_and_contract" ? { contractId } : {}),
+      ...(proposalId ? { proposalId } : {}),
+      ...(projectId ? { projectId } : {}),
+      ...(contractId ? { contractId } : {}),
       issueDate,
       dueDate,
-      currency: settings.currency,
+      currency: invoiceCurrency,
       lineItems: formattedLineItems,
       subtotal,
       taxTotal,
@@ -417,7 +460,8 @@ export function InvoicesPage() {
         settings,
         invoices: updatedInvoices,
         projects,
-        contracts
+        contracts,
+        proposals
       });
 
       setIsCreateModalOpen(false);
@@ -443,7 +487,8 @@ export function InvoicesPage() {
         settings,
         invoices: updatedList,
         projects,
-        contracts
+        contracts,
+        proposals
       });
       setStatusMessage(
         nextStatus === "sent"
@@ -763,9 +808,10 @@ export function InvoicesPage() {
             {/* LINKED MODE & ORIGIN SELECTOR */}
             <div className="space-y-2">
               <label className="font-semibold text-foreground block">Invoice Mode / Origin</label>
-              <div className="grid gap-2 sm:grid-cols-4">
+              <div className="grid gap-2 sm:grid-cols-5">
                 {[
                   { id: "standalone", label: "Standalone" },
+                  { id: "proposal", label: "From Proposal" },
                   { id: "project", label: "From Project" },
                   { id: "contract", label: "From Contract" },
                   { id: "project_and_contract", label: "Both" }
@@ -788,6 +834,24 @@ export function InvoicesPage() {
 
             {/* CONDITIONAL PROJECT / CONTRACT SELECTORS */}
             <div className="grid gap-3 sm:grid-cols-2">
+              {linkedMode === "proposal" && (
+                <div className="sm:col-span-2">
+                  <label className="font-semibold text-foreground mb-1 block">Accepted proposal *</label>
+                  <select
+                    required
+                    value={proposalId}
+                    onChange={(event) => importProposal(event.target.value)}
+                    className="min-h-11 w-full rounded-lg border border-input bg-background px-3 text-xs text-foreground"
+                  >
+                    <option value="">Choose accepted proposal...</option>
+                    {acceptedProposals.map((proposal) => {
+                      const alreadyInvoiced = invoices.filter((invoice) => invoice.proposalId === proposal.id && invoice.status !== "void").reduce((sum, invoice) => sum + invoice.total, 0);
+                      return <option key={proposal.id} value={proposal.id}>{proposal.title} · {formatCurrency(proposal.value, proposal.currency)}{alreadyInvoiced > 0 ? ` · ${formatCurrency(Math.max(proposal.value - alreadyInvoiced, 0), proposal.currency)} unbilled` : ""}</option>;
+                    })}
+                  </select>
+                  <p className="mt-1 text-[11px] text-muted-foreground">Imports the client and every accepted pricing line while preserving proposal linkage.</p>
+                </div>
+              )}
               {(linkedMode === "project" || linkedMode === "project_and_contract") && (
                 <div>
                   <label className="font-semibold text-foreground mb-1 block">Select Project *</label>
@@ -837,7 +901,8 @@ export function InvoicesPage() {
                   <input
                     required
                     value={recipientName}
-                    onChange={(e) => setRecipientName(e.target.value)}
+                    onChange={(e) => setRecipientName(sanitizePersonNameInput(e.target.value))}
+                    minLength={2}
                     placeholder="e.g. Sarah Connor"
                     className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground"
                   />
@@ -1029,17 +1094,17 @@ export function InvoicesPage() {
             <div className="rounded-xl border border-border/80 bg-primary/5 p-4 space-y-2">
               <div className="flex justify-between font-medium text-muted-foreground">
                 <span>Subtotal ({lineItems.length} line items)</span>
-                <span>{formatCurrency(subtotal, settings.currency)}</span>
+                <span>{formatCurrency(subtotal, invoiceCurrency)}</span>
               </div>
               {selectedTaxRate && (
                 <div className="flex justify-between font-medium text-muted-foreground">
                   <span>{selectedTaxRate.label} ({selectedTaxRate.rate}%)</span>
-                  <span>+ {formatCurrency(taxTotal, settings.currency)}</span>
+                  <span>+ {formatCurrency(taxTotal, invoiceCurrency)}</span>
                 </div>
               )}
               <div className="flex justify-between font-bold text-base text-foreground border-t border-border/60 pt-2">
                 <span>Total Invoice Amount</span>
-                <span className="text-emerald-600 font-mono">{formatCurrency(finalTotal, settings.currency)}</span>
+                <span className="text-emerald-600 font-mono">{formatCurrency(finalTotal, invoiceCurrency)}</span>
               </div>
             </div>
 
@@ -1109,7 +1174,7 @@ export function InvoicesPage() {
                       </div>
 
                       <div className="w-28">
-                        <label className="text-[10px] text-muted-foreground block mb-0.5">Amount ({settings.currency})</label>
+                        <label className="text-[10px] text-muted-foreground block mb-0.5">Amount ({invoiceCurrency})</label>
                         <input
                           type="number"
                           value={part.amount}
@@ -1171,9 +1236,9 @@ export function InvoicesPage() {
                           ? "text-emerald-600"
                           : "text-rose-600"
                       }`}>
-                        {formatCurrency(paymentPartsDraft.reduce((sum, p) => sum + (Number(p.amount) || 0), 0), settings.currency)}
+                        {formatCurrency(paymentPartsDraft.reduce((sum, p) => sum + (Number(p.amount) || 0), 0), invoiceCurrency)}
                       </span>
-                      <span className="text-[10px] text-muted-foreground"> / {formatCurrency(finalTotal, settings.currency)}</span>
+                      <span className="text-[10px] text-muted-foreground"> / {formatCurrency(finalTotal, invoiceCurrency)}</span>
                     </div>
                   </div>
                 </div>
@@ -1329,7 +1394,8 @@ export function InvoicesPage() {
                                   settings,
                                   invoices: updatedList,
                                   projects,
-                                  contracts
+                                  contracts,
+                                  proposals
                                 });
                               } catch (err) {
                                 console.error("Failed to update payment part status:", err);

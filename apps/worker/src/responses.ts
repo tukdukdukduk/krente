@@ -17,7 +17,7 @@ export function createRequestId() {
 export const corsHeaders = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,PATCH,DELETE,OPTIONS",
-  "access-control-allow-headers": "Authorization, Content-Type",
+  "access-control-allow-headers": "Authorization, Content-Type, X-Idempotency-Key, X-Idempotency-Replay",
   "access-control-max-age": "86400"
 };
 

@@ -1,4 +1,4 @@
-import type { CrmSummary } from "@centralee/shared";
+import type { ClientWorkspace, CrmSummary } from "@centralee/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "../components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet";
 import {
   Users,
   DollarSign,
@@ -69,6 +70,23 @@ export function CrmPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [activeTab, setActiveTab] = useState<string>("all");
   const [isQuickLauncherOpen, setIsQuickLauncherOpen] = useState(false);
+  const [clientWorkspace, setClientWorkspace] = useState<ClientWorkspace | null>(null);
+  const [isClientWorkspaceOpen, setIsClientWorkspaceOpen] = useState(false);
+  const [isClientWorkspaceLoading, setIsClientWorkspaceLoading] = useState(false);
+
+  async function openClientWorkspace(clientId?: string) {
+    if (!token || !clientId) return;
+    setIsClientWorkspaceOpen(true);
+    setIsClientWorkspaceLoading(true);
+    try {
+      setClientWorkspace(await apiGet<ClientWorkspace>(`/v1/clients/${clientId}/workspace`, token));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open client workspace.");
+      setIsClientWorkspaceOpen(false);
+    } finally {
+      setIsClientWorkspaceLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!token) return;
@@ -304,7 +322,7 @@ export function CrmPage() {
                       <tr key={rel.id} className="group hover:bg-muted/30 transition-colors">
                         {/* Name & Kind */}
                         <td className="px-5 py-4">
-                          <div className="font-bold text-foreground group-hover:text-primary transition-colors flex items-center gap-2">
+                          <button type="button" onClick={() => openClientWorkspace(rel.clientId)} disabled={!rel.clientId} className="flex items-center gap-2 text-left font-bold text-foreground transition-colors hover:text-primary disabled:cursor-default disabled:hover:text-foreground">
                             {rel.kind === "client" ? (
                               <UserCheck className="h-4 w-4 text-emerald-500 shrink-0" />
                             ) : rel.kind === "pipeline" ? (
@@ -313,7 +331,8 @@ export function CrmPage() {
                               <Users className="h-4 w-4 text-slate-500 shrink-0" />
                             )}
                             {rel.name}
-                          </div>
+                            {rel.clientId ? <ChevronRight className="h-3.5 w-3.5 opacity-50" /> : null}
+                          </button>
                           <div className="text-[11px] text-muted-foreground mt-0.5">
                             Status: <span className="font-medium text-foreground">{titleCase(rel.status)}</span>
                           </div>
@@ -522,6 +541,48 @@ export function CrmPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <Sheet open={isClientWorkspaceOpen} onOpenChange={setIsClientWorkspaceOpen}>
+        <SheetContent className="w-full overflow-y-auto border-l border-border bg-background p-0 sm:max-w-2xl">
+          <SheetHeader className="border-b border-border bg-[#0B3429] px-6 py-5 text-left text-[#FFFEF8]">
+            <SheetTitle className="text-[#FFFEF8]">{clientWorkspace?.client.name || "Client workspace"}</SheetTitle>
+            <SheetDescription className="text-[#A8D9BF]">One relationship, every agreement, delivery, and payment.</SheetDescription>
+          </SheetHeader>
+          {isClientWorkspaceLoading || !clientWorkspace ? (
+            <div className="space-y-3 p-6" role="status"><div className="h-20 animate-pulse rounded-xl bg-muted" /><div className="h-40 animate-pulse rounded-xl bg-muted" /><span className="sr-only">Loading client workspace</span></div>
+          ) : (
+            <div className="space-y-6 p-5 sm:p-6">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-muted/50 p-4"><span className="text-xs text-muted-foreground">Contracted</span><strong className="mt-1 block font-mono text-lg">{formatINR(clientWorkspace.client.totalExpectedRevenue)}</strong></div>
+                <div className="rounded-xl bg-emerald-50 p-4"><span className="text-xs text-emerald-700">Paid</span><strong className="mt-1 block font-mono text-lg text-emerald-800">{formatINR(clientWorkspace.client.totalPaid)}</strong></div>
+                <div className="rounded-xl bg-amber-50 p-4"><span className="text-xs text-amber-700">Remaining</span><strong className="mt-1 block font-mono text-lg text-amber-800">{formatINR(clientWorkspace.client.totalOutstanding)}</strong></div>
+              </div>
+
+              <section aria-labelledby="journey-title"><h3 id="journey-title" className="text-sm font-semibold">Relationship map</h3><div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                {[
+                  ["Lead", Boolean(clientWorkspace.lead), "/leads"],
+                  ["Proposal", clientWorkspace.proposals.length > 0, "/proposals"],
+                  ["Contract", clientWorkspace.contracts.length > 0, "/contracts"],
+                  ["Project", clientWorkspace.projects.length > 0, "/projects"],
+                  ["Invoice", clientWorkspace.invoices.length > 0, "/invoices"],
+                  ["Payment", clientWorkspace.payments.length > 0, "/payments"]
+                ].map(([label, active, href], index) => <div key={String(label)} className="flex items-center gap-2">{index > 0 ? <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" /> : null}<Link to={String(href)} className={`min-h-9 rounded-lg border px-3 py-2 font-semibold ${active ? "border-primary/30 bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>{label}</Link></div>)}
+              </div></section>
+
+              {[
+                { title: "Proposals", items: clientWorkspace.proposals, href: "/proposals", label: (item: any) => `${item.title} · ${item.status} · ${formatINR(item.value)}` },
+                { title: "Contracts", items: clientWorkspace.contracts, href: "/contracts", label: (item: any) => `${item.title} · ${item.status}` },
+                { title: "Projects", items: clientWorkspace.projects, href: "/projects", label: (item: any) => `${item.name} · ${item.status} · ${formatINR(item.worth)}` },
+                { title: "Invoices", items: clientWorkspace.invoices, href: "/invoices", label: (item: any) => `${item.invoiceNumber} · ${item.status} · ${formatINR(item.total)}` }
+              ].map((group) => (
+                <section key={group.title} className="border-t border-border pt-4"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">{group.title}</h3><span className="text-xs text-muted-foreground">{group.items.length}</span></div><div className="mt-2 divide-y divide-border rounded-xl border border-border bg-card">{group.items.length ? group.items.map((item: any) => <Link key={item.id} to={group.href} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-xs font-medium hover:bg-muted"><span className="truncate">{group.label(item)}</span><ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" /></Link>) : <p className="px-3 py-4 text-xs text-muted-foreground">No {group.title.toLowerCase()} yet.</p>}</div></section>
+              ))}
+
+              <section className="border-t border-border pt-4"><h3 className="text-sm font-semibold">Contact</h3><dl className="mt-2 grid gap-3 text-xs sm:grid-cols-2"><div><dt className="text-muted-foreground">Email</dt><dd className="mt-1 font-medium">{clientWorkspace.client.email || "Not provided"}</dd></div><div><dt className="text-muted-foreground">Phone</dt><dd className="mt-1 font-medium">{clientWorkspace.client.phone || "Not provided"}</dd></div><div><dt className="text-muted-foreground">Source</dt><dd className="mt-1 font-medium">{clientWorkspace.client.sourceName}</dd></div><div><dt className="text-muted-foreground">Meetings</dt><dd className="mt-1 font-medium">{clientWorkspace.meetings.length}</dd></div></dl></section>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

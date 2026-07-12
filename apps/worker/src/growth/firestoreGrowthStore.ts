@@ -3,6 +3,7 @@ import type {
   Client,
   ClientSummary,
   ClientSummaryItem,
+  ClientWorkspace,
   Contract,
   ContractAuditEvent,
   ContractSendResponse,
@@ -63,6 +64,7 @@ import type {
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
 import type { GrowthStore } from "./growthRoutes";
+import { commercialLineTotal, conversionIsComplete, invoiceTotalFromLines } from "./workflowRules";
 
 type FirestoreValue =
   | { stringValue: string }
@@ -521,6 +523,8 @@ function projectFromDocument(document: FirestoreDocument): Project {
     id: readString(fields, "id") ?? documentId(document),
     name: readString(fields, "name") ?? "Untitled project",
     clientId: readString(fields, "clientId"),
+    proposalId: readString(fields, "proposalId"),
+    contractId: readString(fields, "contractId"),
     clientName: readString(fields, "clientName"),
     kind: (readString(fields, "kind") as Project["kind"] | undefined) ?? "standalone",
     worth: readNumber(fields, "worth") ?? 0,
@@ -886,7 +890,8 @@ function normalizeInvoiceLineItems(lineItems: CreateInvoice["lineItems"]): Invoi
     description: item.description,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
-    total: item.total
+    total: item.quantity * item.unitPrice,
+    sourceProposalLineItemId: item.sourceProposalLineItemId
   }));
 }
 
@@ -899,6 +904,7 @@ function invoiceFromDocument(document: FirestoreDocument): Invoice {
     status: (readString(fields, "status") as Invoice["status"] | undefined) ?? "draft",
     linkedMode: (readString(fields, "linkedMode") as Invoice["linkedMode"] | undefined) ?? "standalone",
     clientId: readString(fields, "clientId"),
+    proposalId: readString(fields, "proposalId"),
     projectId: readString(fields, "projectId"),
     contractId: readString(fields, "contractId"),
     issueDate: readString(fields, "issueDate") ?? "",
@@ -941,6 +947,7 @@ function invoiceFields(
     status: { stringValue: invoice.status },
     linkedMode: { stringValue: invoice.linkedMode },
     clientId: stringValue(invoice.clientId),
+    proposalId: stringValue(invoice.proposalId),
     projectId: stringValue(invoice.projectId),
     contractId: stringValue(invoice.contractId),
     issueDate: { stringValue: invoice.issueDate },
@@ -1161,6 +1168,7 @@ function contractFromDocument(document: FirestoreDocument): Contract {
     templateId: (readString(fields, "templateId") as Contract["templateId"] | undefined) ?? "general_service",
     linkedMode: (readString(fields, "linkedMode") as Contract["linkedMode"] | undefined) ?? "standalone",
     clientId: readString(fields, "clientId"),
+    proposalId: readString(fields, "proposalId"),
     projectId: readString(fields, "projectId"),
     invoiceId: readString(fields, "invoiceId"),
     content: readString(fields, "content") ?? "",
@@ -1192,6 +1200,7 @@ function contractFields(workspaceId: string, contractId: string, userId: string,
     templateId: { stringValue: contract.templateId },
     linkedMode: { stringValue: contract.linkedMode },
     clientId: stringValue(contract.clientId),
+    proposalId: stringValue(contract.proposalId),
     projectId: stringValue(contract.projectId),
     invoiceId: stringValue(contract.invoiceId),
     content: { stringValue: contract.content },
@@ -1312,7 +1321,7 @@ function normalizeProposalLineItems(lineItems: CreateProposal["lineItems"] | Pro
     description: item.description,
     quantity: item.quantity,
     unitPrice: item.unitPrice,
-    total: item.total
+    total: item.quantity * item.unitPrice
   }));
 }
 
@@ -1370,7 +1379,15 @@ function proposalFields(
   };
 }
 
-function clientFields(workspaceId: string, clientId: string, userId: string, lead: Lead, now: string): Record<string, FirestoreValue> {
+function clientFields(
+  workspaceId: string,
+  clientId: string,
+  userId: string,
+  lead: Lead,
+  now: string,
+  options: { status?: Client["status"]; expectedRevenue?: number } = {}
+): Record<string, FirestoreValue> {
+  const expectedRevenue = options.expectedRevenue ?? lead.value;
   return {
     id: { stringValue: clientId },
     workspaceId: { stringValue: workspaceId },
@@ -1378,15 +1395,15 @@ function clientFields(workspaceId: string, clientId: string, userId: string, lea
     companyName: stringValue(lead.title),
     email: stringValue(lead.email),
     phone: stringValue(lead.phone),
-    status: { stringValue: "active" },
+    status: { stringValue: options.status ?? "active" },
     primaryProjectName: { stringValue: lead.title },
     projectNames: stringArrayValue([lead.title]),
     sourceName: { stringValue: lead.sourceName },
     sourceCostType: { stringValue: lead.sourceCostType },
     acquisitionCost: numberValue(lead.acquisitionCost),
-    totalExpectedRevenue: numberValue(lead.value),
+    totalExpectedRevenue: numberValue(expectedRevenue),
     totalPaid: numberValue(0),
-    totalOutstanding: numberValue(lead.value),
+    totalOutstanding: numberValue(expectedRevenue),
     createdAt: { stringValue: now },
     updatedAt: { stringValue: now },
     createdBy: { stringValue: userId },
@@ -1423,6 +1440,8 @@ function projectFields(workspaceId: string, projectId: string, userId: string, i
     id: projectId,
     name: input.name,
     clientId: input.clientId,
+    proposalId: input.proposalId,
+    contractId: input.contractId,
     clientName,
     kind: input.kind,
     worth: input.worth,
@@ -1464,6 +1483,8 @@ function projectRecordFields(
     workspaceId: { stringValue: workspaceId },
     name: { stringValue: project.name },
     clientId: stringValue(project.clientId),
+    proposalId: stringValue(project.proposalId),
+    contractId: stringValue(project.contractId),
     clientName: stringValue(project.clientName),
     kind: { stringValue: project.kind },
     worth: numberValue(project.worth),
@@ -1771,13 +1792,16 @@ async function buildInvoiceRecord(env: Env, workspaceId: string, input: CreateIn
   const lineItems = normalizeInvoiceLineItems(input.lineItems);
   const project = input.projectId ? await requireProject(env, workspaceId, input.projectId) : null;
   const contract = input.contractId ? await getContractDocument(env, workspaceId, input.contractId) : null;
-  const inferredClientId = input.clientId ?? project?.clientId ?? readString(contract?.fields, "clientId");
+  const proposal = input.proposalId ? await requireProposal(env, workspaceId, input.proposalId) : null;
+  if (proposal && proposal.status !== "accepted") throw new Error("Invoices can only be created from accepted proposals.");
+  const inferredClientId = input.clientId ?? proposal?.clientId ?? project?.clientId ?? readString(contract?.fields, "clientId");
   const client = inferredClientId ? await requireClient(env, workspaceId, inferredClientId) : null;
   const defaultsSnapshot = input.defaultsSnapshot ?? invoiceDefaultsSnapshot(settings);
   const senderSnapshot = input.senderSnapshot ?? senderSnapshotFromSettings(settings);
   const recipientSnapshot: InvoiceParty = {
     name:
       input.recipientSnapshot.name ||
+      proposal?.contactName ||
       readString(contract?.fields, "recipientName") ||
       client?.name ||
       project?.clientName ||
@@ -1787,8 +1811,8 @@ async function buildInvoiceRecord(env: Env, workspaceId: string, input: CreateIn
       client?.companyName ||
       readString(contract?.fields, "recipientCompanyName") ||
       project?.name,
-    email: input.recipientSnapshot.email || readString(contract?.fields, "recipientEmail") || client?.email,
-    phone: input.recipientSnapshot.phone || client?.phone,
+    email: input.recipientSnapshot.email || proposal?.contactEmail || readString(contract?.fields, "recipientEmail") || client?.email,
+    phone: input.recipientSnapshot.phone || proposal?.contactPhone || client?.phone,
     address: input.recipientSnapshot.address || client?.companyName
   };
   const paymentMethodsSnapshot =
@@ -1796,6 +1820,8 @@ async function buildInvoiceRecord(env: Env, workspaceId: string, input: CreateIn
       ? input.paymentMethodsSnapshot
       : settings.paymentMethods.filter((method) => input.selectedPaymentMethodIds.includes(method.id));
   const invoiceNumber = input.invoiceNumber ?? `${defaultsSnapshot.invoicePrefix}-${String((await listDocuments(env, `workspaces/${workspaceId}/invoices`)).length + 1).padStart(4, "0")}`;
+  const subtotal = commercialLineTotal(lineItems);
+  const total = invoiceTotalFromLines(lineItems, input.taxTotal, input.discountTotal);
 
   return {
     id: invoiceId,
@@ -1803,16 +1829,17 @@ async function buildInvoiceRecord(env: Env, workspaceId: string, input: CreateIn
     status: input.status ?? "draft",
     linkedMode: input.linkedMode,
     clientId: inferredClientId,
+    proposalId: input.proposalId,
     projectId: input.projectId,
     contractId: input.contractId,
     issueDate: input.issueDate,
     dueDate: input.dueDate,
-    currency: input.currency ?? settings.currency,
+    currency: proposal?.currency ?? input.currency ?? settings.currency,
     lineItems,
-    subtotal: input.subtotal,
+    subtotal,
     taxTotal: input.taxTotal,
     discountTotal: input.discountTotal,
-    total: input.total,
+    total,
     notes: input.notes ?? defaultsSnapshot.defaultNotes,
     selectedPaymentMethodIds: input.selectedPaymentMethodIds,
     recipientSnapshot,
@@ -2186,6 +2213,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         patchWrite(env, `workspaces/${workspaceId}/notifications/${notificationId}`, notificationFields(workspaceId, notificationId, notification))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireContract(env, workspaceId, contract.id);
     },
 
@@ -2234,6 +2262,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireMeeting(env, workspaceId, meetingId);
     },
 
@@ -2286,6 +2315,17 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       await commit(env, [
         patchWrite(env, `workspaces/${workspaceId}/notifications/${notificationId}`, notificationFields(workspaceId, notificationId, notification))
       ]);
+    },
+
+    async markAllNotificationsRead(workspaceId) {
+      const documents = await listNotificationDocuments(env, workspaceId);
+      const unread = documents.map(notificationFromDocument).filter((notification) => !notification.isRead);
+      if (!unread.length) return;
+      await commit(env, unread.map((notification) => patchWrite(
+        env,
+        `workspaces/${workspaceId}/notifications/${notification.id}`,
+        notificationFields(workspaceId, notification.id, { ...notification, isRead: true })
+      )));
     },
 
     async listMeetings(workspaceId) {
@@ -2343,6 +2383,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return {
         confirmed: await requireMeeting(env, workspaceId, meetingId),
         autoDeclined
@@ -2365,6 +2406,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireMeeting(env, workspaceId, meetingId);
     },
 
@@ -2398,10 +2440,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
       return {
         metrics: {
-          activeClients: clients.totals.totalClients,
+          activeClients: clients.items.filter((client) => client.status === "active").length,
           openInvoices: invoices.filter((invoice) => invoice.status === "draft" || invoice.status === "sent" || invoice.status === "overdue").length,
           overdueInvoices: events.filter((event) => event.type === "invoice_overdue").length,
-          pipelineValue: pipeline.reduce((sum, lead) => sum + lead.value, 0),
+          pipelineValue: pipeline.filter((lead) => lead.pipelineStatus === "active").reduce((sum, lead) => sum + lead.value, 0),
           upcomingMeetings: events.filter((event) => event.type === "meeting" && event.status === "upcoming").length,
           dueThisWeek: eventCountsWithinWeek(events)
         },
@@ -2438,6 +2480,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireDashboardReminder(env, workspaceId, reminderId);
     },
 
@@ -2454,6 +2497,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         patchWrite(env, `workspaces/${workspaceId}/dashboardReminders/${reminderId}`, dashboardReminderFields(workspaceId, reminderId, userId, next, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireDashboardReminder(env, workspaceId, reminderId);
     },
 
@@ -2462,6 +2506,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       await commit(env, [
         deleteWrite(env, `workspaces/${workspaceId}/dashboardReminders/${reminderId}`)
       ]);
+      invalidateGrowthCache(workspaceId);
       return existing;
     },
 
@@ -2502,6 +2547,18 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async createInvoice(workspaceId, userId, input) {
+      const normalizedInputLines = normalizeInvoiceLineItems(input.lineItems);
+      const requestedInvoiceTotal = invoiceTotalFromLines(normalizedInputLines, input.taxTotal, input.discountTotal);
+      if (input.proposalId) {
+        const proposal = await requireProposal(env, workspaceId, input.proposalId);
+        if (proposal.status !== "accepted") throw new Error("Invoices can only be created from accepted proposals.");
+        const alreadyInvoiced = (await this.listInvoices(workspaceId))
+          .filter((invoice) => invoice.proposalId === proposal.id && invoice.status !== "void")
+          .reduce((sum, invoice) => sum + invoice.total, 0);
+        if (alreadyInvoiced + requestedInvoiceTotal > proposal.value + 0.01) {
+          throw new Error(`This invoice exceeds the proposal's remaining unbilled value of ${proposal.currency} ${Math.max(proposal.value - alreadyInvoiced, 0).toLocaleString()}.`);
+        }
+      }
       const invoiceId = crypto.randomUUID();
       const now = new Date().toISOString();
       const invoice = await buildInvoiceRecord(env, workspaceId, input, invoiceId);
@@ -2518,17 +2575,25 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
-
+      invalidateGrowthCache(workspaceId);
       return requireInvoice(env, workspaceId, invoiceId);
     },
 
     async updateInvoice(workspaceId, invoiceId, userId, input) {
       const existing = await requireInvoice(env, workspaceId, invoiceId);
       const now = new Date().toISOString();
+      const mergedLineItems = input.lineItems ? normalizeInvoiceLineItems(input.lineItems) : existing.lineItems;
+      const mergedSubtotal = commercialLineTotal(mergedLineItems);
+      const mergedTax = input.taxTotal ?? existing.taxTotal;
+      const mergedDiscount = input.discountTotal ?? existing.discountTotal;
       const merged: Invoice = {
         ...existing,
         ...input,
-        lineItems: input.lineItems ? normalizeInvoiceLineItems(input.lineItems) : existing.lineItems,
+        lineItems: mergedLineItems,
+        subtotal: mergedSubtotal,
+        taxTotal: mergedTax,
+        discountTotal: mergedDiscount,
+        total: invoiceTotalFromLines(mergedLineItems, mergedTax, mergedDiscount),
         recipientSnapshot: input.recipientSnapshot ?? existing.recipientSnapshot,
         senderSnapshot: input.senderSnapshot ?? existing.senderSnapshot,
         paymentMethodsSnapshot: input.paymentMethodsSnapshot ?? existing.paymentMethodsSnapshot,
@@ -2536,6 +2601,17 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         selectedPaymentMethodIds: input.selectedPaymentMethodIds ?? existing.selectedPaymentMethodIds,
         updatedAt: now
       };
+
+      if (merged.proposalId) {
+        const proposal = await requireProposal(env, workspaceId, merged.proposalId);
+        if (proposal.status !== "accepted") throw new Error("Invoices can only be linked to accepted proposals.");
+        const otherInvoiceTotal = (await this.listInvoices(workspaceId))
+          .filter((invoice) => invoice.id !== invoiceId && invoice.proposalId === proposal.id && invoice.status !== "void")
+          .reduce((sum, invoice) => sum + invoice.total, 0);
+        if (otherInvoiceTotal + merged.total > proposal.value + 0.01) {
+          throw new Error(`This invoice exceeds the proposal's remaining unbilled value of ${proposal.currency} ${Math.max(proposal.value - otherInvoiceTotal, 0).toLocaleString()}.`);
+        }
+      }
 
       const writes: unknown[] = [
         patchWrite(env, `workspaces/${workspaceId}/invoices/${invoiceId}`, invoiceFields(workspaceId, invoiceId, userId, merged, now))
@@ -2551,7 +2627,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
-
+      invalidateGrowthCache(workspaceId);
       return requireInvoice(env, workspaceId, invoiceId);
     },
 
@@ -2569,6 +2645,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return existing as any;
     },
 
@@ -2583,6 +2660,10 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     async createContract(workspaceId, userId, input) {
       const contractId = crypto.randomUUID();
       const now = new Date().toISOString();
+      const proposal = input.proposalId ? await requireProposal(env, workspaceId, input.proposalId) : null;
+      if (proposal && proposal.status !== "accepted") {
+        throw new Error("Contracts can only be created from accepted proposals.");
+      }
       const createdEvent = await auditEvent("created", undefined, {
         occurredAt: now,
         actorName: userId,
@@ -2597,13 +2678,19 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         status: input.status ?? "draft",
         templateId: input.templateId,
         linkedMode: input.linkedMode,
-        clientId: input.clientId,
+        clientId: input.clientId ?? proposal?.clientId,
+        proposalId: input.proposalId,
         projectId: input.projectId,
         invoiceId: input.invoiceId,
         content: input.content,
-        recipientName: input.recipientName,
-        recipientEmail: input.recipientEmail,
-        linkedSnapshot: input.linkedSnapshot ?? {},
+        recipientName: input.recipientName ?? proposal?.contactName,
+        recipientEmail: input.recipientEmail ?? proposal?.contactEmail,
+        linkedSnapshot: input.linkedSnapshot ?? (proposal ? {
+          clientName: proposal.contactName,
+          projectName: proposal.title,
+          invoiceTotal: proposal.value,
+          currency: proposal.currency
+        } : {}),
         auditTrail: [createdEvent],
         createdAt: now,
         updatedAt: now
@@ -2622,6 +2709,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
 
       await commit(env, writes);
 
+      invalidateGrowthCache(workspaceId);
       return requireContract(env, workspaceId, contractId);
     },
 
@@ -2659,6 +2747,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return requireContract(env, workspaceId, contractId);
     },
 
@@ -2673,6 +2762,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return existing as any;
     },
 
@@ -2737,6 +2827,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         patchWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, contractFields(workspaceId, contractId, userId, next, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireContract(env, workspaceId, contractId);
     },
 
@@ -2780,6 +2871,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         patchWrite(env, `workspaces/${workspaceId}/contracts/${contractId}`, contractFields(workspaceId, contractId, userId, next, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return {
         contract: await requireContract(env, workspaceId, contractId),
         signingPath: `/contracts/sign/${encodeURIComponent(token)}`,
@@ -2816,7 +2908,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const totalOutflows = entries.filter((entry) => outflowTypes.has(entry.type)).reduce((sum, entry) => sum + entry.amount, 0);
       const taxLiability = invoices.reduce((sum, invoice) => sum + invoice.taxTotal, 0) - entries.filter((entry) => entry.type === "tax").reduce((sum, entry) => sum + entry.amount, 0);
       const forecastLeadValue = leads.filter((lead) => lead.pipelineStatus === "not_started").reduce((sum, lead) => sum + lead.value, 0);
-      const forecastPipelineValue = pipeline.reduce((sum, lead) => sum + lead.value, 0);
+      const forecastPipelineValue = pipeline.filter((lead) => lead.pipelineStatus === "active").reduce((sum, lead) => sum + lead.value, 0);
 
       return {
         currency: "INR",
@@ -2884,6 +2976,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return moneyEntryFromDocument({
         name: `workspaces/${workspaceId}/moneyEntries/${entryId}`,
         fields: moneyEntryFields(workspaceId, entryId, userId, entry, now)
@@ -2961,9 +3054,13 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         this.listMoneyEntries(workspaceId),
         listMeetingDocuments(env, workspaceId)
       ]);
+      const leadByClientId = new Map(
+        leads.filter((lead): lead is Lead & { clientId: string } => Boolean(lead.clientId)).map((lead) => [lead.clientId, lead])
+      );
       const relationships: CrmSummary["relationships"] = [
-        ...leads.map((lead) => ({
+        ...leads.filter((lead) => !lead.clientId).map((lead) => ({
           id: lead.id,
+          leadId: lead.id,
           kind: lead.pipelineStatus === "not_started" ? "lead" as const : "pipeline" as const,
           name: lead.contactName ?? lead.title,
           sourceName: lead.sourceName,
@@ -2973,17 +3070,22 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           outstandingValue: lead.value,
           projectNames: []
         })),
-        ...clients.items.map((client) => ({
+        ...clients.items.map((client) => {
+          const sourceLead = leadByClientId.get(client.id);
+          const isActiveClient = client.status === "active";
+          return {
           id: client.id,
-          kind: "client" as const,
+          leadId: sourceLead?.id,
+          clientId: client.id,
+          kind: isActiveClient ? "client" as const : sourceLead?.pipelineStatus === "not_started" ? "lead" as const : "pipeline" as const,
           name: client.name,
           sourceName: client.sourceName,
-          status: client.status,
+          status: isActiveClient ? client.status : sourceLead?.pipelineStage ?? sourceLead?.pipelineStatus ?? client.status,
           expectedValue: client.totalExpectedRevenue,
           paidValue: client.totalPaid,
           outstandingValue: client.totalOutstanding,
           projectNames: client.projectNames
-        }))
+        }})
       ];
       const timeline: CrmTimelineEvent[] = [
         ...leads.map((lead) => ({
@@ -3067,9 +3169,9 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       return {
         metrics: {
           totalRelationships: relationships.length,
-          activeClients: clients.totals.totalClients,
-          pipelineValue: pipeline.reduce((sum, lead) => sum + lead.value, 0),
-          outstandingValue: clients.totals.totalOutstanding + invoices.filter((invoice) => invoice.status !== "paid" && invoice.status !== "void").reduce((sum, invoice) => sum + invoice.total, 0)
+          activeClients: clients.items.filter((client) => client.status === "active").length,
+          pipelineValue: pipeline.filter((lead) => lead.pipelineStatus === "active").reduce((sum, lead) => sum + lead.value, 0),
+          outstandingValue: clients.totals.totalOutstanding
         },
         relationships,
         timeline: timeline.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -3095,6 +3197,14 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const now = new Date().toISOString();
       let clientName: string | undefined;
       const writes = [];
+
+      if (input.proposalId) {
+        const proposal = await requireProposal(env, workspaceId, input.proposalId);
+        if (proposal.status !== "accepted") throw new Error("Projects can only be created from accepted proposals.");
+        if (proposal.clientId && input.clientId && proposal.clientId !== input.clientId) {
+          throw new Error("The selected proposal belongs to a different client.");
+        }
+      }
 
       if (input.kind === "client_linked" && input.clientId) {
         const client = await requireClient(env, workspaceId, input.clientId);
@@ -3222,6 +3332,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return requireProject(env, workspaceId, projectId);
     },
 
@@ -3230,10 +3341,51 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const cached = getGrowthCached<ClientSummary>(cacheKey);
       if (cached) return cached;
 
-      const documents = await listDocuments(env, `workspaces/${workspaceId}/clients`);
+      const [documents, leadDocuments, proposalDocuments, invoiceDocuments, moneyDocuments] = await Promise.all([
+        listDocuments(env, `workspaces/${workspaceId}/clients`),
+        listDocuments(env, `workspaces/${workspaceId}/leads`),
+        listDocuments(env, `workspaces/${workspaceId}/proposals`),
+        listDocuments(env, `workspaces/${workspaceId}/invoices`),
+        listDocuments(env, `workspaces/${workspaceId}/moneyEntries`)
+      ]);
+      const legacyClientByLead = new Map(
+        leadDocuments
+          .map(leadFromDocument)
+          .filter((lead): lead is Lead & { clientId: string } => Boolean(lead.clientId))
+          .map((lead) => [lead.id, lead.clientId])
+      );
+      const acceptedByClient = new Map<string, number>();
+      for (const proposal of proposalDocuments.map(proposalFromDocument)) {
+        const resolvedClientId = proposal.clientId ?? (proposal.leadId ? legacyClientByLead.get(proposal.leadId) : undefined);
+        if (proposal.status === "accepted" && resolvedClientId) {
+          acceptedByClient.set(resolvedClientId, (acceptedByClient.get(resolvedClientId) ?? 0) + proposal.value);
+        }
+      }
+      const paidInvoicesByClient = new Map<string, number>();
+      for (const invoice of invoiceDocuments.map(invoiceFromDocument)) {
+        if (invoice.status === "paid" && invoice.clientId) {
+          paidInvoicesByClient.set(invoice.clientId, (paidInvoicesByClient.get(invoice.clientId) ?? 0) + invoice.total);
+        }
+      }
+      const paymentsByClient = new Map<string, number>();
+      for (const entry of moneyDocuments.map(moneyEntryFromDocument)) {
+        if ((entry.type === "payment" || entry.type === "income") && entry.clientId) {
+          paymentsByClient.set(entry.clientId, (paymentsByClient.get(entry.clientId) ?? 0) + entry.amount);
+        }
+      }
       const clients = documents
         .map(clientSummaryFromDocument)
         .filter((client) => client.status !== "archived")
+        .map((client) => {
+          const expected = acceptedByClient.get(client.id) ?? client.totalExpectedRevenue;
+          const paid = paymentsByClient.get(client.id) ?? paidInvoicesByClient.get(client.id) ?? client.totalPaid;
+          return {
+            ...client,
+            totalExpectedRevenue: expected,
+            totalPaid: paid,
+            totalOutstanding: Math.max(expected - paid, 0)
+          };
+        })
         .sort((a, b) => b.totalExpectedRevenue - a.totalExpectedRevenue);
       const currentMonth = new Date().toISOString().slice(0, 7);
       const spendSummary = await this.listSourceSpendSummary(workspaceId, currentMonth);
@@ -3283,6 +3435,39 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       };
     },
 
+    async getClientWorkspace(workspaceId, clientId): Promise<ClientWorkspace | null> {
+      const [clients, leads, proposals, contracts, projects, invoices, payments, meetingDocuments] = await Promise.all([
+        this.listClients(workspaceId),
+        this.listLeads(workspaceId),
+        this.listProposals(workspaceId),
+        this.listContracts(workspaceId),
+        this.listProjects(workspaceId),
+        this.listInvoices(workspaceId),
+        this.listMoneyEntries(workspaceId),
+        listMeetingDocuments(env, workspaceId)
+      ]);
+      const client = clients.items.find((item) => item.id === clientId);
+      if (!client) return null;
+      const clientLead = leads.find((lead) => lead.clientId === clientId);
+      const clientProposals = proposals.filter((proposal) => proposal.clientId === clientId || (clientLead ? proposal.leadId === clientLead.id : false));
+      const proposalIds = new Set(clientProposals.map((proposal) => proposal.id));
+      const clientProjects = projects.filter((project) => project.clientId === clientId || (project.proposalId ? proposalIds.has(project.proposalId) : false));
+      const projectIds = new Set(clientProjects.map((project) => project.id));
+      const clientInvoices = invoices.filter((invoice) => invoice.clientId === clientId || (invoice.proposalId ? proposalIds.has(invoice.proposalId) : false) || (invoice.projectId ? projectIds.has(invoice.projectId) : false));
+      const invoiceIds = new Set(clientInvoices.map((invoice) => invoice.id));
+
+      return {
+        client,
+        lead: clientLead,
+        proposals: clientProposals,
+        contracts: contracts.filter((contract) => contract.clientId === clientId || (contract.proposalId ? proposalIds.has(contract.proposalId) : false) || (contract.projectId ? projectIds.has(contract.projectId) : false)),
+        projects: clientProjects,
+        invoices: clientInvoices,
+        payments: payments.filter((entry) => entry.clientId === clientId || (entry.invoiceId ? invoiceIds.has(entry.invoiceId) : false)),
+        meetings: meetingDocuments.map(meetingFromDocument).filter((meeting) => meeting.clientId === clientId || projectIds.has(meeting.projectId))
+      };
+    },
+
     async createClient(workspaceId, userId, input) {
       const clientId = crypto.randomUUID();
       const now = new Date().toISOString();
@@ -3291,6 +3476,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         createWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, manualClientFields(workspaceId, clientId, userId, input, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return {
         ...(await requireClient(env, workspaceId, clientId)),
         sourceName: input.sourceName,
@@ -3378,6 +3564,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         createWrite(env, `workspaces/${workspaceId}/leadSources/${sourceId}`, sourceFields(workspaceId, sourceId, userId, input, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return {
         id: sourceId,
         ...input,
@@ -3394,6 +3581,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         patchWrite(env, `workspaces/${workspaceId}/leadSources/${sourceId}`, patchFields(input, userId, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       const updated = await getDocument(env, `workspaces/${workspaceId}/leadSources/${sourceId}`);
       if (!updated) {
         throw new Error(`Lead source ${sourceId} not found`);
@@ -3413,6 +3601,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireLeadSource(env, workspaceId, sourceId);
     },
 
@@ -3436,6 +3625,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         )
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return {
         id: planId,
         sourceId,
@@ -3457,6 +3647,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         )
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireSpendPlan(env, workspaceId, sourceId, planId);
     },
 
@@ -3471,6 +3662,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireSpendPlan(env, workspaceId, sourceId, planId);
     },
 
@@ -3690,6 +3882,8 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const proposalId = crypto.randomUUID();
       const now = new Date().toISOString();
       const lead = input.leadId ? await requireLead(env, workspaceId, input.leadId) : null;
+      const normalizedLineItems = normalizeProposalLineItems(input.lineItems);
+      const lineItemValue = commercialLineTotal(normalizedLineItems);
       const proposal: Proposal = {
         id: proposalId,
         leadId: input.leadId,
@@ -3702,7 +3896,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         sourceName: input.sourceName ?? lead?.sourceName,
         sourceCostType: input.sourceCostType ?? lead?.sourceCostType,
         currency: input.currency ?? lead?.currency ?? "INR",
-        value: input.value > 0 ? input.value : lead?.value ?? 0,
+        value: lineItemValue > 0 ? lineItemValue : input.value > 0 ? input.value : lead?.value ?? 0,
         scope: input.scope ?? lead?.notes,
         timeline: input.timeline,
         terms: input.terms,
@@ -3717,7 +3911,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         questions: input.questions ?? [],
         creatorName: input.creatorName,
         creatorCentraleeId: input.creatorCentraleeId,
-        lineItems: normalizeProposalLineItems(input.lineItems),
+        lineItems: normalizedLineItems,
         publicToken: crypto.randomUUID(),
         conversionTaskStatus: input.conversionTaskStatus ?? "none",
         createdAt: now,
@@ -3730,57 +3924,121 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           createdBy: { stringValue: userId }
         })
       ]);
-
+      invalidateGrowthCache(workspaceId);
       return requireProposal(env, workspaceId, proposalId);
     },
 
     async updateProposal(workspaceId, proposalId, userId, input) {
       const existing = await requireProposal(env, workspaceId, proposalId);
+      if (existing.status === "accepted") {
+        const allowedAfterAcceptance = new Set(["conversionTaskStatus", "conversionSelection"]);
+        const attemptedCommercialChange = Object.keys(input).some((key) => !allowedAfterAcceptance.has(key));
+        if (attemptedCommercialChange) {
+          throw new Error("Accepted proposal terms are frozen. Create a revised proposal instead of changing the signed record.");
+        }
+      }
       const now = new Date().toISOString();
       const nextStatus = input.status ?? existing.status;
       const acceptedNow = nextStatus === "accepted" && existing.status !== "accepted";
       const declinedNow = nextStatus === "declined" && existing.status !== "declined";
+      const nextLineItems = input.lineItems ? normalizeProposalLineItems(input.lineItems) : existing.lineItems;
+      const acceptedLineTotal = commercialLineTotal(nextLineItems);
       const next: Proposal = {
         ...existing,
         ...input,
         status: nextStatus,
-        lineItems: input.lineItems ? normalizeProposalLineItems(input.lineItems) : existing.lineItems,
+        value: acceptedNow && acceptedLineTotal > 0 ? acceptedLineTotal : input.value ?? existing.value,
+        lineItems: nextLineItems,
         acceptedAt: acceptedNow ? now : existing.acceptedAt,
         declinedAt: declinedNow ? now : existing.declinedAt,
         conversionTaskStatus: acceptedNow ? "open" : input.conversionTaskStatus ?? existing.conversionTaskStatus,
         conversionSelection: input.conversionSelection ?? existing.conversionSelection,
         updatedAt: now
       };
-      const writes: unknown[] = [
-        patchWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`, proposalFields(workspaceId, proposalId, userId, next, now))
-      ];
+      const writes: unknown[] = [];
 
-      if (acceptedNow && existing.leadId) {
-        const lead = await requireLead(env, workspaceId, existing.leadId);
+      if (acceptedNow) {
+        const lead = existing.leadId ? await requireLead(env, workspaceId, existing.leadId) : null;
+        const clientId = existing.clientId ?? lead?.clientId ?? (lead ? `lead_${lead.id}` : undefined);
 
-        if (!["closed", "lost", "archived"].includes(lead.leadStatus)) {
-          writes.push(
-            patchWrite(env, `workspaces/${workspaceId}/leads/${existing.leadId}`, {
-              leadStatus: { stringValue: "proposal_sent" },
-              ...(lead.pipelineStatus !== "not_started" ? { pipelineStage: { stringValue: "proposal" } } : {}),
-              updatedAt: { stringValue: now },
-              updatedBy: { stringValue: userId }
-            })
+        if (clientId) {
+          next.clientId = clientId;
+          const [clientDocument, proposalDocuments, leadDocuments] = await Promise.all([
+            getDocument(env, `workspaces/${workspaceId}/clients/${clientId}`),
+            listDocuments(env, `workspaces/${workspaceId}/proposals`),
+            listDocuments(env, `workspaces/${workspaceId}/leads`)
+          ]);
+          const acceptedLeadClientIds = new Map(
+            leadDocuments.map(leadFromDocument).map((item) => [item.id, item.clientId])
           );
+          const otherAcceptedValue = proposalDocuments
+            .map(proposalFromDocument)
+            .filter((proposal) => proposal.id !== proposalId && proposal.status === "accepted" && (proposal.clientId ?? (proposal.leadId ? acceptedLeadClientIds.get(proposal.leadId) : undefined)) === clientId)
+            .reduce((sum, proposal) => sum + proposal.value, 0);
+          const contractedValue = otherAcceptedValue + next.value;
+          const paidValue = readNumber(clientDocument?.fields, "totalPaid") ?? 0;
+
+          if (clientDocument) {
+            writes.push(
+              patchWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, {
+                status: { stringValue: "active" },
+                totalExpectedRevenue: numberValue(contractedValue),
+                totalOutstanding: numberValue(Math.max(contractedValue - paidValue, 0)),
+                updatedAt: { stringValue: now },
+                updatedBy: { stringValue: userId }
+              })
+            );
+          } else if (lead) {
+            writes.push(
+              createWrite(
+                env,
+                `workspaces/${workspaceId}/clients/${clientId}`,
+                clientFields(workspaceId, clientId, userId, lead, now, { status: "active", expectedRevenue: contractedValue })
+              )
+            );
+          }
+
+          if (lead) {
+            writes.push(
+              patchWrite(env, `workspaces/${workspaceId}/leads/${lead.id}`, {
+                clientId: { stringValue: clientId },
+                leadStatus: { stringValue: "closed" },
+                pipelineStatus: { stringValue: "won" },
+                pipelineStage: { stringValue: "won" },
+                value: numberValue(next.value),
+                currency: { stringValue: next.currency },
+                enteredPipelineAt: { stringValue: lead.enteredPipelineAt ?? now },
+                wonAt: { stringValue: lead.wonAt ?? now },
+                updatedAt: { stringValue: now },
+                updatedBy: { stringValue: userId }
+              })
+            );
+          }
         }
       }
 
+      writes.unshift(
+        patchWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`, proposalFields(workspaceId, proposalId, userId, next, now))
+      );
+
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return requireProposal(env, workspaceId, proposalId);
     },
 
     async deleteProposal(workspaceId, proposalId, userId) {
       const existing = await requireProposal(env, workspaceId, proposalId);
-      const writes: unknown[] = [
-        deleteWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`)
-      ];
+      const now = new Date().toISOString();
+      const writes: unknown[] = existing.status === "accepted"
+        ? [patchWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`, {
+            status: { stringValue: "archived" },
+            updatedAt: { stringValue: now },
+            updatedBy: { stringValue: userId }
+          })]
+        : [deleteWrite(env, `workspaces/${workspaceId}/proposals/${proposalId}`)];
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return existing as any;
     },
 
@@ -3794,6 +4052,18 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const now = new Date().toISOString();
       const writes: any[] = [];
       let projectId = existing.projectId || "";
+      const [existingContracts, existingInvoices] = await Promise.all([
+        listDocuments(env, `workspaces/${workspaceId}/contracts`).then((documents) =>
+          documents.map(contractFromDocument).filter((contract) => contract.proposalId === proposalId && contract.status !== "voided")
+        ),
+        listDocuments(env, `workspaces/${workspaceId}/invoices`).then((documents) =>
+          documents.map(invoiceFromDocument).filter((invoice) => invoice.proposalId === proposalId && invoice.status !== "void")
+        )
+      ]);
+      let contractId = existingContracts[0]?.id ?? "";
+      let invoiceId = existingInvoices[0]?.id ?? "";
+      const shouldCreateContract = input.contract && !contractId;
+      if (shouldCreateContract) contractId = crypto.randomUUID();
 
       // 1. Create Active Project
       if (input.project && !projectId) {
@@ -3801,11 +4071,18 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         const projectPayload = {
           name: existing.title,
           clientId: existing.clientId || undefined,
+          proposalId: existing.id,
+          contractId: contractId || undefined,
           kind: existing.clientId ? ("client_linked" as const) : ("standalone" as const),
           worth: existing.value,
           currency: existing.currency,
           estimatedHours: 0,
-          tasks: []
+          description: [existing.scope, existing.timeline ? `Timeline: ${existing.timeline}` : "", existing.clientResponsibilities ? `Client responsibilities: ${existing.clientResponsibilities}` : ""].filter(Boolean).join("\n\n"),
+          tasks: (existing.lineItems.length ? existing.lineItems : [{ description: existing.title }]).map((item) => ({
+            title: item.description,
+            estimatedHours: 0,
+            subtasks: []
+          }))
         };
         
         writes.push(
@@ -3831,14 +4108,13 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       // 2. Prepare Legal Contract
-      if (input.contract) {
-        const contractId = crypto.randomUUID();
+      if (shouldCreateContract) {
         const createdEvent = await auditEvent("created", undefined, {
           occurredAt: now,
           actorName: userId,
           metadata: {
             templateId: "general_service",
-            linkedMode: "project"
+            linkedMode: projectId ? "project" : "proposal"
           }
         });
         
@@ -3847,16 +4123,37 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           title: `Agreement: ${existing.title}`,
           status: "draft" as const,
           templateId: "general_service" as const,
-          linkedMode: "project" as const,
+          linkedMode: projectId ? "project" as const : "proposal" as const,
           clientId: existing.clientId || undefined,
+          proposalId: existing.id,
           projectId: projectId || undefined,
           invoiceId: undefined,
-          content: existing.scope || "Service contract details will go here...",
+          content: [
+            `SERVICE AGREEMENT · ${existing.title}`,
+            `Engagement: ${existing.engagementType === "monthly_retainer" ? "Monthly retainer" : "One-time project"}`,
+            `Agreed value: ${existing.currency} ${existing.value.toLocaleString()}`,
+            "",
+            "SCOPE AND DELIVERABLES",
+            existing.scope || "As listed in the accepted proposal.",
+            "",
+            ...existing.lineItems.map((item) => `• ${item.description} — ${item.quantity} × ${existing.currency} ${item.unitPrice.toLocaleString()} = ${existing.currency} ${item.total.toLocaleString()}`),
+            "",
+            `TIMELINE\n${existing.timeline || "To be confirmed at kickoff."}`,
+            `PAYMENT TERMS\n${existing.terms || "As agreed in the accepted proposal."}`,
+            existing.clientResponsibilities ? `CLIENT RESPONSIBILITIES\n${existing.clientResponsibilities}` : "",
+            existing.revisionPolicy ? `REVISIONS AND CHANGES\n${existing.revisionPolicy}` : "",
+            existing.cancellationTerms ? `CANCELLATION\n${existing.cancellationTerms}` : ""
+          ].filter(Boolean).join("\n\n"),
           frozenContent: undefined,
           contentHash: undefined,
           recipientName: existing.contactName || undefined,
           recipientEmail: existing.contactEmail || undefined,
-          linkedSnapshot: {},
+          linkedSnapshot: {
+            clientName: existing.contactName,
+            projectName: existing.title,
+            invoiceTotal: existing.value,
+            currency: existing.currency
+          },
           signingTokenHash: undefined,
           signingToken: undefined,
           signingTokenExpiresAt: undefined,
@@ -3882,20 +4179,33 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
 
       // 3. Generate Deposit Invoice
-      if (input.invoice) {
-        const invoiceId = crypto.randomUUID();
-        const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        const lineItems = existing.lineItems.map(item => ({
+      if (input.invoice && !invoiceId) {
+        invoiceId = crypto.randomUUID();
+        const issueDate = now.slice(0, 10);
+        const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const proposalLineItems = existing.lineItems.length ? existing.lineItems : [{
+          id: `proposal_value_${existing.id}`,
+          description: existing.title,
+          quantity: 1,
+          unitPrice: existing.value,
+          total: existing.value
+        }];
+        const lineItems = proposalLineItems.map(item => ({
           description: item.description,
           quantity: item.quantity,
           unitPrice: item.unitPrice,
-          total: item.total
+          total: item.total,
+          sourceProposalLineItemId: item.id
         }));
 
         const invoiceInput = {
           status: "draft" as const,
+          linkedMode: projectId ? "project" as const : "proposal" as const,
           clientId: existing.clientId || undefined,
+          proposalId: existing.id,
           projectId: projectId || undefined,
+          contractId: contractId || undefined,
+          issueDate,
           recipientSnapshot: {
             name: existing.contactName || "",
             email: existing.contactEmail || "",
@@ -3904,6 +4214,9 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           lineItems,
           paymentMethodsSnapshot: [],
           selectedPaymentMethodIds: [],
+          subtotal: existing.value,
+          taxTotal: 0,
+          discountTotal: 0,
           total: existing.value,
           currency: existing.currency,
           dueDate,
@@ -3924,10 +4237,15 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         }
       }
 
+      const conversionSelection = {
+        project: existing.conversionSelection?.project || input.project,
+        contract: existing.conversionSelection?.contract || input.contract,
+        invoice: existing.conversionSelection?.invoice || input.invoice
+      };
       const next: Proposal = {
         ...existing,
-        conversionTaskStatus: "completed",
-        conversionSelection: input,
+        conversionTaskStatus: conversionIsComplete(conversionSelection) ? "completed" : "open",
+        conversionSelection,
         projectId: projectId || undefined,
         updatedAt: now
       };
@@ -3937,6 +4255,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
 
       return requireProposal(env, workspaceId, proposalId);
     },
@@ -3949,6 +4268,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         createWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, leadFields(workspaceId, leadId, userId, input, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return {
         id: leadId,
         ...input,
@@ -3969,6 +4289,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, patchFields(input, userId, now))
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireLead(env, workspaceId, leadId);
     },
 
@@ -3983,22 +4304,38 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         })
       ]);
 
+      invalidateGrowthCache(workspaceId);
       return requireLead(env, workspaceId, leadId);
     },
 
     async promoteLeadToPipeline(workspaceId, leadId, userId) {
+      const lead = await requireLead(env, workspaceId, leadId);
       const now = new Date().toISOString();
-
-      await commit(env, [
+      const clientId = lead.clientId ?? `lead_${lead.id}`;
+      const clientDocument = await getDocument(env, `workspaces/${workspaceId}/clients/${clientId}`);
+      const writes: unknown[] = [
         patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, {
+          clientId: { stringValue: clientId },
           pipelineStatus: { stringValue: "active" },
           pipelineStage: { stringValue: "new" },
-          enteredPipelineAt: { stringValue: now },
+          enteredPipelineAt: { stringValue: lead.enteredPipelineAt ?? now },
           updatedAt: { stringValue: now },
           updatedBy: { stringValue: userId }
         })
-      ]);
+      ];
 
+      if (!clientDocument) {
+        writes.push(
+          createWrite(
+            env,
+            `workspaces/${workspaceId}/clients/${clientId}`,
+            clientFields(workspaceId, clientId, userId, lead, now, { status: "lead" })
+          )
+        );
+      }
+
+      await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
       return requireLead(env, workspaceId, leadId);
     },
 
@@ -4022,14 +4359,35 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const nextStatus =
         input.pipelineStatus ?? (input.pipelineStage === "won" ? "won" : input.pipelineStage === "lost" ? "lost" : "active");
       const nextWonAt = nextStatus === "won" ? existing.wonAt ?? now : existing.wonAt ?? null;
-
-      await commit(env, [
+      const clientId = existing.clientId ?? `lead_${existing.id}`;
+      const clientDocument = nextStatus === "won"
+        ? await getDocument(env, `workspaces/${workspaceId}/clients/${clientId}`)
+        : null;
+      const writes: unknown[] = [
         patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, {
           ...patchFields(input, userId, now),
+          ...(nextStatus === "won" ? {
+            clientId: { stringValue: clientId },
+            leadStatus: { stringValue: "closed" }
+          } : {}),
           pipelineStatus: { stringValue: nextStatus },
           wonAt: stringValue(nextWonAt)
         })
-      ]);
+      ];
+
+      if (nextStatus === "won") {
+        writes.push(clientDocument
+          ? patchWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, {
+              status: { stringValue: "active" },
+              updatedAt: { stringValue: now },
+              updatedBy: { stringValue: userId }
+            })
+          : createWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, clientFields(workspaceId, clientId, userId, existing, now, { status: "active" }))
+        );
+      }
+
+      await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
 
       return requireLead(env, workspaceId, leadId);
     },
@@ -4038,18 +4396,42 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const lead = await requireLead(env, workspaceId, leadId);
 
       if (lead.clientId) {
+        const now = new Date().toISOString();
+        await commit(env, [
+          patchWrite(env, `workspaces/${workspaceId}/clients/${lead.clientId}`, {
+            status: { stringValue: "active" },
+            updatedAt: { stringValue: now },
+            updatedBy: { stringValue: userId }
+          }),
+          patchWrite(env, `workspaces/${workspaceId}/leads/${lead.id}`, {
+            leadStatus: { stringValue: "closed" },
+            pipelineStatus: { stringValue: "won" },
+            pipelineStage: { stringValue: "won" },
+            wonAt: { stringValue: lead.wonAt ?? now },
+            updatedAt: { stringValue: now },
+            updatedBy: { stringValue: userId }
+          })
+        ]);
+        invalidateGrowthCache(workspaceId);
         return {
-          lead,
+          lead: await requireLead(env, workspaceId, lead.id),
           client: await requireClient(env, workspaceId, lead.clientId)
         };
       }
 
-      const clientId = crypto.randomUUID();
+      const clientId = `lead_${lead.id}`;
       const now = new Date().toISOString();
       const enteredPipelineAt = lead.enteredPipelineAt ?? now;
+      const clientDocument = await getDocument(env, `workspaces/${workspaceId}/clients/${clientId}`);
 
       await commit(env, [
-        createWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, clientFields(workspaceId, clientId, userId, lead, now)),
+        clientDocument
+          ? patchWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, {
+              status: { stringValue: "active" },
+              updatedAt: { stringValue: now },
+              updatedBy: { stringValue: userId }
+            })
+          : createWrite(env, `workspaces/${workspaceId}/clients/${clientId}`, clientFields(workspaceId, clientId, userId, lead, now)),
         patchWrite(env, `workspaces/${workspaceId}/leads/${leadId}`, {
           clientId: { stringValue: clientId },
           leadStatus: { stringValue: "closed" },
@@ -4061,7 +4443,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           updatedBy: { stringValue: userId }
         })
       ]);
-
+      invalidateGrowthCache(workspaceId);
       return {
         lead: await requireLead(env, workspaceId, leadId),
         client: await requireClient(env, workspaceId, clientId)

@@ -9,6 +9,7 @@ import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Spark
 import { freelancerTypeLabels, freelancerTypes, type FreelancerType } from "@centralee/shared";
 import { linkGoogleAccount, unlinkGoogleAccount, switchGoogleAccount, requestEmailChange } from "../auth/authActions";
 import { Button } from "../components/ui/button";
+import { sanitizePersonNameInput } from "../lib/inputValidation";
 
 const genderOptions = [
   { value: "male", label: "Male" },
@@ -331,7 +332,8 @@ export function AccountPage() {
                   <label className="text-xs font-semibold text-foreground mb-1 block">Full Name</label>
                   <input
                     value={name}
-                    onChange={(e) => setName(e.target.value.replace(/[^a-zA-Z\s]/g, ""))}
+                    onChange={(e) => setName(sanitizePersonNameInput(e.target.value))}
+                    minLength={2}
                     placeholder="e.g. Aarav Sharma"
                     required
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"

@@ -13,6 +13,7 @@ import {
 import { apiPost } from "../../lib/apiClient";
 import { firebaseAuth } from "../../lib/firebase";
 import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
+import { sanitizePersonNameInput } from "../../lib/inputValidation";
 
 const compliments = [
   "Good to meet you.",
@@ -179,10 +180,11 @@ export function ProfileOnboardingPage() {
             id="profile-name"
             onBlur={handleNameBlur}
             onChange={(event) => {
-              setName(event.target.value.replace(/[^a-zA-Z\s]/g, ""));
+              setName(sanitizePersonNameInput(event.target.value));
               setShowCompliment(false);
               setError("");
             }}
+            minLength={2}
             placeholder="Aarav Sharma"
             required
             value={name}

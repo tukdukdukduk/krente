@@ -35,7 +35,8 @@ import {
   Zap,
   Tag,
   Calendar,
-  Layers
+  Layers,
+  LoaderCircle
 } from "lucide-react";
 
 const PIPELINE_PAGE_SNAPSHOT_NAME = "pipeline-page-v2";
@@ -133,6 +134,7 @@ export function PipelinePage() {
   const [pageError, setPageError] = useState("");
   const [sourceError, setSourceError] = useState("");
   const [spendError, setSpendError] = useState("");
+  const [isSavingSource, setIsSavingSource] = useState(false);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorMode, setEditorMode] = useState<EditorMode>("create");
@@ -265,10 +267,11 @@ export function PipelinePage() {
 
   async function createSource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) return;
+    if (!token || isSavingSource) return;
 
     setSourceError("");
     setSpendError("");
+    setIsSavingSource(true);
     try {
       const created = await apiPost<LeadSource>(
         "/v1/lead-sources",
@@ -304,13 +307,16 @@ export function PipelinePage() {
       } else {
         setSourceError(message);
       }
+    } finally {
+      setIsSavingSource(false);
     }
   }
 
   async function saveSource() {
-    if (!token || !selectedSource) return;
+    if (!token || !selectedSource || isSavingSource) return;
 
     setSourceError("");
+    setIsSavingSource(true);
     try {
       await apiPatch<LeadSource>(
         `/v1/lead-sources/${selectedSource.id}`,
@@ -325,6 +331,8 @@ export function PipelinePage() {
       setEditorOpen(false);
     } catch (err) {
       setSourceError(err instanceof Error ? err.message : "Could not update source.");
+    } finally {
+      setIsSavingSource(false);
     }
   }
 
@@ -750,9 +758,10 @@ export function PipelinePage() {
                 </button>
                 <button
                   type="submit"
+                  disabled={isSavingSource}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary/90"
                 >
-                  <Plus className="h-4 w-4" /> Save Source
+                  {isSavingSource ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {isSavingSource ? "Saving…" : "Save Source"}
                 </button>
               </div>
             </form>
@@ -805,9 +814,11 @@ export function PipelinePage() {
                   <button
                     type="button"
                     onClick={saveSource}
-                    className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90"
+                    disabled={isSavingSource}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-60"
                   >
-                    Save Source Details
+                    {isSavingSource ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+                    {isSavingSource ? "Saving…" : "Save Source Details"}
                   </button>
 
                   {selectedSource && (

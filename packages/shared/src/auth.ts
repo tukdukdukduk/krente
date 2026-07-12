@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+const profileNameSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(100)
+  .regex(/^[\p{L}\p{M}.'’ -]+$/u, "Use letters, spaces, apostrophes, periods, or hyphens only.");
+
 export const freelancerTypes = [
   "web_developer",
   "backend_developer",
@@ -74,7 +81,7 @@ export const authEmailLinkRequestSchema = z.object({
 });
 
 export const onboardingProfileSchema = z.object({
-  name: z.string().trim().min(1),
+  name: profileNameSchema,
   gender: z.string().trim().max(80).optional(),
   dob: z.string().trim().max(40).optional()
 });
@@ -92,7 +99,7 @@ export const onboardingCompleteSchema = z.object({
 });
 
 export const updateProfileSchema = z.object({
-  name: z.string().trim().min(1).optional(),
+  name: profileNameSchema.optional(),
   gender: z.string().trim().max(80).optional(),
   dob: z.string().trim().max(40).optional(),
   freelancerType: freelancerTypeSchema.optional(),

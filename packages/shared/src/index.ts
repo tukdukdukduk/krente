@@ -2,6 +2,30 @@ import { z } from "zod";
 
 export * from "./auth";
 
+const personNameInputSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(100)
+  .regex(/^[\p{L}\p{M}.'’ -]+$/u, "Use letters, spaces, apostrophes, periods, or hyphens only.");
+
+const emailInputSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email()
+  .refine((value) => value.split("@")[1]?.includes("."), "Enter a complete email address.");
+
+const phoneInputSchema = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9\s().-]+$/, "Use numbers and standard phone formatting only.")
+  .refine((value) => {
+    const digits = value.replace(/\D/g, "");
+    return digits.length >= 7 && digits.length <= 15 && !/^(0+|1+)$/.test(digits);
+  }, "Enter a valid phone number.")
+  .transform((value) => `${value.startsWith("+") ? "+" : ""}${value.replace(/\D/g, "")}`);
+
 export const requestIdSchema = z.string().min(1);
 
 export const apiSuccessSchema = <T extends z.ZodTypeAny>(data: T) =>
@@ -30,10 +54,10 @@ export const clientSchema = z.object({
 });
 
 export const createClientSchema = z.object({
-  name: z.string().trim().min(1),
+  name: personNameInputSchema,
   companyName: z.string().trim().min(1).optional(),
-  email: z.string().trim().email().optional(),
-  phone: z.string().trim().min(1).optional(),
+  email: emailInputSchema.optional(),
+  phone: phoneInputSchema.optional(),
   sourceName: z.string().trim().min(1).default("Manual"),
   sourceCostType: z.enum(["free", "paid", "mixed"]).default("free"),
   acquisitionCost: z.number().nonnegative().default(0),
@@ -50,13 +74,13 @@ export const projectTaskStatusSchema = z.enum(["todo", "in_progress", "done"]);
 export const projectStatusSchema = z.enum(["new", "active", "on_hold", "completed", "archived"]);
 export const projectKindSchema = z.enum(["client_linked", "standalone"]);
 export const invoiceStatusSchema = z.enum(["draft", "sent", "paid", "overdue", "void"]);
-export const invoiceLinkedModeSchema = z.enum(["standalone", "project", "contract", "project_and_contract"]);
+export const invoiceLinkedModeSchema = z.enum(["standalone", "proposal", "project", "contract", "project_and_contract"]);
 export const paymentMethodTypeSchema = z.enum(["bank_transfer", "upi", "paypal", "card", "cash", "other"]);
 export const proposalStatusSchema = z.enum(["draft", "sent", "accepted", "declined", "archived"]);
 export const proposalConversionTaskStatusSchema = z.enum(["none", "open", "completed"]);
 export const contractStatusSchema = z.enum(["draft", "ready_to_send", "sent", "viewed", "signed", "voided"]);
 export const contractTemplateIdSchema = z.enum(["general_service", "statement_of_work", "retainer", "nda"]);
-export const contractLinkedModeSchema = z.enum(["standalone", "project", "invoice", "project_and_invoice"]);
+export const contractLinkedModeSchema = z.enum(["standalone", "proposal", "project", "invoice", "project_and_invoice"]);
 export const contractAuditEventTypeSchema = z.enum(["created", "updated", "sent", "viewed", "signed_by_sender", "signed", "voided"]);
 export const moneyEntryTypeSchema = z.enum(["income", "payment", "expense", "tax", "write_off", "adjustment"]);
 export const accountingAccountTypeSchema = z.enum(["asset", "liability", "equity", "income", "expense"]);
@@ -228,9 +252,9 @@ export const leadSchema = z.object({
 
 export const createLeadSchema = z.object({
   title: z.string().trim().min(1),
-  contactName: z.string().trim().min(1).optional(),
-  email: z.string().trim().email().optional(),
-  phone: z.string().trim().min(1).optional(),
+  contactName: personNameInputSchema.optional(),
+  email: emailInputSchema.optional(),
+  phone: phoneInputSchema.optional(),
   sourceId: z.string().trim().min(1).optional(),
   sourceName: z.string().trim().min(1),
   sourceCostType: leadSourceCostTypeSchema,
@@ -319,6 +343,8 @@ export const projectSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   clientId: z.string().optional(),
+  proposalId: z.string().optional(),
+  contractId: z.string().optional(),
   clientName: z.string().optional(),
   kind: projectKindSchema.default("standalone"),
   worth: z.number().nonnegative().default(0),
@@ -337,6 +363,8 @@ export const projectSchema = z.object({
 const projectInputSchema = z.object({
   name: z.string().trim().min(1),
   clientId: z.string().trim().min(1).optional(),
+  proposalId: z.string().trim().min(1).optional(),
+  contractId: z.string().trim().min(1).optional(),
   kind: projectKindSchema.default("standalone"),
   worth: z.number().nonnegative().default(0),
   currency: z.string().trim().length(3).default("INR"),
@@ -425,7 +453,8 @@ export const invoiceLineItemSchema = z.object({
   description: z.string().trim().min(1),
   quantity: z.number().positive(),
   unitPrice: z.number().nonnegative(),
-  total: z.number().nonnegative()
+  total: z.number().nonnegative(),
+  sourceProposalLineItemId: z.string().min(1).optional()
 });
 
 export const createInvoiceLineItemSchema = invoiceLineItemSchema.omit({ id: true }).extend({
@@ -512,6 +541,10 @@ export const createProposalSchema = proposalSchema.omit({
   createdAt: true,
   updatedAt: true
 }).extend({
+  contactName: personNameInputSchema.optional(),
+  contactEmail: emailInputSchema.optional(),
+  contactPhone: phoneInputSchema.optional(),
+  creatorName: personNameInputSchema.optional(),
   status: proposalStatusSchema.default("draft"),
   lineItems: z.array(createProposalLineItemSchema).default([]),
   conversionTaskStatus: proposalConversionTaskStatusSchema.default("none")
@@ -527,6 +560,12 @@ export const updateProposalSchema = createProposalSchema.partial().extend({
   signedAt: z.string().optional(),
   typedSignature: z.string().optional(),
   signatureIp: z.string().optional()
+});
+
+export const publicProposalSignatureSchema = z.object({
+  signerName: personNameInputSchema,
+  signerEmail: emailInputSchema,
+  typedSignature: personNameInputSchema
 });
 
 export const invoiceDefaultsSnapshotSchema = z.object({
@@ -554,7 +593,11 @@ export const invoiceSettingsSchema = z.object({
   meetingAvailability: z.array(meetingAvailabilityWindowSchema).default([])
 });
 
-export const updateInvoiceSettingsSchema = invoiceSettingsSchema.partial();
+export const updateInvoiceSettingsSchema = invoiceSettingsSchema.partial().extend({
+  contactName: z.union([personNameInputSchema, z.literal("")]).optional(),
+  email: z.union([emailInputSchema, z.literal("")]).optional(),
+  phone: z.union([phoneInputSchema, z.literal("")]).optional()
+});
 
 export const meetingNotificationSchema = z.object({
   id: z.string().min(1),
@@ -586,8 +629,8 @@ export const platformNotificationSchema = z.object({
 
 export const createMeetingRequestSchema = z
   .object({
-    clientName: z.string().trim().min(1),
-    clientEmail: z.string().trim().email(),
+    clientName: personNameInputSchema,
+    clientEmail: emailInputSchema,
     requestedStartAt: z.string().datetime(),
     requestedEndAt: z.string().datetime(),
     requestedTimezone: z.string().trim().min(1)
@@ -639,6 +682,7 @@ export const invoiceSchema = z.object({
   paymentParts: z.array(paymentPartSchema).default([]),
   linkedMode: invoiceLinkedModeSchema.default("standalone"),
   clientId: z.string().min(1).optional(),
+  proposalId: z.string().min(1).optional(),
   projectId: z.string().min(1).optional(),
   contractId: z.string().min(1).optional(),
   issueDate: dateStringSchema,
@@ -670,6 +714,15 @@ export const createInvoiceSchema = invoiceSchema.omit({
   sentAt: true,
   paidAt: true
 }).extend({
+  recipientSnapshot: invoicePartySchema.extend({
+    name: personNameInputSchema,
+    email: emailInputSchema.optional(),
+    phone: phoneInputSchema.optional()
+  }),
+  senderSnapshot: invoicePartySchema.extend({
+    email: emailInputSchema.optional(),
+    phone: phoneInputSchema.optional()
+  }),
   invoiceNumber: z.string().min(1).optional(),
   status: invoiceStatusSchema.default("draft"),
   lineItems: z.array(createInvoiceLineItemSchema).default([])
@@ -721,6 +774,7 @@ export const contractSchema = z.object({
   templateId: contractTemplateIdSchema,
   linkedMode: contractLinkedModeSchema.default("standalone"),
   clientId: z.string().min(1).optional(),
+  proposalId: z.string().min(1).optional(),
   projectId: z.string().min(1).optional(),
   invoiceId: z.string().min(1).optional(),
   content: z.string().min(1),
@@ -764,6 +818,8 @@ export const createContractSchema = contractSchema.omit({
   createdAt: true,
   updatedAt: true
 }).extend({
+  recipientName: personNameInputSchema.optional(),
+  recipientEmail: emailInputSchema.optional(),
   status: contractStatusSchema.default("draft")
 });
 
@@ -787,9 +843,9 @@ export const publicContractSigningSchema = z.object({
 
 export const senderContractSigningSchema = z
   .object({
-    signerName: z.string().trim().min(1),
-    signerEmail: z.string().trim().email(),
-    typedSignature: z.string().trim().min(1),
+    signerName: personNameInputSchema,
+    signerEmail: emailInputSchema,
+    typedSignature: personNameInputSchema,
     drawnSignatureBase64: z.string().optional(),
     deviceFingerprint: z.string().optional(),
     consentAccepted: z.boolean()
@@ -805,9 +861,9 @@ export const senderContractSigningSchema = z
 
 export const publicContractSignatureSchema = z
   .object({
-    signerName: z.string().trim().min(1),
-    signerEmail: z.string().trim().email(),
-    typedSignature: z.string().trim().min(1),
+    signerName: personNameInputSchema,
+    signerEmail: emailInputSchema,
+    typedSignature: personNameInputSchema,
     drawnSignatureBase64: z.string().optional(),
     deviceFingerprint: z.string().optional(),
     consentAccepted: z.boolean()
@@ -927,6 +983,8 @@ export const moneySummarySchema = z.object({
 
 export const crmRelationshipSchema = z.object({
   id: z.string().min(1),
+  leadId: z.string().min(1).optional(),
+  clientId: z.string().min(1).optional(),
   kind: z.enum(["lead", "pipeline", "client"]),
   name: z.string().min(1),
   sourceName: z.string().optional(),
@@ -967,6 +1025,17 @@ export const crmSummarySchema = z.object({
   }),
   relationships: z.array(crmRelationshipSchema),
   timeline: z.array(crmTimelineEventSchema)
+});
+
+export const clientWorkspaceSchema = z.object({
+  client: clientSummaryItemSchema,
+  lead: leadSchema.optional(),
+  proposals: z.array(proposalSchema),
+  contracts: z.array(contractSchema),
+  projects: z.array(projectSchema),
+  invoices: z.array(invoiceSchema),
+  payments: z.array(moneyEntrySchema),
+  meetings: z.array(meetingNotificationSchema)
 });
 
 export const dashboardEventSchema = z.object({
@@ -1099,4 +1168,5 @@ export type MoneySummary = z.infer<typeof moneySummarySchema>;
 export type CrmRelationship = z.infer<typeof crmRelationshipSchema>;
 export type CrmTimelineEvent = z.infer<typeof crmTimelineEventSchema>;
 export type CrmSummary = z.infer<typeof crmSummarySchema>;
+export type ClientWorkspace = z.infer<typeof clientWorkspaceSchema>;
 export type ImageKitSignatureRequest = z.infer<typeof imageKitSignatureRequestSchema>;

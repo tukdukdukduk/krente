@@ -13,6 +13,7 @@ import {
 import { Button } from "../components/ui/button";
 import { apiGet, apiPost, apiDelete, apiPatch } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { sanitizePersonNameInput, sanitizePhoneInput } from "../lib/inputValidation";
 import {
   Users,
   DollarSign,
@@ -286,14 +287,14 @@ export function ClientsPage() {
     setIsComposerOpen(true);
   }
 
-  async function deleteClient(id: string) {
+  async function archiveClient(id: string) {
     if (!token) return;
-    if (!window.confirm("Are you sure you want to delete this client?")) return;
+    if (!window.confirm("Archive this client? Their history will be preserved.")) return;
     try {
       await apiDelete(`/v1/clients/${id}`, token);
       await loadData(token);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete client.");
+      setError(err instanceof Error ? err.message : "Could not archive client.");
     }
   }
 
@@ -642,20 +643,20 @@ export function ClientsPage() {
 
                         {/* Actions */}
                         <td className="px-5 py-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex min-w-[176px] items-center justify-end gap-2">
                             <button
                               onClick={() => openComposer(client)}
-                              className="p-2 text-muted-foreground hover:text-primary transition-colors bg-muted/30 hover:bg-muted/80 rounded-lg"
-                              title="Edit Client"
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                              aria-label={`Edit ${client.name}`}
                             >
-                              <Edit3 className="h-4 w-4" />
+                              <Edit3 className="h-4 w-4" /> Edit
                             </button>
                             <button
-                              onClick={() => deleteClient(client.id)}
-                              className="p-2 text-muted-foreground hover:text-rose-500 transition-colors bg-muted/30 hover:bg-rose-500/10 rounded-lg"
-                              title="Delete Client"
+                              onClick={() => archiveClient(client.id)}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-[#8B2B2B] transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                              aria-label={`Archive ${client.name}`}
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-4 w-4" /> Archive
                             </button>
                           </div>
                         </td>
@@ -780,7 +781,8 @@ export function ClientsPage() {
                     <input
                       required
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => setName(sanitizePersonNameInput(e.target.value))}
+                      minLength={2}
                       placeholder="e.g. Sarah Connor"
                       className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
@@ -810,9 +812,12 @@ export function ClientsPage() {
                   <div>
                     <label className="text-xs font-semibold text-foreground mb-1 block">Phone Number</label>
                     <input
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]{7,15}"
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="e.g. +91 98765 43210"
+                      onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
+                      placeholder="e.g. 919876543210"
                       className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
                   </div>

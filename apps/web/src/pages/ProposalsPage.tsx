@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
+import { sanitizePersonNameInput, sanitizePhoneInput } from "../lib/inputValidation";
 import { PROPOSAL_TEMPLATES, ProposalTemplatePreset } from "../lib/proposalTemplates";
 import {
   Dialog,
@@ -64,6 +65,8 @@ export function ProposalsPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
   const [emailStatus, setEmailStatus] = useState("");
+  const [isSavingProposal, setIsSavingProposal] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
   const [pdfModalData, setPdfModalData] = useState<Proposal | null>(null);
 
   // Proposal Form States
@@ -286,7 +289,7 @@ export function ProposalsPage() {
 
   async function createProposal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token) {
+    if (!token || isSavingProposal) {
       return;
     }
 
@@ -332,6 +335,7 @@ export function ProposalsPage() {
 
     setError("");
     setEmailStatus("");
+    setIsSavingProposal(true);
 
     try {
       if (editingProposalId) {
@@ -345,6 +349,8 @@ export function ProposalsPage() {
       resetForm();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save proposal.");
+    } finally {
+      setIsSavingProposal(false);
     }
   }
 
@@ -482,7 +488,7 @@ export function ProposalsPage() {
   }
 
   return (
-    <section className="space-y-8 pb-12">
+    <section className="flex flex-col gap-8 pb-12">
       {/* Header & Primary Action Button */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="proposals-header">
         <div>
@@ -524,7 +530,7 @@ export function ProposalsPage() {
       ) : null}
 
       {/* KPI Metric Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="order-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="group rounded-2xl border border-border/80 bg-card p-5 shadow-sm hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Proposed Volume</span>
@@ -584,17 +590,20 @@ export function ProposalsPage() {
       </div>
 
       {/* Template Carousel Quick Start */}
-      <div className="space-y-3" data-tour="proposals-templates">
-        <div className="flex items-center justify-between">
+      <div className="order-5 space-y-3" data-tour="proposals-templates">
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3">
           <div>
             <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-amber-500" /> Proposal starting points
             </h3>
             <p className="text-xs text-muted-foreground">Choose a service structure, then tailor scope, responsibilities, and commercial terms.</p>
           </div>
+          <button type="button" onClick={() => setShowTemplates((value) => !value)} className="min-h-10 shrink-0 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted">
+            {showTemplates ? "Hide templates" : "Browse templates"}
+          </button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {showTemplates ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {PROPOSAL_TEMPLATES.map((tmpl) => (
             <div
               key={tmpl.id}
@@ -617,27 +626,23 @@ export function ProposalsPage() {
               </div>
 
               <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between text-xs">
-                <span className="font-mono font-semibold text-foreground">{formatMoney(tmpl.estimatedValue)}</span>
+                <span className="text-[11px] font-medium text-muted-foreground">Editable starting point</span>
                 <span className="font-semibold text-primary flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                  Use Template <ChevronRight className="h-3.5 w-3.5" />
+                  Customize <ChevronRight className="h-3.5 w-3.5" />
                 </span>
               </div>
             </div>
           ))}
-        </div>
+        </div> : null}
       </div>
 
       {/* Accepted Proposal Conversion Banner Tasks */}
       {acceptedTasks.length > 0 ? (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 p-5 shadow-sm">
-          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold text-sm">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            <span>Accepted Proposals Ready for Next Steps ({acceptedTasks.length})</span>
+        <div className="order-1 overflow-hidden rounded-xl bg-[#0B3429] text-[#FFFEF8] shadow-sm">
+          <div className="flex flex-col gap-2 border-b border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div><div className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-5 w-5 text-[#D8F06F]" /><span>Won work needs setup</span><span className="rounded-md bg-white/10 px-2 py-0.5 text-xs">{acceptedTasks.length}</span></div><p className="mt-1 text-xs text-[#A8D9BF]">Turn accepted terms into delivery, agreement, and billing records.</p></div>
           </div>
-          <p className="text-xs text-emerald-700/80 dark:text-emerald-400 mt-1">
-            Clients have accepted these proposals. Prepare active projects, contracts, or invoices instantly:
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="divide-y divide-white/10">
             {acceptedTasks.map((p) => (
               <button
                 key={p.id}
@@ -645,10 +650,10 @@ export function ProposalsPage() {
                   setConversion(p.conversionSelection ?? defaultConversion);
                   setConversionProposal(p);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white dark:bg-emerald-900/50 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200 shadow-xs hover:bg-emerald-100 transition-colors"
+                className="flex min-h-16 w-full items-center gap-4 px-5 py-3 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D8F06F]"
               >
-                <span>{p.title}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{p.title}</strong><span className="mt-1 block text-xs text-[#A8D9BF]">{p.contactName || "Client"} · {formatMoney(p.value, p.currency)} · {[!p.conversionSelection?.project && "project", !p.conversionSelection?.contract && "contract", !p.conversionSelection?.invoice && "invoice"].filter(Boolean).join(", ")} remaining</span></span>
+                <span className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#D8F06F] px-3 text-xs font-semibold text-[#031713]">Complete setup <ArrowRight className="h-3.5 w-3.5" /></span>
               </button>
             ))}
           </div>
@@ -656,7 +661,7 @@ export function ProposalsPage() {
       ) : null}
 
       {/* Main Content Table Card */}
-      <div className="rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden" data-tour="proposals-table">
+      <div className="order-2 rounded-2xl border border-border/80 bg-card shadow-sm overflow-hidden" data-tour="proposals-table">
         {/* Table Toolbar */}
         <div className="p-5 border-b border-border/60 space-y-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1019,7 +1024,7 @@ export function ProposalsPage() {
                     <input
                       type="text"
                       value={contactName}
-                      onChange={(e) => setContactName(e.target.value)}
+                      onChange={(e) => setContactName(sanitizePersonNameInput(e.target.value))}
                       placeholder="e.g. John Smith"
                       className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
@@ -1032,6 +1037,18 @@ export function ProposalsPage() {
                       value={contactEmail}
                       onChange={(e) => setContactEmail(e.target.value)}
                       placeholder="e.g. john@client.com"
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Client Phone Number</label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]{7,15}"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(sanitizePhoneInput(e.target.value))}
+                      placeholder="e.g. 919876543210"
                       className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                     />
                   </div>
@@ -1248,9 +1265,10 @@ export function ProposalsPage() {
                   </button>
                   <button
                     type="submit"
+                    disabled={isSavingProposal}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-all shadow-md"
                   >
-                    <CheckCircle2 className="h-4 w-4" /> Save & Generate Proposal
+                    <CheckCircle2 className="h-4 w-4" /> {isSavingProposal ? "Saving…" : "Save & Generate Proposal"}
                   </button>
                 </div>
               </div>

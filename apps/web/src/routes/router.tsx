@@ -18,7 +18,16 @@ const UsernamePage = lazy(() => import("../pages/onboarding/UsernamePage").then(
 const AvatarPage = lazy(() => import("../pages/onboarding/AvatarPage").then((module) => ({ default: module.AvatarPage })));
 
 function RouteFallback() {
-  return <main className="grid min-h-screen place-items-center bg-background text-foreground">Loading workspace...</main>;
+  return (
+    <div className="grid min-h-[55dvh] place-items-center bg-background px-4 text-foreground" role="status">
+      <div className="w-full max-w-5xl animate-pulse space-y-5">
+        <div className="h-8 w-48 rounded-lg bg-muted" />
+        <div className="grid gap-4 sm:grid-cols-3"><div className="h-28 rounded-xl bg-muted" /><div className="h-28 rounded-xl bg-muted" /><div className="h-28 rounded-xl bg-muted" /></div>
+        <div className="h-64 rounded-xl bg-muted/80" />
+        <span className="sr-only">Loading workspace</span>
+      </div>
+    </div>
+  );
 }
 
 function withSuspense(element: ReactElement) {
