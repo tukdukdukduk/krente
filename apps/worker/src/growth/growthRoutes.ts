@@ -1161,6 +1161,35 @@ export async function routeGrowthRequest(
       return jsonResponse(proposalSchema.parse(await store.convertProposal(workspaceId, parts[2], user.uid, parsed.data)));
     }
 
+    if (parts[0] === "v1" && parts[1] === "proposals" && parts[2] && parts[3] === "send" && parts.length === 4) {
+      if (request.method !== "POST") {
+        return errorResponse("method_not_allowed", "Use POST to send a proposal email.", 405);
+      }
+
+      const existing = (await store.listProposals(workspaceId)).find((proposal) => proposal.id === parts[2]);
+      if (!existing) return errorResponse("not_found", "Proposal not found.", 404);
+      if (!existing.contactEmail) return errorResponse("validation_error", "Add a client email before sending.", 400);
+      if (!existing.publicToken) return errorResponse("validation_error", "This proposal does not have a public link.", 400);
+
+      const proposal = existing.status === "draft"
+        ? proposalSchema.parse(await store.updateProposal(workspaceId, existing.id, user.uid, { status: "sent" }))
+        : existing;
+      const template = getProposalSendEmailTemplate({
+        title: proposal.title,
+        contactName: proposal.contactName,
+        proposalUrl: appUrl(env, `/proposals/${workspaceId}/${proposal.id}/${proposal.publicToken}`),
+        value: proposal.value,
+        currency: proposal.currency
+      });
+      await deliverWorkspaceEmail(env, sendWorkspaceEmail, {
+        to: proposal.contactEmail!,
+        subject: template.subject,
+        html: template.html,
+        text: template.text
+      }, "proposals");
+      return jsonResponse(proposalSchema.parse(proposal));
+    }
+
     if (parts[0] === "v1" && parts[1] === "proposals" && parts[2] && parts.length === 3) {
       if (request.method === "DELETE") {
         return jsonResponse(await store.deleteProposal(workspaceId, parts[2], user.uid));

@@ -720,6 +720,22 @@ export function DocumentPdfModal({
                     </section>
                   </div>
 
+                  {(data.clientResponsibilities || data.revisionPolicy || data.communicationCadence || data.cancellationTerms) && (
+                    <div className="grid grid-cols-2 gap-x-5 gap-y-4 rounded-lg bg-[#F4F2EA] p-4">
+                      {data.clientResponsibilities && <section><h4 className="text-[10px] font-semibold text-[#10231D]">Client responsibilities</h4><p className="mt-1 whitespace-pre-wrap text-[10px] leading-relaxed text-[#42534C]">{data.clientResponsibilities}</p></section>}
+                      {data.revisionPolicy && <section><h4 className="text-[10px] font-semibold text-[#10231D]">Revisions and changes</h4><p className="mt-1 whitespace-pre-wrap text-[10px] leading-relaxed text-[#42534C]">{data.revisionPolicy}</p></section>}
+                      {data.communicationCadence && <section><h4 className="text-[10px] font-semibold text-[#10231D]">Communication and reporting</h4><p className="mt-1 whitespace-pre-wrap text-[10px] leading-relaxed text-[#42534C]">{data.communicationCadence}</p></section>}
+                      {data.cancellationTerms && <section><h4 className="text-[10px] font-semibold text-[#10231D]">Cancellation and pauses</h4><p className="mt-1 whitespace-pre-wrap text-[10px] leading-relaxed text-[#42534C]">{data.cancellationTerms}</p></section>}
+                    </div>
+                  )}
+
+                  {(data.startDate || data.validUntil) && (
+                    <div className="flex gap-8 border-y border-[#D7D6CE] py-3 text-[10px]">
+                      {data.startDate && <span><span className="text-[#617069]">Proposed start:</span> <strong className="text-[#10231D]">{formatDocumentDate(data.startDate)}</strong></span>}
+                      {data.validUntil && <span><span className="text-[#617069]">Proposal valid until:</span> <strong className="text-[#10231D]">{formatDocumentDate(data.validUntil)}</strong></span>}
+                    </div>
+                  )}
+
                   {data.questions?.length > 0 && (
                     <section>
                       <h4 className="mb-2 text-[10px] font-semibold text-[#617069]">Client inputs and discovery record</h4>
@@ -731,6 +747,28 @@ export function DocumentPdfModal({
                           </div>
                         ))}
                       </dl>
+                    </section>
+                  )}
+
+                  {data.signedAt && (
+                    <section className="rounded-lg bg-[#E6F3EA] p-4 text-[#0B3429]">
+                      <div className="flex items-start gap-3 border-b border-[#A8D9BF] pb-3">
+                        <ShieldCheck className="h-5 w-5 shrink-0" />
+                        <div><h4 className="text-xs font-bold">Digitally accepted and signed</h4><p className="mt-0.5 text-[10px] text-[#315346]">Acceptance details recorded by Centralee for this proposal.</p></div>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-4">
+                        <div>
+                          <span className="block text-[9px] font-semibold text-[#315346]">Client signature</span>
+                          <p className="mt-2 font-signature text-3xl leading-none text-[#10231D]">{data.typedSignature || data.signerName || "Signed electronically"}</p>
+                          <p className="mt-2 text-[10px] font-bold">{data.signerName || data.contactName}</p>
+                          <p className="text-[9px] text-[#315346]">{data.signerEmail || data.contactEmail}</p>
+                        </div>
+                        <dl className="space-y-2 text-[9px]">
+                          <div><dt className="text-[#617069]">Signed at</dt><dd className="font-mono font-semibold text-[#10231D]">{new Date(data.signedAt).toLocaleString("en-IN")}</dd></div>
+                          <div><dt className="text-[#617069]">Proposal reference</dt><dd className="font-mono font-semibold text-[#10231D]">{proposalReference}</dd></div>
+                          {data.signatureIp && <div><dt className="text-[#617069]">Recorded IP address</dt><dd className="font-mono font-semibold text-[#10231D]">{data.signatureIp}</dd></div>}
+                        </dl>
+                      </div>
                     </section>
                   )}
 

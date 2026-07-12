@@ -185,6 +185,7 @@ export function PublicProposalPage() {
                     {proposal.contactEmail ? <span className="block sm:inline"> {proposal.contactEmail}</span> : null}
                   </p>
                   {proposal.serviceCommitment ? <p className="mt-1 text-xs font-medium text-[#42534C]">Service commitment: {proposal.serviceCommitment}</p> : null}
+                  {(proposal.startDate || proposal.validUntil) ? <p className="mt-2 text-xs text-[#617069]">{proposal.startDate ? `Proposed start: ${new Date(proposal.startDate).toLocaleDateString()} ` : ""}{proposal.validUntil ? `· Valid until: ${new Date(proposal.validUntil).toLocaleDateString()}` : ""}</p> : null}
                 </div>
 
                 <div className="shrink-0 rounded-xl bg-[#0B3429] px-5 py-4 text-[#FFFEF8] sm:min-w-52 sm:text-right">
@@ -228,6 +229,22 @@ export function PublicProposalPage() {
                 </p>
               </section>
             </div>
+
+            {(proposal.clientResponsibilities || proposal.revisionPolicy || proposal.communicationCadence || proposal.cancellationTerms) ? (
+              <section className="grid border-b border-[#D7D6CE] sm:grid-cols-2" aria-label="Working agreement details">
+                {[
+                  ["Client responsibilities", proposal.clientResponsibilities],
+                  ["Revisions and changes", proposal.revisionPolicy],
+                  ["Communication and reporting", proposal.communicationCadence],
+                  ["Cancellation and pauses", proposal.cancellationTerms]
+                ].filter((item) => item[1]).map(([label, content]) => (
+                  <div key={label} className="border-b border-[#D7D6CE] p-5 last:border-b-0 sm:p-8 sm:[&:nth-child(odd)]:border-r sm:[&:nth-last-child(-n+2)]:border-b-0">
+                    <h2 className="text-sm font-semibold text-[#10231D]">{label}</h2>
+                    <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#617069]">{content}</p>
+                  </div>
+                ))}
+              </section>
+            ) : null}
 
             <section className="border-b border-[#D7D6CE]" aria-labelledby="proposal-pricing-title">
               <div className="flex items-center gap-3 px-5 py-5 sm:px-8">

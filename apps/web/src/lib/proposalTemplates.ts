@@ -13,16 +13,21 @@ export interface ProposalTemplatePreset {
     unitPrice: number;
   }>;
   estimatedValue: number;
+  engagementType?: "one_time" | "monthly_retainer";
+  serviceCommitment?: string;
+  discoveryQuestions?: string[];
 }
 
 export const PROPOSAL_TEMPLATES: ProposalTemplatePreset[] = [
   {
     id: "web-app-dev",
-    title: "Full-Stack Web Application Development",
+    title: "Custom Web Product Build",
     category: "Software Development",
-    tagline: "End-to-end custom web app with React, Node.js/Cloudflare, database architecture, and deployment.",
+    tagline: "A milestone-led product build covering architecture, interface, implementation, QA, and launch.",
     icon: "Code2",
     estimatedValue: 185000,
+    serviceCommitment: "Six-week delivery window from confirmed kickoff",
+    discoveryQuestions: ["What business outcome must this product achieve?", "Which features are essential for the first release?", "Who provides final approvals and access credentials?"],
     defaultScope: `### Project Objectives
 Deliver a high-performance, responsive web application tailored to business goals with secure user authentication, database integration, and intuitive dashboard interfaces.
 
@@ -50,11 +55,13 @@ Deliver a high-performance, responsive web application tailored to business goal
   },
   {
     id: "ui-ux-design",
-    title: "UI/UX & Product Design System",
+    title: "Product Design and Handoff",
     category: "Product Design",
     tagline: "User research, wireframing, high-fidelity Figma prototypes, and scalable design system.",
     icon: "Palette",
     estimatedValue: 120000,
+    serviceCommitment: "Four-week design engagement",
+    discoveryQuestions: ["Which user journey needs the most improvement?", "What existing research or brand system should be used?", "Who reviews and approves design decisions?"],
     defaultScope: `### Project Objectives
 Create an exceptionally intuitive, visual-grade user interface and reusable design system in Figma to elevate product UX and user retention.
 
@@ -78,11 +85,13 @@ Create an exceptionally intuitive, visual-grade user interface and reusable desi
   },
   {
     id: "brand-identity",
-    title: "Brand Strategy & Visual Identity",
+    title: "Brand Identity System",
     category: "Branding",
     tagline: "Complete brand identity including primary/secondary logos, color palette, typography, and brand book.",
     icon: "Sparkles",
     estimatedValue: 85000,
+    serviceCommitment: "Three-week identity engagement",
+    discoveryQuestions: ["What should customers understand or feel about the brand?", "Which competitors or visual directions should be avoided?", "Who owns final creative approval?"],
     defaultScope: `### Project Objectives
 Establish a distinctive, modern brand identity that captures your company's core values and stands out in competitive markets.
 
@@ -105,11 +114,13 @@ Establish a distinctive, modern brand identity that captures your company's core
   },
   {
     id: "mobile-app-dev",
-    title: "Cross-Platform Mobile App (iOS & Android)",
+    title: "iOS and Android Product Build",
     category: "Mobile Engineering",
     tagline: "React Native / Flutter mobile app with push notifications, offline support, and store submission.",
     icon: "Smartphone",
     estimatedValue: 240000,
+    serviceCommitment: "Eight-week build and submission window",
+    discoveryQuestions: ["Which devices and operating-system versions must be supported?", "Are developer accounts and backend APIs ready?", "Which features are required for store submission?"],
     defaultScope: `### Project Objectives
 Build and deploy a smooth, high-performance cross-platform mobile application for iOS App Store and Google Play Store.
 
@@ -132,11 +143,14 @@ Build and deploy a smooth, high-performance cross-platform mobile application fo
   },
   {
     id: "growth-seo",
-    title: "SEO & Content Growth Strategy",
+    title: "Monthly Organic Growth Retainer",
     category: "Digital Growth",
     tagline: "Technical SEO audit, keyword targeting, content strategy, backlink building, and monthly analytics.",
     icon: "TrendingUp",
     estimatedValue: 60000,
+    engagementType: "monthly_retainer",
+    serviceCommitment: "Monthly delivery cycle with one reporting review",
+    discoveryQuestions: ["Which products, locations, or audiences are the priority?", "What analytics and CMS access is available?", "Which conversion action defines success?"],
     defaultScope: `### Project Objectives
 Drive organic search traffic, increase domain authority, and generate inbound sales leads through strategic technical SEO and high-intent content.
 
@@ -159,11 +173,14 @@ Drive organic search traffic, increase domain authority, and generate inbound sa
   },
   {
     id: "retainer-advisory",
-    title: "Monthly Product & Engineering Retainer",
+    title: "Product and Engineering Retainer",
     category: "Retainer Services",
     tagline: "Dedicated senior engineering hours, priority SLA response, continuous feature enhancements, and code reviews.",
     icon: "ShieldCheck",
     estimatedValue: 95000,
+    engagementType: "monthly_retainer",
+    serviceCommitment: "Up to 40 hours per month with priority production support",
+    discoveryQuestions: ["What work should receive priority each month?", "What response time is required for critical issues?", "Who can approve scope and production access?"],
     defaultScope: `### Project Objectives
 Provide reliable, on-demand senior engineering support, ongoing feature development, and infrastructure monitoring.
 

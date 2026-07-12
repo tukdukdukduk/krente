@@ -62,6 +62,8 @@ export function ProposalsPage() {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const [emailStatus, setEmailStatus] = useState("");
   const [pdfModalData, setPdfModalData] = useState<Proposal | null>(null);
 
   // Proposal Form States
@@ -78,6 +80,12 @@ export function ProposalsPage() {
   const [terms, setTerms] = useState("");
   const [engagementType, setEngagementType] = useState<"one_time" | "monthly_retainer">("one_time");
   const [serviceCommitment, setServiceCommitment] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [validUntil, setValidUntil] = useState("");
+  const [clientResponsibilities, setClientResponsibilities] = useState("");
+  const [revisionPolicy, setRevisionPolicy] = useState("");
+  const [cancellationTerms, setCancellationTerms] = useState("");
+  const [communicationCadence, setCommunicationCadence] = useState("");
   const [questions, setQuestions] = useState<Array<{ question: string; answer: string }>>([]);
   const [lineItems, setLineItems] = useState<Array<{ description: string; quantity: number; unitPrice: number }>>([
     { description: "Core Service Deliverable", quantity: 1, unitPrice: 50000 }
@@ -183,9 +191,16 @@ export function ProposalsPage() {
   function applyTemplate(tmpl: ProposalTemplatePreset) {
     setSelectedTemplateId(tmpl.id);
     setTitle(tmpl.title);
-    setScope(tmpl.defaultScope);
+    setScope(tmpl.defaultScope.replace(/^### /gm, "").replace(/\*\*/g, "").replace(/^\s*- /gm, "• "));
     setTimeline(tmpl.defaultTimeline);
     setTerms(tmpl.defaultTerms);
+    setEngagementType(tmpl.engagementType || "one_time");
+    setServiceCommitment(tmpl.serviceCommitment || tmpl.defaultTimeline);
+    setQuestions((tmpl.discoveryQuestions || []).map((question) => ({ question, answer: "" })));
+    setClientResponsibilities("Client will provide required access, source material, consolidated feedback, and approvals without avoidable delay.");
+    setRevisionPolicy("Two reasonable revision rounds are included. New requirements or changes outside the agreed scope will be estimated and approved separately.");
+    setCommunicationCadence(tmpl.engagementType === "monthly_retainer" ? "Weekly progress update and one monthly planning review." : "Weekly progress update with milestone reviews as listed in the timeline.");
+    setCancellationTerms(tmpl.engagementType === "monthly_retainer" ? "Either party may cancel with 30 days' written notice. Fees already due remain payable." : "Completed work, approved milestones, and non-refundable committed costs remain payable if the project is cancelled or paused.");
     setLineItems(tmpl.defaultLineItems);
     const computedVal = tmpl.defaultLineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
     setValue(String(computedVal || tmpl.estimatedValue));
@@ -209,6 +224,12 @@ export function ProposalsPage() {
       setTerms(proposalToEdit.terms || "");
       setEngagementType(proposalToEdit.engagementType || "one_time");
       setServiceCommitment(proposalToEdit.serviceCommitment || "");
+      setStartDate(proposalToEdit.startDate || "");
+      setValidUntil(proposalToEdit.validUntil || "");
+      setClientResponsibilities(proposalToEdit.clientResponsibilities || "");
+      setRevisionPolicy(proposalToEdit.revisionPolicy || "");
+      setCancellationTerms(proposalToEdit.cancellationTerms || "");
+      setCommunicationCadence(proposalToEdit.communicationCadence || "");
       setQuestions(proposalToEdit.questions || []);
       setSourceLeadId(proposalToEdit.leadId || "");
       setLineItems(proposalToEdit.lineItems && proposalToEdit.lineItems.length > 0 ? proposalToEdit.lineItems : [{ description: "Core Service Deliverable", quantity: 1, unitPrice: proposalToEdit.value || 0 }]);
@@ -287,6 +308,12 @@ export function ProposalsPage() {
       terms: terms || undefined,
       engagementType,
       serviceCommitment: serviceCommitment || undefined,
+      startDate: startDate || undefined,
+      validUntil: validUntil || undefined,
+      clientResponsibilities: clientResponsibilities || undefined,
+      revisionPolicy: revisionPolicy || undefined,
+      cancellationTerms: cancellationTerms || undefined,
+      communicationCadence: communicationCadence || undefined,
       questions: questions.filter((item) => item.question.trim() && item.answer.trim()),
       ...(!editingProposalId ? {
         creatorName: session?.profile?.name || session?.user.name || undefined,
@@ -304,6 +331,7 @@ export function ProposalsPage() {
     };
 
     setError("");
+    setEmailStatus("");
 
     try {
       if (editingProposalId) {
@@ -331,6 +359,12 @@ export function ProposalsPage() {
     setTerms("");
     setEngagementType("one_time");
     setServiceCommitment("");
+    setStartDate("");
+    setValidUntil("");
+    setClientResponsibilities("");
+    setRevisionPolicy("");
+    setCancellationTerms("");
+    setCommunicationCadence("");
     setQuestions([]);
     setSourceLeadId("");
     setSelectedTemplateId("");
@@ -339,17 +373,38 @@ export function ProposalsPage() {
     setLineItems([{ description: "Core Service Deliverable", quantity: 1, unitPrice: 50000 }]);
   }
 
-  async function markSent(proposal: Proposal) {
-    if (!token) {
-      return;
-    }
+  async function sendProposalEmail(proposal: Proposal) {
+    if (!token || !proposal.contactEmail) return;
     setError("");
+    setEmailStatus("");
+    setSendingEmailId(proposal.id);
     try {
-      const updated = await apiPatch<Proposal>(`/v1/proposals/${proposal.id}`, { status: "sent" }, token);
-      setProposals((current) => current.map((item) => (item.id === proposal.id ? updated : item)));
+      const updated = await apiPost<Proposal>(`/v1/proposals/${proposal.id}/send`, {}, token);
+      setProposals((current) => current.map((item) => item.id === proposal.id ? updated : item));
+      setEmailStatus(`Proposal emailed to ${proposal.contactEmail}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not mark proposal sent.");
+      setError(err instanceof Error ? err.message : "Could not send proposal email.");
+    } finally {
+      setSendingEmailId(null);
     }
+  }
+
+  async function openPdf(proposal: Proposal) {
+    let latest = proposal;
+    if (token) {
+      try {
+        const refreshed = await apiGet<Proposal[]>("/v1/proposals", token);
+        setProposals(refreshed);
+        latest = refreshed.find((item) => item.id === proposal.id) ?? proposal;
+      } catch {
+        // Keep the locally available document usable when refresh fails.
+      }
+    }
+    setPdfModalData({
+      ...latest,
+      creatorName: latest.creatorName || session?.profile?.name || session?.user.name,
+      creatorCentraleeId: latest.creatorCentraleeId || session?.profile?.username || session?.workspace?.slug
+    });
   }
 
   async function markAccepted(proposal: Proposal) {
@@ -461,6 +516,12 @@ export function ProposalsPage() {
           </button>
         </div>
       ) : null}
+      {emailStatus ? (
+        <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800" role="status">
+          <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4" /> {emailStatus}</span>
+          <button type="button" onClick={() => setEmailStatus("")} className="rounded-lg p-1 hover:bg-emerald-100" aria-label="Dismiss email confirmation"><XCircle className="h-4 w-4" /></button>
+        </div>
+      ) : null}
 
       {/* KPI Metric Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -526,10 +587,10 @@ export function ProposalsPage() {
       <div className="space-y-3" data-tour="proposals-templates">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-foreground flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-amber-500" /> Pre-Built Industry Templates
+            <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-500" /> Proposal starting points
             </h3>
-            <p className="text-xs text-muted-foreground">Click any template to auto-generate a custom proposal</p>
+            <p className="text-xs text-muted-foreground">Choose a service structure, then tailor scope, responsibilities, and commercial terms.</p>
           </div>
         </div>
 
@@ -545,8 +606,8 @@ export function ProposalsPage() {
                   <div className="p-2 rounded-xl bg-muted group-hover:bg-primary/10 transition-colors">
                     {getTemplateIcon(tmpl.icon)}
                   </div>
-                  <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider bg-muted/60 px-2 py-0.5 rounded-full">
-                    {tmpl.category}
+                  <span className="text-[10px] font-semibold text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
+                    {tmpl.engagementType === "monthly_retainer" ? "Monthly retainer" : tmpl.category}
                   </span>
                 </div>
                 <h4 className="mt-3 font-bold text-foreground text-sm group-hover:text-primary transition-colors">
@@ -734,56 +795,54 @@ export function ProposalsPage() {
 
                     {/* Actions */}
                     <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div className="flex min-w-[330px] flex-wrap items-center justify-end gap-2">
                         {/* Public Link Share */}
                         {link && (
                           <>
                             <button
                               onClick={() => copyLink(proposal)}
                               aria-label={`Copy public link for ${proposal.title}`}
-                              className="inline-flex items-center gap-1 p-1.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted rounded-lg transition-colors"
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                               title="Copy Public Client Link"
                             >
                               {isCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                              {isCopied ? "Copied" : "Copy link"}
                             </button>
                             <a
                               href={link}
                               target="_blank"
                               rel="noreferrer"
-                              className="p-1.5 text-muted-foreground hover:text-primary hover:bg-muted rounded-lg transition-colors"
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                               title="Open Public Client View"
                             >
-                              <ExternalLink className="h-3.5 w-3.5" />
+                              <ExternalLink className="h-3.5 w-3.5" /> Open
                             </a>
                           </>
                         )}
 
                         <button
-                          onClick={() => setPdfModalData({
-                            ...proposal,
-                            creatorName: proposal.creatorName || session?.profile?.name || session?.user.name,
-                            creatorCentraleeId: proposal.creatorCentraleeId || session?.profile?.username || session?.workspace?.slug
-                          })}
+                          onClick={() => openPdf(proposal)}
                           aria-label={`View / Export PDF for ${proposal.title}`}
-                          className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
                           title="View / Export Official PDF"
                         >
-                          <Download className="h-3.5 w-3.5" />
+                          <Download className="h-3.5 w-3.5" /> PDF
                         </button>
 
-                        {proposal.status === "draft" && (
+                        {proposal.contactEmail && proposal.status !== "accepted" && proposal.status !== "declined" && (
                           <button
-                            onClick={() => markSent(proposal)}
-                            className="text-xs font-semibold text-primary bg-primary/10 hover:bg-primary/20 px-2.5 py-1 rounded-lg transition-colors"
+                            onClick={() => sendProposalEmail(proposal)}
+                            disabled={sendingEmailId === proposal.id}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
                           >
-                            Mark Sent
+                            <Send className="h-3.5 w-3.5" /> {sendingEmailId === proposal.id ? "Sending…" : proposal.status === "sent" ? "Send again" : "Send email"}
                           </button>
                         )}
 
                         {proposal.status !== "accepted" && (
                           <button
                             onClick={() => markAccepted(proposal)}
-                            className="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg transition-colors"
+                            className="min-h-10 rounded-lg px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-50"
                           >
                             Mark Accepted
                           </button>
@@ -900,6 +959,28 @@ export function ProposalsPage() {
             {/* STEP 1: Basic Information */}
             {wizardStep === 1 && (
               <div className="space-y-4">
+                <fieldset>
+                  <legend className="mb-2 text-xs font-semibold text-foreground">What kind of work is this?</legend>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {([
+                      ["one_time", "One-time project", "A defined outcome, scope, timeline, and final handoff."],
+                      ["monthly_retainer", "Monthly retainer", "Ongoing capacity, recurring fee, service cadence, and cancellation terms."]
+                    ] as const).map(([value, label, description]) => (
+                      <label key={value} className={`cursor-pointer rounded-xl border p-4 transition-colors ${engagementType === value ? "border-primary bg-primary/5" : "border-border bg-background hover:bg-muted/40"}`}>
+                        <span className="flex items-start gap-3">
+                          <input type="radio" name="engagementType" value={value} checked={engagementType === value} onChange={() => setEngagementType(value)} className="mt-1" />
+                          <span><strong className="block text-sm text-foreground">{label}</strong><span className="mt-1 block text-xs leading-5 text-muted-foreground">{description}</span></span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <div>
+                  <label className="text-xs font-semibold text-foreground mb-1 block">{engagementType === "monthly_retainer" ? "Included capacity / availability" : "Expected time commitment"}</label>
+                  <input type="text" value={serviceCommitment} onChange={(e) => setServiceCommitment(e.target.value)} placeholder={engagementType === "monthly_retainer" ? "e.g. Up to 40 hours per month, weekday coverage" : "e.g. 4 weeks from kickoff"} className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20" />
+                </div>
+
                 {/* Lead Prefill Selector */}
                 {leads.length > 0 && (
                   <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5">
@@ -980,6 +1061,17 @@ export function ProposalsPage() {
                     placeholder="Describe project objectives, key phases, and deliverables..."
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none font-mono text-xs"
                   />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Client responsibilities and dependencies</label>
+                    <textarea rows={4} value={clientResponsibilities} onChange={(e) => setClientResponsibilities(e.target.value)} placeholder="Access, content, approvals, feedback turnaround, and named decision-maker." className="w-full resize-none rounded-xl border border-input bg-background px-3.5 py-2 text-xs" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Revisions and change requests</label>
+                    <textarea rows={4} value={revisionPolicy} onChange={(e) => setRevisionPolicy(e.target.value)} placeholder="e.g. Two revision rounds included; work outside scope is quoted separately." className="w-full resize-none rounded-xl border border-input bg-background px-3.5 py-2 text-xs" />
+                  </div>
                 </div>
 
                 {/* Commercial Line Items Builder */}
@@ -1063,29 +1155,8 @@ export function ProposalsPage() {
             {wizardStep === 3 && (
               <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="text-xs font-semibold text-foreground mb-1 block">Engagement model</label>
-                    <select
-                      value={engagementType}
-                      onChange={(e) => setEngagementType(e.target.value as "one_time" | "monthly_retainer")}
-                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    >
-                      <option value="one_time">One-time project</option>
-                      <option value="monthly_retainer">Monthly retainer</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-foreground mb-1 block">
-                      {engagementType === "monthly_retainer" ? "Monthly time / availability" : "Time commitment"}
-                    </label>
-                    <input
-                      type="text"
-                      value={serviceCommitment}
-                      onChange={(e) => setServiceCommitment(e.target.value)}
-                      placeholder={engagementType === "monthly_retainer" ? "e.g. Up to 40 hours per month" : "e.g. 4 weeks from kickoff"}
-                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
-                    />
-                  </div>
+                  <div><label className="text-xs font-semibold text-foreground mb-1 block">Proposed start date</label><input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm" /></div>
+                  <div><label className="text-xs font-semibold text-foreground mb-1 block">Proposal valid until</label><input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm" /></div>
                 </div>
 
                 <div>
@@ -1097,6 +1168,11 @@ export function ProposalsPage() {
                     placeholder="e.g. 4 Weeks (Milestone 1: Week 2, Milestone 2: Week 4)"
                     className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div><label className="text-xs font-semibold text-foreground mb-1 block">Communication and reporting</label><textarea rows={3} value={communicationCadence} onChange={(e) => setCommunicationCadence(e.target.value)} placeholder="e.g. Weekly email update and fortnightly review call." className="w-full resize-none rounded-xl border border-input bg-background px-3.5 py-2 text-xs" /></div>
+                  <div><label className="text-xs font-semibold text-foreground mb-1 block">Cancellation / pause terms</label><textarea rows={3} value={cancellationTerms} onChange={(e) => setCancellationTerms(e.target.value)} placeholder={engagementType === "monthly_retainer" ? "e.g. 30 days' written notice; current month remains payable." : "e.g. Completed work and committed costs remain payable."} className="w-full resize-none rounded-xl border border-input bg-background px-3.5 py-2 text-xs" /></div>
                 </div>
 
                 <div>
@@ -1153,7 +1229,7 @@ export function ProposalsPage() {
                 </div>
 
                 <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Proposal Summary Preview</h4>
+                  <h4 className="text-xs font-bold text-foreground">Proposal summary</h4>
                   <div className="text-xs space-y-1 text-muted-foreground">
                     <p><strong className="text-foreground">Title:</strong> {title || "Untitled"}</p>
                     <p><strong className="text-foreground">Client:</strong> {contactName || "Not set"} ({contactEmail || "No email"})</p>
