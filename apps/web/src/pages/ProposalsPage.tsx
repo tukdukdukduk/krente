@@ -76,6 +76,9 @@ export function ProposalsPage() {
   const [scope, setScope] = useState("");
   const [timeline, setTimeline] = useState("");
   const [terms, setTerms] = useState("");
+  const [engagementType, setEngagementType] = useState<"one_time" | "monthly_retainer">("one_time");
+  const [serviceCommitment, setServiceCommitment] = useState("");
+  const [questions, setQuestions] = useState<Array<{ question: string; answer: string }>>([]);
   const [lineItems, setLineItems] = useState<Array<{ description: string; quantity: number; unitPrice: number }>>([
     { description: "Core Service Deliverable", quantity: 1, unitPrice: 50000 }
   ]);
@@ -204,6 +207,9 @@ export function ProposalsPage() {
       setScope(proposalToEdit.scope || "");
       setTimeline(proposalToEdit.timeline || "");
       setTerms(proposalToEdit.terms || "");
+      setEngagementType(proposalToEdit.engagementType || "one_time");
+      setServiceCommitment(proposalToEdit.serviceCommitment || "");
+      setQuestions(proposalToEdit.questions || []);
       setSourceLeadId(proposalToEdit.leadId || "");
       setLineItems(proposalToEdit.lineItems && proposalToEdit.lineItems.length > 0 ? proposalToEdit.lineItems : [{ description: "Core Service Deliverable", quantity: 1, unitPrice: proposalToEdit.value || 0 }]);
     }
@@ -279,6 +285,13 @@ export function ProposalsPage() {
       scope: scope || undefined,
       timeline: timeline || undefined,
       terms: terms || undefined,
+      engagementType,
+      serviceCommitment: serviceCommitment || undefined,
+      questions: questions.filter((item) => item.question.trim() && item.answer.trim()),
+      ...(!editingProposalId ? {
+        creatorName: session?.profile?.name || session?.user.name || undefined,
+        creatorCentraleeId: session?.profile?.username || session?.workspace?.slug || undefined
+      } : {}),
       templateCategory: templatePreset?.category,
       lineItems: lineItems
         .filter((item) => item.description.trim())
@@ -316,6 +329,9 @@ export function ProposalsPage() {
     setScope("");
     setTimeline("");
     setTerms("");
+    setEngagementType("one_time");
+    setServiceCommitment("");
+    setQuestions([]);
     setSourceLeadId("");
     setSelectedTemplateId("");
     setEditingProposalId(null);
@@ -743,7 +759,11 @@ export function ProposalsPage() {
                         )}
 
                         <button
-                          onClick={() => setPdfModalData(proposal)}
+                          onClick={() => setPdfModalData({
+                            ...proposal,
+                            creatorName: proposal.creatorName || session?.profile?.name || session?.user.name,
+                            creatorCentraleeId: proposal.creatorCentraleeId || session?.profile?.username || session?.workspace?.slug
+                          })}
                           aria-label={`View / Export PDF for ${proposal.title}`}
                           className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
                           title="View / Export Official PDF"
@@ -1042,6 +1062,32 @@ export function ProposalsPage() {
             {/* STEP 3: Timeline & Payment Terms */}
             {wizardStep === 3 && (
               <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">Engagement model</label>
+                    <select
+                      value={engagementType}
+                      onChange={(e) => setEngagementType(e.target.value as "one_time" | "monthly_retainer")}
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    >
+                      <option value="one_time">One-time project</option>
+                      <option value="monthly_retainer">Monthly retainer</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-foreground mb-1 block">
+                      {engagementType === "monthly_retainer" ? "Monthly time / availability" : "Time commitment"}
+                    </label>
+                    <input
+                      type="text"
+                      value={serviceCommitment}
+                      onChange={(e) => setServiceCommitment(e.target.value)}
+                      placeholder={engagementType === "monthly_retainer" ? "e.g. Up to 40 hours per month" : "e.g. 4 weeks from kickoff"}
+                      className="w-full rounded-xl border border-input bg-background px-3.5 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="text-xs font-semibold text-foreground mb-1 block">Project Timeline & Milestones</label>
                   <input
@@ -1064,12 +1110,55 @@ export function ProposalsPage() {
                   />
                 </div>
 
+                <div className="space-y-3 border-t border-border/60 pt-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-xs font-semibold text-foreground">Discovery questions and answers</h4>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Record client inputs and decisions that form part of this proposal.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setQuestions((current) => [...current, { question: "", answer: "" }])}
+                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add answer
+                    </button>
+                  </div>
+                  {questions.map((item, index) => (
+                    <div key={index} className="grid gap-2 rounded-xl bg-muted/40 p-3 sm:grid-cols-[1fr_1.5fr_auto]">
+                      <input
+                        aria-label={`Question ${index + 1}`}
+                        value={item.question}
+                        onChange={(e) => setQuestions((current) => current.map((entry, i) => i === index ? { ...entry, question: e.target.value } : entry))}
+                        placeholder="Question asked"
+                        className="rounded-lg border border-input bg-background px-3 py-2 text-xs"
+                      />
+                      <input
+                        aria-label={`Answer ${index + 1}`}
+                        value={item.answer}
+                        onChange={(e) => setQuestions((current) => current.map((entry, i) => i === index ? { ...entry, answer: e.target.value } : entry))}
+                        placeholder="Client's answer"
+                        className="rounded-lg border border-input bg-background px-3 py-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove question ${index + 1}`}
+                        onClick={() => setQuestions((current) => current.filter((_, i) => i !== index))}
+                        className="rounded-lg p-2 text-muted-foreground hover:bg-background hover:text-rose-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
                 <div className="p-4 rounded-xl border border-border bg-muted/30 space-y-2">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Proposal Summary Preview</h4>
                   <div className="text-xs space-y-1 text-muted-foreground">
                     <p><strong className="text-foreground">Title:</strong> {title || "Untitled"}</p>
                     <p><strong className="text-foreground">Client:</strong> {contactName || "Not set"} ({contactEmail || "No email"})</p>
                     <p><strong className="text-foreground">Total Value:</strong> {formatMoney(computedTotalValue, currency)}</p>
+                    <p><strong className="text-foreground">Engagement:</strong> {engagementType === "monthly_retainer" ? "Monthly retainer" : "One-time project"}{serviceCommitment ? ` · ${serviceCommitment}` : ""}</p>
                   </div>
                 </div>
 

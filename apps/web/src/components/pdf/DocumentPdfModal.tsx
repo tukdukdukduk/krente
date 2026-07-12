@@ -37,6 +37,12 @@ function formatMoney(amount: number, currency = "INR") {
   return `${symbol}${(amount || 0).toLocaleString("en-IN")}`;
 }
 
+function formatDocumentDate(value?: string) {
+  if (!value) return "N/A";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
 // Helpers for UPI & PayPal QR generation
 function getUpiQrUrl(upiId: string, payeeName: string, amount?: number, note?: string) {
   const cleanName = payeeName.replace(/[^a-zA-Z0-9\s]/g, "");
@@ -126,8 +132,12 @@ export function DocumentPdfModal({
       const pdf = new jsPDF("p", "mm", "a4");
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      const pageHeight = pdf.internal.pageSize.getHeight();
 
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
+      for (let offset = 0, page = 0; offset < pdfHeight; offset += pageHeight, page += 1) {
+        if (page > 0) pdf.addPage();
+        pdf.addImage(imgData, "PNG", 0, -offset, pdfWidth, pdfHeight);
+      }
       pdf.save(fileName);
     } catch (err) {
       console.error("PDF generation failed:", err);
@@ -158,6 +168,8 @@ export function DocumentPdfModal({
 
   const payeeName = data.senderSnapshot?.companyName || data.senderSnapshot?.name || settings?.businessName || "Freelancer";
   const invoiceNumber = data.invoiceNumber || "Draft";
+  const proposalReference = type === "proposal" ? `PROP-${String(data.id || "DRAFT").slice(0, 8).toUpperCase()}` : undefined;
+  const issueDate = data.issueDate || data.createdAt;
 
   // Split payments check
   const hasSplitPayments = type === "invoice" && data.paymentParts && data.paymentParts.length > 0;
@@ -172,7 +184,7 @@ export function DocumentPdfModal({
                 <FileText className="h-5 w-5 text-[#D8F06F]" /> Document preview
               </DialogTitle>
               <DialogDescription className="mt-1 text-xs text-[#A8D9BF]">
-                Review payment details, open payment links, or save a PDF copy.
+                {type === "invoice" ? "Review payment details, open payment links, or save a PDF copy." : "Review the complete document, then save or share a PDF copy."}
               </DialogDescription>
             </div>
 
@@ -224,15 +236,15 @@ export function DocumentPdfModal({
                 </div>
                 <div className="flex justify-between">
                   <span>Reference:</span>
-                  <span className="font-mono tabular-nums text-[#10231D]">{data.invoiceNumber || "N/A"}</span>
+                  <span className="font-mono tabular-nums text-[#10231D]">{data.invoiceNumber || proposalReference || "N/A"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Issue Date:</span>
-                  <span className="font-mono tabular-nums text-[#10231D]">{data.issueDate || "N/A"}</span>
+                  <span className="font-mono tabular-nums text-[#10231D]">{formatDocumentDate(issueDate)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Due Date:</span>
-                  <span className="font-mono tabular-nums text-[#10231D]">{data.dueDate || "N/A"}</span>
+                  <span className="font-mono tabular-nums text-[#10231D]">{type === "proposal" ? "On acceptance" : formatDocumentDate(data.dueDate)}</span>
                 </div>
                 {type === "invoice" && (
                   <div className="mt-2 flex justify-between border-t border-[#D7D6CE] pt-2 text-xs">
@@ -399,11 +411,13 @@ export function DocumentPdfModal({
 
                 <div className="space-y-1 text-right">
                   <span className="inline-block rounded-md bg-[#0B3429] px-3 py-1 text-[10px] font-semibold text-[#FFFEF8]">
-                    {type === "invoice" ? "Invoice" : type === "proposal" ? "Project proposal" : "Legal agreement"}
+                    {type === "invoice" ? "Invoice" : type === "proposal" ? (data.engagementType === "monthly_retainer" ? "Monthly retainer proposal" : "Service proposal") : "Legal agreement"}
                   </span>
                   {type === "invoice" && (
                     <p className="mt-1 font-mono text-sm font-bold tabular-nums text-[#10231D]">{data.invoiceNumber}</p>
                   )}
+                  {type === "proposal" && <p className="mt-1 font-mono text-[11px] font-bold tabular-nums text-[#10231D]">{proposalReference}</p>}
+                  {type === "proposal" && <p className="text-[11px] text-[#617069]">Issued: {formatDocumentDate(issueDate)}</p>}
                   {data.issueDate && <p className="text-[11px] text-[#617069]">Issued: {data.issueDate}</p>}
                   {data.dueDate && <p className="text-[11px] text-[#617069]">Due: {data.dueDate}</p>}
                 </div>
@@ -416,14 +430,14 @@ export function DocumentPdfModal({
                     Recipient
                   </span>
                   <p className="text-xs font-bold text-[#10231D]">
-                    {data.recipientSnapshot?.name || data.recipientName || data.clientName || "Client"}
+                    {data.recipientSnapshot?.name || data.recipientName || data.clientName || data.contactName || "Client"}
                   </p>
                   {(data.recipientSnapshot?.companyName || data.companyName) && (
                     <p className="text-[11px] font-medium text-[#42534C]">{data.recipientSnapshot?.companyName || data.companyName}</p>
                   )}
-                  {(data.recipientSnapshot?.email || data.recipientEmail) && (
+                  {(data.recipientSnapshot?.email || data.recipientEmail || data.contactEmail) && (
                     <p className="font-mono text-[10px] text-[#617069]">
-                      {data.recipientSnapshot?.email || data.recipientEmail}
+                      {data.recipientSnapshot?.email || data.recipientEmail || data.contactEmail}
                     </p>
                   )}
                 </div>
@@ -647,27 +661,90 @@ export function DocumentPdfModal({
                 <div className="space-y-6">
                   <div>
                     <h3 className="text-lg font-bold text-[#10231D]">{data.title}</h3>
-                    <p className="mt-2 whitespace-pre-wrap leading-relaxed text-[#42534C]">{data.overview || data.summary}</p>
+                    <p className="mt-2 text-[11px] leading-relaxed text-[#617069]">
+                      Prepared for <strong className="text-[#10231D]">{data.contactName || "Client"}</strong>
+                      {data.contactEmail ? ` · ${data.contactEmail}` : ""}
+                      {data.contactPhone ? ` · ${data.contactPhone}` : ""}
+                    </p>
                   </div>
 
-                  {data.milestones && data.milestones.length > 0 && (
-                    <div className="space-y-3">
-                      <span className="block text-[10px] font-semibold text-[#617069]">
-                        Project milestones and deliverables
-                      </span>
-                      <div className="space-y-2">
-                        {data.milestones.map((m: any, i: number) => (
-                          <div key={i} className="flex items-center justify-between rounded-lg bg-[#F4F2EA] p-3">
-                            <div>
-                              <span className="font-bold text-[#10231D]">{m.title}</span>
-                              {m.description && <p className="text-[11px] text-[#617069]">{m.description}</p>}
-                            </div>
-                            {m.amount && <span className="font-mono font-bold tabular-nums text-[#0B3429]">{formatMoney(m.amount, data.currency)}</span>}
+                  <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg bg-[#D7D6CE]">
+                    <div className="bg-[#F4F2EA] p-3">
+                      <span className="block text-[9px] font-semibold text-[#617069]">Engagement</span>
+                      <strong className="mt-1 block text-[11px] text-[#10231D]">{data.engagementType === "monthly_retainer" ? "Monthly retainer" : "One-time project"}</strong>
+                    </div>
+                    <div className="bg-[#F4F2EA] p-3">
+                      <span className="block text-[9px] font-semibold text-[#617069]">Time commitment</span>
+                      <strong className="mt-1 block text-[11px] text-[#10231D]">{data.serviceCommitment || data.timeline || "As agreed at kickoff"}</strong>
+                    </div>
+                    <div className="bg-[#0B3429] p-3 text-right text-[#FFFEF8]">
+                      <span className="block text-[9px] font-semibold text-[#A8D9BF]">{data.engagementType === "monthly_retainer" ? "Monthly fee" : "Total investment"}</span>
+                      <strong className="mt-1 block font-mono text-sm tabular-nums">{formatMoney(data.value, data.currency)}</strong>
+                    </div>
+                  </div>
+
+                  <section>
+                    <h4 className="border-b border-[#D7D6CE] pb-2 text-[10px] font-semibold text-[#617069]">Scope and deliverables</h4>
+                    <p className="mt-3 whitespace-pre-wrap text-[11px] leading-relaxed text-[#31443C]">{data.scope || "The commercial deliverables are listed below."}</p>
+                  </section>
+
+                  {data.lineItems?.length > 0 && (
+                    <section>
+                      <h4 className="mb-2 text-[10px] font-semibold text-[#617069]">Commercial breakdown</h4>
+                      <table className="w-full border-collapse text-left">
+                        <thead className="border-y border-[#D7D6CE] bg-[#F4F2EA] text-[9px] font-semibold text-[#617069]">
+                          <tr><th className="px-3 py-2">Deliverable</th><th className="px-2 py-2 text-center">Qty</th><th className="px-2 py-2 text-right">Rate</th><th className="px-3 py-2 text-right">Amount</th></tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#D7D6CE]">
+                          {data.lineItems.map((item: any, index: number) => (
+                            <tr key={item.id || index}>
+                              <td className="px-3 py-2.5 font-medium text-[#10231D]">{item.description}</td>
+                              <td className="px-2 py-2.5 text-center font-mono text-[#617069]">{item.quantity}</td>
+                              <td className="px-2 py-2.5 text-right font-mono text-[#617069]">{formatMoney(item.unitPrice, data.currency)}</td>
+                              <td className="px-3 py-2.5 text-right font-mono font-bold text-[#10231D]">{formatMoney(item.total, data.currency)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </section>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-5">
+                    <section>
+                      <h4 className="border-b border-[#D7D6CE] pb-2 text-[10px] font-semibold text-[#617069]">Timeline and milestones</h4>
+                      <p className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-[#31443C]">{data.timeline || "Timeline to be confirmed at kickoff."}</p>
+                    </section>
+                    <section>
+                      <h4 className="border-b border-[#D7D6CE] pb-2 text-[10px] font-semibold text-[#617069]">Payment and service terms</h4>
+                      <p className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-[#31443C]">{data.terms || "Standard payment terms apply."}</p>
+                    </section>
+                  </div>
+
+                  {data.questions?.length > 0 && (
+                    <section>
+                      <h4 className="mb-2 text-[10px] font-semibold text-[#617069]">Client inputs and discovery record</h4>
+                      <dl className="divide-y divide-[#D7D6CE] rounded-lg bg-[#F4F2EA] px-4">
+                        {data.questions.map((item: any, index: number) => (
+                          <div key={index} className="py-3">
+                            <dt className="text-[10px] font-semibold text-[#10231D]">{item.question}</dt>
+                            <dd className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#42534C]">{item.answer}</dd>
                           </div>
                         ))}
-                      </div>
-                    </div>
+                      </dl>
+                    </section>
                   )}
+
+                  <div className="flex items-end justify-between gap-6 border-t border-[#D7D6CE] pt-4">
+                    <div>
+                      <span className="block text-[9px] font-semibold text-[#617069]">Proposal prepared by</span>
+                      <strong className="mt-1 block text-[11px] text-[#10231D]">{data.creatorName || "Centralee workspace member"}</strong>
+                      <span className="mt-0.5 block font-mono text-[10px] text-[#617069]">Centralee ID: {data.creatorCentraleeId ? `@${data.creatorCentraleeId}` : "Not recorded"}</span>
+                    </div>
+                    <div className="text-right text-[10px] text-[#617069]">
+                      <span className="block">Created {formatDocumentDate(data.createdAt)}</span>
+                      {data.updatedAt && data.updatedAt !== data.createdAt ? <span className="block">Last updated {formatDocumentDate(data.updatedAt)}</span> : null}
+                    </div>
+                  </div>
                 </div>
               )}
 

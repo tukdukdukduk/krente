@@ -435,6 +435,11 @@ export const createInvoiceLineItemSchema = invoiceLineItemSchema.omit({ id: true
 export const proposalLineItemSchema = invoiceLineItemSchema;
 export const createProposalLineItemSchema = createInvoiceLineItemSchema;
 
+export const proposalQuestionSchema = z.object({
+  question: z.string().min(1),
+  answer: z.string().min(1)
+});
+
 export const proposalConversionSchema = z
   .object({
     project: z.boolean().default(false),
@@ -468,6 +473,11 @@ export const proposalSchema = z.object({
   scope: z.string().optional(),
   timeline: z.string().optional(),
   terms: z.string().optional(),
+  engagementType: z.enum(["one_time", "monthly_retainer"]).default("one_time"),
+  serviceCommitment: z.string().optional(),
+  questions: z.array(proposalQuestionSchema).default([]),
+  creatorName: z.string().optional(),
+  creatorCentraleeId: z.string().optional(),
   lineItems: z.array(proposalLineItemSchema).default([]),
   publicToken: z.string().min(1).optional(),
   acceptedAt: z.string().datetime().optional(),
@@ -1033,6 +1043,7 @@ export type InvoiceLineItem = z.infer<typeof invoiceLineItemSchema>;
 export type CreateInvoiceLineItem = z.infer<typeof createInvoiceLineItemSchema>;
 export type ProposalLineItem = z.infer<typeof proposalLineItemSchema>;
 export type CreateProposalLineItem = z.infer<typeof createProposalLineItemSchema>;
+export type ProposalQuestion = z.infer<typeof proposalQuestionSchema>;
 export type ProposalConversion = z.infer<typeof proposalConversionSchema>;
 export type Proposal = z.infer<typeof proposalSchema>;
 export type CreateProposal = z.infer<typeof createProposalSchema>;

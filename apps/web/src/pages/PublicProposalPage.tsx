@@ -169,7 +169,7 @@ export function PublicProposalPage() {
               <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
                 <div className="max-w-2xl">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-[#617069]">{proposal.templateCategory || "Services proposal"}</span>
+                    <span className="text-xs font-semibold text-[#617069]">{proposal.engagementType === "monthly_retainer" ? "Monthly retainer" : proposal.templateCategory || "Services proposal"}</span>
                     <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold capitalize ${proposalStatusTone(proposal.status)}`}>
                       {proposal.status === "accepted" ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : null}
                       {proposal.status === "declined" ? <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> : null}
@@ -184,6 +184,7 @@ export function PublicProposalPage() {
                     Prepared for <strong className="font-semibold text-[#10231D]">{proposal.contactName || "the client"}</strong>
                     {proposal.contactEmail ? <span className="block sm:inline"> {proposal.contactEmail}</span> : null}
                   </p>
+                  {proposal.serviceCommitment ? <p className="mt-1 text-xs font-medium text-[#42534C]">Service commitment: {proposal.serviceCommitment}</p> : null}
                 </div>
 
                 <div className="shrink-0 rounded-xl bg-[#0B3429] px-5 py-4 text-[#FFFEF8] sm:min-w-52 sm:text-right">
@@ -292,6 +293,20 @@ export function PublicProposalPage() {
                 <span className="font-mono text-xl font-bold tabular-nums text-[#10231D]">{formatMoney(totalAmount, proposal.currency)}</span>
               </div>
             </section>
+
+            {proposal.questions.length > 0 ? (
+              <section className="border-b border-[#D7D6CE] p-5 sm:p-8" aria-labelledby="proposal-discovery-title">
+                <h2 id="proposal-discovery-title" className="text-xl font-semibold tracking-[-0.02em] text-[#10231D]">Client inputs and discovery record</h2>
+                <dl className="mt-4 divide-y divide-[#D7D6CE] rounded-lg bg-[#F4F2EA] px-4">
+                  {proposal.questions.map((item, index) => (
+                    <div key={index} className="py-4">
+                      <dt className="text-sm font-semibold text-[#10231D]">{item.question}</dt>
+                      <dd className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#617069]">{item.answer}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
 
             <section className="p-5 sm:p-8" aria-labelledby="proposal-acceptance-title">
               {proposal.status === "accepted" ? (
