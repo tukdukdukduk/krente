@@ -199,7 +199,7 @@ function withDerivedSlices(summary: DashboardSummary): DashboardSummary {
 export function DashboardPage() {
   const { token, session } = useAuth();
   const { context: billing } = useBilling();
-  const meetingSchedulingEnabled = billing?.entitlements.meetingScheduling ?? true;
+  const meetingSchedulingEnabled = billing?.entitlements.meetingScheduling === true;
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   type DashboardPriority = DashboardEvent["priority"];
 

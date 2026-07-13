@@ -165,6 +165,9 @@ function getInitials(name: string) {
 
 export function ProjectsPage() {
   const { token, session } = useAuth();
+  const { context: billing } = useBilling();
+  const clientManagementEnabled = billing?.entitlements.clientManagement === true;
+  const signaturesEnabled = billing?.entitlements.digitalSignatures === true;
   const [clients, setClients] = useState<ClientSummary["items"]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -225,10 +228,10 @@ export function ProjectsPage() {
 
   async function fetchData(authToken: string): Promise<ProjectsPageSnapshot> {
     const [clientSummary, nextProjects, nextProposals, nextContracts] = await Promise.all([
-      apiGet<ClientSummary>("/v1/clients", authToken).catch(() => ({ items: [], totals: { totalClients: 0, totalExpectedRevenue: 0, totalPaid: 0, totalOutstanding: 0 }, revenueMix: [] })),
+      clientManagementEnabled ? apiGet<ClientSummary>("/v1/clients", authToken) : Promise.resolve({ items: [], totals: { totalClients: 0, totalExpectedRevenue: 0, totalPaid: 0, totalOutstanding: 0 }, revenueMix: [] }),
       apiGet<Project[]>("/v1/projects", authToken),
       apiGet<Proposal[]>("/v1/proposals", authToken),
-      apiGet<Contract[]>("/v1/contracts", authToken).catch(() => [])
+      signaturesEnabled ? apiGet<Contract[]>("/v1/contracts", authToken) : Promise.resolve([])
     ]);
 
     return {
@@ -294,7 +297,7 @@ export function ProjectsPage() {
     return () => {
       isCurrent = false;
     };
-  }, [snapshotScope, token]);
+  }, [clientManagementEnabled, signaturesEnabled, snapshotScope, token]);
 
   const totals = useMemo(() => {
     return {

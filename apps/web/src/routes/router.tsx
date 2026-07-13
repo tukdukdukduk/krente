@@ -8,7 +8,6 @@ import { GuestGuard, RootRedirect } from "./AuthGuards";
 import { pageRegistry } from "./pageRegistry";
 import { routeEntitlements } from "../billing/routeEntitlements";
 import { useBilling } from "../billing/BillingProvider";
-import { featureLabel } from "../billing/entitlementUi";
 import { checkoutPlans, paidPlanIds } from "../billing/pricing";
 import { ArrowRight, Check, LockKeyhole } from "lucide-react";
 
@@ -41,10 +40,12 @@ function withSuspense(element: ReactElement) {
   return <Suspense fallback={<RouteFallback />}>{element}</Suspense>;
 }
 
-function EntitledPage({ feature, children }: { feature: keyof PlanEntitlements; children: ReactElement }) {
+function EntitledPage({ feature, label, children }: { feature: keyof PlanEntitlements; label: string; children: ReactElement }) {
   const { state, can } = useBilling();
 
-  if (state.status === "ready" && !can(feature)) {
+  if (state.status !== "ready") return <RouteFallback />;
+
+  if (!can(feature)) {
     const eligiblePlans = paidPlanIds.filter((plan) => Boolean(planEntitlements[plan][feature]));
     const firstPlan = eligiblePlans[0] ?? "basic";
     const selected = checkoutPlans[firstPlan];
@@ -55,7 +56,7 @@ function EntitledPage({ feature, children }: { feature: keyof PlanEntitlements; 
           <div className="grid gap-8 p-6 sm:p-9 lg:grid-cols-[1.35fr_0.65fr] lg:items-end">
             <div>
               <span className="inline-flex items-center gap-2 rounded-md bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#d8f06f]"><LockKeyhole className="h-3.5 w-3.5" /> Included with {selected.label} and above</span>
-              <h1 className="mt-5 max-w-2xl text-3xl font-bold tracking-[-0.035em] text-white sm:text-4xl">Unlock {featureLabel(feature)} and keep the work moving.</h1>
+              <h1 className="mt-5 max-w-2xl text-3xl font-bold tracking-[-0.035em] text-white sm:text-4xl">Unlock {label} and keep the work moving.</h1>
               <p className="mt-4 max-w-2xl text-sm leading-6 text-[#c7ddd3]">Your workspace is ready. Choose a plan to activate this feature, increase your limits, and remove the stops between finding work and getting paid.</p>
             </div>
             <div className="lg:text-right">
@@ -153,7 +154,7 @@ export const router = createBrowserRouter([
 
             return {
               path: route.path.slice(1),
-              element: withSuspense(feature ? <EntitledPage feature={feature}>{createElement(Page)}</EntitledPage> : createElement(Page))
+              element: withSuspense(feature ? <EntitledPage feature={feature} label={route.label}>{createElement(Page)}</EntitledPage> : createElement(Page))
             };
           }),
           {

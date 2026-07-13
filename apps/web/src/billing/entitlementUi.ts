@@ -1,4 +1,4 @@
-import type { BillingContextResponse, PlanId } from "@centralee/shared";
+import { planEntitlements, type BillingContextResponse, type PlanEntitlements, type PlanId } from "@centralee/shared";
 
 export const PLAN_LABELS: Record<PlanId, string> = {
   free: "Free",
@@ -42,6 +42,10 @@ export function featureLabel(feature: keyof BillingContextResponse["entitlements
 
 export function upgradeUrl(feature?: string, resource?: string): string {
   const params = new URLSearchParams();
+  const paidPlans = ["basic", "operational", "pro"] as const;
+  const entitlement = feature && feature in planEntitlements.basic ? feature as keyof PlanEntitlements : null;
+  const plan = entitlement ? paidPlans.find((planId) => Boolean(planEntitlements[planId][entitlement])) : "basic";
+  params.set("plan", plan ?? "basic");
   if (feature) params.set("feature", feature);
   if (resource) params.set("resource", resource);
   return `/pricing${params.size ? `?${params.toString()}` : ""}`;

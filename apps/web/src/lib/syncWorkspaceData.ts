@@ -1,4 +1,5 @@
 import { loadStoredSessionSnapshot } from "../auth/sessionSnapshot";
+import type { BillingContextResponse } from "@centralee/shared";
 import { apiGet } from "./apiClient";
 import { saveWorkspaceSnapshot } from "./workspaceSnapshots";
 
@@ -21,35 +22,38 @@ export async function syncAllWorkspaceData(token: string, workspaceScope = "defa
   lastSyncTime = Date.now();
   const scope = workspaceScope === "default" ? activeWorkspaceScope(workspaceScope) : workspaceScope;
 
-  const endpoints = [
-    "/v1/dashboard",
-    "/v1/meetings",
-    "/v1/notifications",
-    "/v1/crm",
-    "/v1/clients",
-    "/v1/lead-sources",
-    "/v1/leads",
-    "/v1/pipeline",
-    "/v1/pipeline/performance",
-    "/v1/proposals",
-    "/v1/contracts",
-    "/v1/projects",
-    "/v1/invoices",
-    "/v1/settings",
-    "/v1/money",
-    "/v1/money/entries",
-    "/v1/money/accounts",
-    "/v1/money/journal-entries"
-  ] as const;
-
   try {
+    const billing = await apiGet<BillingContextResponse>("/v1/billing/context", token);
+    const endpoints: string[] = [
+      "/v1/dashboard",
+      "/v1/notifications",
+      "/v1/proposals",
+      "/v1/projects",
+      "/v1/invoices",
+      "/v1/settings"
+    ];
+    if (billing.entitlements.meetingScheduling) endpoints.push("/v1/meetings");
+    if (billing.entitlements.clientManagement) endpoints.push(
+      "/v1/crm",
+      "/v1/clients",
+      "/v1/lead-sources",
+      "/v1/leads",
+      "/v1/pipeline",
+      "/v1/pipeline/performance",
+      "/v1/money",
+      "/v1/money/entries",
+      "/v1/money/accounts",
+      "/v1/money/journal-entries"
+    );
+    if (billing.entitlements.digitalSignatures) endpoints.push("/v1/contracts");
+
     const settled = await Promise.allSettled(endpoints.map(async (path) => [path, await apiGet<unknown>(path, token)] as const));
     const data = new Map<string, unknown>();
     for (const result of settled) {
       if (result.status === "fulfilled") data.set(result.value[0], result.value[1]);
     }
 
-    const value = <T,>(path: (typeof endpoints)[number], fallback: T): T => (data.get(path) as T | undefined) ?? fallback;
+    const value = <T,>(path: string, fallback: T): T => (data.get(path) as T | undefined) ?? fallback;
     const clients = value<{ items?: unknown[] }>("/v1/clients", { items: [] });
     const leads = value<unknown[]>("/v1/leads", []);
     const sources = value<unknown[]>("/v1/lead-sources", []);

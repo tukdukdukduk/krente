@@ -95,6 +95,7 @@ interface LineItemDraft {
 export function InvoicesPage() {
   const { token, session } = useAuth();
   const { context: billing, openUpgrade } = useBilling();
+  const signaturesEnabled = billing?.entitlements.digitalSignatures === true;
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   
   // Data State
@@ -167,7 +168,7 @@ export function InvoicesPage() {
       apiGet<InvoiceSettings>("/v1/settings", token),
       apiGet<Invoice[]>("/v1/invoices", token),
       apiGet<Project[]>("/v1/projects", token),
-      apiGet<Contract[]>("/v1/contracts", token).catch(() => []),
+      signaturesEnabled ? apiGet<Contract[]>("/v1/contracts", token) : Promise.resolve([]),
       apiGet<Proposal[]>("/v1/proposals", token).catch(() => [])
     ])
       .then(([nextSettings, nextInvoices, nextProjects, nextContracts, nextProposals]) => {
@@ -196,7 +197,7 @@ export function InvoicesPage() {
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load invoices."));
-  }, [snapshotScope, token]);
+  }, [signaturesEnabled, snapshotScope, token]);
 
   // KPI Calculations
   const metrics = useMemo(() => {

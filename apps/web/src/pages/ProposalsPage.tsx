@@ -55,6 +55,7 @@ const defaultConversion: ProposalConversion = {
 export function ProposalsPage() {
   const { token, session } = useAuth();
   const { context: billing, openUpgrade } = useBilling();
+  const clientManagementEnabled = billing?.entitlements.clientManagement === true;
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [leads, setLeads] = useState<Lead[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -125,7 +126,7 @@ export function ProposalsPage() {
     }
 
     // 2. Silent background revalidation
-    Promise.all([apiGet<Lead[]>("/v1/leads", token).catch(() => []), apiGet<Proposal[]>("/v1/proposals", token)])
+    Promise.all([clientManagementEnabled ? apiGet<Lead[]>("/v1/leads", token) : Promise.resolve([]), apiGet<Proposal[]>("/v1/proposals", token)])
       .then(([nextLeads, nextProposals]) => {
         setLeads(nextLeads);
         setProposals(nextProposals);
@@ -135,7 +136,7 @@ export function ProposalsPage() {
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load proposals."));
-  }, [snapshotScope, token]);
+  }, [clientManagementEnabled, snapshotScope, token]);
 
   // Analytics Aggregations
   const analytics = useMemo(() => {

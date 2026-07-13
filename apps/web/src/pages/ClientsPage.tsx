@@ -39,7 +39,8 @@ import {
   ShieldCheck,
   Zap,
   Edit3,
-  Trash2
+  Trash2,
+  Lightbulb
 } from "lucide-react";
 
 const chartColors = [
@@ -872,8 +873,8 @@ export function ClientsPage() {
                   </div>
                 </div>
 
-                <p className="text-[11px] text-muted-foreground bg-muted/40 p-3 rounded-xl border border-border/50">
-                  💡 Customer Acquisition Cost (CAC) will be calculated automatically by dividing total source spend by all clients acquired from that channel.
+                <p className="flex gap-2 rounded-xl border border-border/50 bg-muted/40 p-3 text-[11px] text-muted-foreground">
+                  <Lightbulb className="h-4 w-4 shrink-0 text-primary" />Customer Acquisition Cost (CAC) is calculated automatically by dividing total source spend by all clients acquired from that channel.
                 </p>
               </div>
             ) : (

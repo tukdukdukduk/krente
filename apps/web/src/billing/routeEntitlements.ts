@@ -6,5 +6,6 @@ export const routeEntitlements: Partial<Record<AppRoutePath, keyof PlanEntitleme
   "/pipeline": "clientManagement",
   "/leads": "clientManagement",
   "/clients": "clientManagement",
-  "/contracts": "digitalSignatures"
+  "/contracts": "digitalSignatures",
+  "/payments": "clientManagement"
 };

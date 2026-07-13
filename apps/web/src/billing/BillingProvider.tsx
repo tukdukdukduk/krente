@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import type { BillingContextResponse, PlanEntitlements } from "@centralee/shared";
 import { apiGet } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
+import { upgradeUrl } from "./entitlementUi";
 
 type BillingState =
   | { status: "idle" }
@@ -25,9 +26,7 @@ type BillingContextValue = {
   can: (feature: keyof PlanEntitlements) => boolean;
   hasEmailQuota: () => boolean;
   refreshBilling: () => void;
-  upgradeTarget: UpgradeTarget | null;
   openUpgrade: (target: UpgradeTarget) => void;
-  closeUpgrade: () => void;
 };
 
 const SESSION_KEY = "centralee_billing_ctx";
@@ -58,7 +57,6 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     const cached = loadCached();
     return cached ? { status: "ready", context: cached } : { status: "idle" };
   });
-  const [upgradeTarget, setUpgradeTarget] = useState<UpgradeTarget | null>(null);
   const fetchRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -115,11 +113,12 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     load();
   }, [load]);
 
-  const openUpgrade = useCallback((target: UpgradeTarget) => setUpgradeTarget(target), []);
-  const closeUpgrade = useCallback(() => setUpgradeTarget(null), []);
+  const openUpgrade = useCallback((target: UpgradeTarget) => {
+    window.location.assign(upgradeUrl(target.feature, target.resource));
+  }, []);
 
   return (
-    <BillingCtx.Provider value={{ state, context, can, hasEmailQuota, refreshBilling, upgradeTarget, openUpgrade, closeUpgrade }}>
+    <BillingCtx.Provider value={{ state, context, can, hasEmailQuota, refreshBilling, openUpgrade }}>
       {children}
     </BillingCtx.Provider>
   );

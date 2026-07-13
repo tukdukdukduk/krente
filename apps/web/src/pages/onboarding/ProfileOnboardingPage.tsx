@@ -14,6 +14,7 @@ import { apiPost } from "../../lib/apiClient";
 import { firebaseAuth } from "../../lib/firebase";
 import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
 import { sanitizePersonNameInput } from "../../lib/inputValidation";
+import { Check } from "lucide-react";
 
 const compliments = [
   "Good to meet you.",
@@ -209,7 +210,7 @@ export function ProfileOnboardingPage() {
                   type="button"
                 >
                   <span>{option.label}</span>
-                  <span aria-hidden="true" className={selected ? "opacity-100" : "opacity-0"}>✓</span>
+                  <Check aria-hidden="true" className={`h-4 w-4 ${selected ? "opacity-100" : "opacity-0"}`} />
                 </button>
               );
             })}

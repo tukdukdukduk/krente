@@ -565,9 +565,11 @@ export async function routeGrowthRequest(
     url.pathname === "/v1/pipeline" ||
     url.pathname.startsWith("/v1/pipeline/") ||
     url.pathname === "/v1/lead-sources" ||
-    url.pathname.startsWith("/v1/lead-sources/");
+    url.pathname.startsWith("/v1/lead-sources/") ||
+    url.pathname === "/v1/money" ||
+    url.pathname.startsWith("/v1/money/");
   if (requiresClientManagement) {
-    const clientManagementError = checkEntitlement(await billingCtx(), "clientManagement", "CRM, pipeline, leads, and clients");
+    const clientManagementError = checkEntitlement(await billingCtx(), "clientManagement", "CRM, pipeline, leads, clients, and payment tracking");
     if (clientManagementError) return clientManagementError;
   }
 

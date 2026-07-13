@@ -6,6 +6,7 @@ import { AuthLayout, AuthSpinner, authStateTransitionClassName } from "../../com
 import { apiPost } from "../../lib/apiClient";
 import { firebaseAuth } from "../../lib/firebase";
 import { shouldRedirectOnboarding } from "../../routes/onboardingOrder";
+import { Check } from "lucide-react";
 
 export function FreelancerTypePage() {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export function FreelancerTypePage() {
                 type="button"
               >
                 <span>{freelancerTypeLabels[type]}</span>
-                {submitting ? <AuthSpinner /> : <span aria-hidden="true" className={selected ? "opacity-100" : "opacity-0"}>✓</span>}
+                {submitting ? <AuthSpinner /> : <Check aria-hidden="true" className={`h-4 w-4 ${selected ? "opacity-100" : "opacity-0"}`} />}
               </button>
             );
           })}

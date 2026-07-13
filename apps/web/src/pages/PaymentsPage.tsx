@@ -77,8 +77,8 @@ function titleCase(value: string) {
 export function PaymentsPage() {
   const { token, session } = useAuth();
   const { context: billing } = useBilling();
-  const clientManagementEnabled = billing?.entitlements.clientManagement ?? true;
-  const signaturesEnabled = billing?.entitlements.digitalSignatures ?? true;
+  const clientManagementEnabled = billing?.entitlements.clientManagement === true;
+  const signaturesEnabled = billing?.entitlements.digitalSignatures === true;
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
 
   const [summary, setSummary] = useState<MoneySummary>(emptySummary);
@@ -308,7 +308,7 @@ export function PaymentsPage() {
             <Receipt className="h-4 w-4 text-blue-500" />
           </div>
           <span className="text-[11px] text-muted-foreground mt-1 block">
-            {summary.overdue > 0 ? `⚠️ Overdue: ${formatINR(summary.overdue)}` : "Invoice receivables"}
+            {summary.overdue > 0 ? `Overdue: ${formatINR(summary.overdue)}` : "Invoice receivables"}
           </span>
         </div>
 
