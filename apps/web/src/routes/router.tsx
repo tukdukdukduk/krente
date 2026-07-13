@@ -1,15 +1,14 @@
 import { appRoutes } from "@centralee/config";
-import { createElement, lazy, type ReactElement, Suspense } from "react";
-import { createBrowserRouter, Link } from "react-router-dom";
-import { planEntitlements, type PlanEntitlements } from "@centralee/shared";
+import { createElement, lazy, type ReactElement, Suspense, useEffect } from "react";
+import { createBrowserRouter } from "react-router-dom";
+import { type PlanEntitlements } from "@centralee/shared";
 import { AppLayout } from "../components/layout/AppLayout";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { GuestGuard, RootRedirect } from "./AuthGuards";
 import { pageRegistry } from "./pageRegistry";
 import { routeEntitlements } from "../billing/routeEntitlements";
 import { useBilling } from "../billing/BillingProvider";
-import { checkoutPlans, paidPlanIds } from "../billing/pricing";
-import { ArrowRight, Check, LockKeyhole } from "lucide-react";
+import { ArrowRight, LockKeyhole } from "lucide-react";
 
 const LoginPage = lazy(() => import("../pages/LoginPage").then((module) => ({ default: module.LoginPage })));
 const SignupPage = lazy(() => import("../pages/SignupPage").then((module) => ({ default: module.SignupPage })));
@@ -41,49 +40,22 @@ function withSuspense(element: ReactElement) {
 }
 
 function EntitledPage({ feature, label, children }: { feature: keyof PlanEntitlements; label: string; children: ReactElement }) {
-  const { state, can } = useBilling();
+  const { state, can, openUpgrade } = useBilling();
+
+  useEffect(() => {
+    if (state.status === "ready" && !can(feature)) openUpgrade({ feature, featureLabel: label });
+  }, [can, feature, label, openUpgrade, state.status]);
 
   if (state.status !== "ready") return <RouteFallback />;
 
   if (!can(feature)) {
-    const eligiblePlans = paidPlanIds.filter((plan) => Boolean(planEntitlements[plan][feature]));
-    const firstPlan = eligiblePlans[0] ?? "basic";
-    const selected = checkoutPlans[firstPlan];
     return (
-      <section className="mx-auto max-w-5xl py-2 sm:py-6">
-        <Link to="/dashboard" className="inline-flex min-h-10 items-center text-sm font-semibold text-muted-foreground hover:text-foreground">← Back to dashboard</Link>
-        <div className="mt-3 overflow-hidden rounded-xl bg-[#0b3429] text-[#f4f2ea]">
-          <div className="grid gap-8 p-6 sm:p-9 lg:grid-cols-[1.35fr_0.65fr] lg:items-end">
-            <div>
-              <span className="inline-flex items-center gap-2 rounded-md bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#d8f06f]"><LockKeyhole className="h-3.5 w-3.5" /> Included with {selected.label} and above</span>
-              <h1 className="mt-5 max-w-2xl text-3xl font-bold tracking-[-0.035em] text-white sm:text-4xl">Unlock {label} and keep the work moving.</h1>
-              <p className="mt-4 max-w-2xl text-sm leading-6 text-[#c7ddd3]">Your workspace is ready. Choose a plan to activate this feature, increase your limits, and remove the stops between finding work and getting paid.</p>
-            </div>
-            <div className="lg:text-right">
-              <Link to={`/pricing?feature=${feature}&plan=${firstPlan}`} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#d8f06f] px-5 text-sm font-bold text-[#031713] transition-colors hover:bg-[#e8f89a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:w-auto">
-                Choose {selected.label}<ArrowRight className="h-4 w-4" />
-              </Link>
-              <p className="mt-3 text-xs text-[#a8d9bf]">See the complete plan before checkout.</p>
-            </div>
-          </div>
-          <div className="grid border-t border-[#315248] sm:grid-cols-3">
-            {["Access activates after payment confirmation", "Keep your existing workspace and records", "Change or cancel from your account"].map((benefit) => <p key={benefit} className="flex gap-2 border-[#315248] px-5 py-4 text-xs leading-5 text-[#e2eee8] sm:border-r last:border-r-0"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#d8f06f]" />{benefit}</p>)}
-          </div>
-        </div>
-
-        <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_1.25fr]">
-          <div className="rounded-xl border border-border bg-card p-6">
-            <h2 className="text-base font-bold text-foreground">What you unlock</h2>
-            <ul className="mt-4 space-y-3">
-              {selected.features.slice(0, 5).map((item) => <li key={item} className="flex gap-3 text-sm text-muted-foreground"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{item}</li>)}
-            </ul>
-          </div>
-          <div className="rounded-xl border border-border bg-card p-6">
-            <div className="flex items-end justify-between gap-4 border-b border-border pb-4"><div><h2 className="text-base font-bold text-foreground">Pick the plan that fits</h2><p className="mt-1 text-xs text-muted-foreground">Your selection opens on the checkout-ready pricing page.</p></div><Link to={`/pricing?feature=${feature}&plan=${firstPlan}`} className="text-xs font-bold text-primary hover:underline">Compare all</Link></div>
-            <div className="divide-y divide-border">
-              {eligiblePlans.map((planId) => <Link key={planId} to={`/pricing?feature=${feature}&plan=${planId}`} className="group flex min-h-16 items-center justify-between gap-4 py-4"><span><strong className="block text-sm text-foreground">{checkoutPlans[planId].label}</strong><small className="mt-1 block text-xs text-muted-foreground">{checkoutPlans[planId].summary}</small></span><span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-primary">Choose<ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" /></span></Link>)}
-            </div>
-          </div>
+      <section className="mx-auto grid min-h-[65dvh] max-w-5xl place-items-center px-4 py-12 text-center">
+        <div className="max-w-xl">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-[#0b3429] text-[#d8f06f]"><LockKeyhole className="h-5 w-5" /></span>
+          <h1 className="mt-5 text-2xl font-bold tracking-[-0.03em] text-foreground">{label} is ready when you are.</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">Checkout a plan to activate this area without losing your place or workspace data.</p>
+          <button type="button" onClick={() => openUpgrade({ feature, featureLabel: label })} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#0b3429] px-5 text-sm font-bold text-white hover:bg-[#15513f]">Open checkout options<ArrowRight className="h-4 w-4" /></button>
         </div>
       </section>
     );

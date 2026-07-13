@@ -35,7 +35,7 @@ export function LockedFeature({ feature, children, overlay = false, featureLabel
         type="button"
       >
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/10 text-[#d8f06f]"><LockKeyhole className="h-4 w-4" /></span>
-        <span className="min-w-0 flex-1"><strong className="block text-white">Unlock {featureLabelOverride ?? featureLabel(feature)}</strong><small className="mt-0.5 block text-xs text-[#a8d9bf]">Choose a plan to activate this feature.</small></span>
+        <span className="min-w-0 flex-1"><strong className="block text-white">Unlock {featureLabelOverride ?? featureLabel(feature)}</strong><small className="mt-0.5 block text-xs text-[#a8d9bf]">Checkout a plan to activate this feature.</small></span>
         <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#d8f06f]">View plans<ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" /></span>
       </button>
     );

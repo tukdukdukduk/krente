@@ -13,7 +13,7 @@ const checkoutSchema = z.object({
 });
 
 type BillingProvider = "razorpay" | "dodo";
-const checkoutEnabled = false;
+const checkoutEnabled = true;
 type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
 
 export type BillingRecord = {

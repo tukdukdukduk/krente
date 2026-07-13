@@ -2,7 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import type { BillingContextResponse, PlanEntitlements } from "@centralee/shared";
 import { apiGet } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
-import { upgradeUrl } from "./entitlementUi";
 
 type BillingState =
   | { status: "idle" }
@@ -10,7 +9,7 @@ type BillingState =
   | { status: "ready"; context: BillingContextResponse }
   | { status: "error"; message: string };
 
-type UpgradeTarget = {
+export type UpgradeTarget = {
   feature?: keyof PlanEntitlements;
   featureLabel?: string;
   resource?: string;
@@ -26,7 +25,9 @@ type BillingContextValue = {
   can: (feature: keyof PlanEntitlements) => boolean;
   hasEmailQuota: () => boolean;
   refreshBilling: () => void;
+  upgradeTarget: UpgradeTarget | null;
   openUpgrade: (target: UpgradeTarget) => void;
+  closeUpgrade: () => void;
 };
 
 const SESSION_KEY = "centralee_billing_ctx";
@@ -57,6 +58,7 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     const cached = loadCached();
     return cached ? { status: "ready", context: cached } : { status: "idle" };
   });
+  const [upgradeTarget, setUpgradeTarget] = useState<UpgradeTarget | null>(null);
   const fetchRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -113,12 +115,11 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     load();
   }, [load]);
 
-  const openUpgrade = useCallback((target: UpgradeTarget) => {
-    window.location.assign(upgradeUrl(target.feature, target.resource));
-  }, []);
+  const openUpgrade = useCallback((target: UpgradeTarget) => setUpgradeTarget(target), []);
+  const closeUpgrade = useCallback(() => setUpgradeTarget(null), []);
 
   return (
-    <BillingCtx.Provider value={{ state, context, can, hasEmailQuota, refreshBilling, openUpgrade }}>
+    <BillingCtx.Provider value={{ state, context, can, hasEmailQuota, refreshBilling, upgradeTarget, openUpgrade, closeUpgrade }}>
       {children}
     </BillingCtx.Provider>
   );

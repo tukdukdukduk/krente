@@ -8,8 +8,7 @@ import { apiPost } from "../lib/apiClient";
 import { Button } from "../components/ui/button";
 import type { PlanEntitlements } from "@centralee/shared";
 import { FEATURE_LABELS, featureLabel } from "../billing/entitlementUi";
-
-const checkoutEnabled = false;
+import { launchCheckout } from "../billing/checkout";
 
 function requestedPlan(value: string | null): CheckoutPlanId {
   return value && value in checkoutPlans ? value as CheckoutPlanId : "operational";
@@ -45,10 +44,6 @@ export function PricingPage() {
   }, []);
 
   async function startCheckout() {
-    if (!checkoutEnabled) {
-      setMessage("Checkout is not available yet.");
-      return;
-    }
     if (!token || country === "OTHER") return;
     setError("");
     setMessage("");
@@ -60,33 +55,14 @@ export function PricingPage() {
         refreshBilling();
         return;
       }
-      const result = await apiPost<
-        | { provider: "dodo"; checkoutUrl: string }
-        | { provider: "razorpay"; checkout: { keyId: string; name: string; subscriptionId?: string; orderId?: string; amount?: number; currency?: string } }
-      >("/v1/billing/checkout", { billingCountry: country, plan, interval }, token);
-      if (result.provider === "dodo") {
-        window.location.assign(result.checkoutUrl);
-        return;
-      }
-      if (!(window as any).Razorpay) {
-        await new Promise<void>((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src = "https://checkout.razorpay.com/v1/checkout.js";
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error("Could not load Razorpay checkout."));
-          document.head.appendChild(script);
-        });
-      }
-      new (window as any).Razorpay({
-        key: result.checkout.keyId,
-        ...(result.checkout.subscriptionId ? { subscription_id: result.checkout.subscriptionId } : {}),
-        ...(result.checkout.orderId ? { order_id: result.checkout.orderId, amount: result.checkout.amount, currency: result.checkout.currency } : {}),
-        name: result.checkout.name,
-        description: plan === "founder" ? "Founders Edition · lifetime" : `${checkoutPlans[plan].label} · ${interval}`,
-        prefill: { email: firebaseUser?.email ?? session?.user?.email },
-        theme: { color: "#15513f" },
-        handler: () => setMessage("Payment received. Your subscription will activate after verification.")
-      }).open();
+      await launchCheckout({
+        token,
+        country,
+        plan,
+        interval,
+        email: firebaseUser?.email ?? session?.user?.email,
+        onRazorpaySuccess: () => setMessage("Payment received. Your subscription will activate after verification.")
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not continue to checkout.");
     } finally {
@@ -107,7 +83,7 @@ export function PricingPage() {
         <header className="mt-8 grid gap-7 border-b border-border pb-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div className="max-w-3xl">
             <p className="text-sm font-semibold text-primary">Centralee plans</p>
-            <h1 className="mt-3 text-3xl font-bold leading-[1.04] tracking-[-0.035em] text-foreground sm:text-5xl">Choose how far Centralee runs your business.</h1>
+            <h1 className="mt-3 text-3xl font-bold leading-[1.04] tracking-[-0.035em] text-foreground sm:text-5xl">Checkout the plan that moves your work forward.</h1>
             <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground">Start with the connected core. Add capacity, automations, and client-facing polish as your operation grows.</p>
           </div>
           <div className="w-full rounded-xl bg-[#0b3429] p-1.5 sm:w-[25rem]" role="tablist" aria-label="Billing interval">
@@ -119,7 +95,7 @@ export function PricingPage() {
           </div>
         </header>
 
-        <section className="mt-8 grid gap-5 lg:grid-cols-[0.8fr_1.55fr]" aria-label="Choose a plan">
+        <section className="mt-8 grid gap-5 lg:grid-cols-[0.8fr_1.55fr]" aria-label="Checkout a plan">
           <aside className="space-y-4">
             <div className="overflow-hidden rounded-xl border border-border bg-card">
               <div className="border-b border-border px-5 py-4"><h2 className="text-sm font-bold text-foreground">Plans for solo work</h2><p className="mt-1 text-xs text-muted-foreground">Select a plan to see every included feature.</p></div>
@@ -182,7 +158,7 @@ export function PricingPage() {
                 <p className="text-sm font-bold text-white">{plan === "founder" ? `${formatPlanPrice(price, country)} once` : interval === "annual" ? `${formatPlanPrice(price, country)} per year` : `${formatPlanPrice(price, country)} per month`}</p>
                 <p className="mt-1 text-xs text-[#a8d9bf]">{plan === "founder" ? "Lifetime access for one solo workspace." : interval === "annual" ? "Two months free, billed once yearly." : "Change or cancel from your account."}{country !== "IN" && " Taxes included."}</p>
               </div>
-              {token ? <Button type="button" className="shrink-0" disabled={!checkoutEnabled || isSubmitting || country === "OTHER" || (activeBilling && billingCtx?.plan === plan)} onClick={startCheckout} isLoading={isSubmitting}>{!isSubmitting && <CreditCard className="h-4 w-4" />}{checkoutEnabled ? activeBilling && plan !== "founder" ? "Change plan" : plan === "founder" ? "Choose Founder" : `Choose ${selectedPlan.label}` : "Checkout coming soon"}</Button> : <Button asChild className="shrink-0"><Link to={`/signup?plan=${plan}`}>Create a workspace</Link></Button>}
+              {token ? <Button type="button" className="shrink-0" disabled={isSubmitting || country === "OTHER" || (activeBilling && billingCtx?.plan === plan)} onClick={startCheckout} isLoading={isSubmitting}>{!isSubmitting && <CreditCard className="h-4 w-4" />}{activeBilling && plan !== "founder" ? "Checkout plan change" : plan === "founder" ? "Checkout Founder" : `Checkout ${selectedPlan.label}`}</Button> : <Button asChild className="shrink-0"><Link to={`/signup?plan=${plan}`}>Create a workspace</Link></Button>}
             </div>
             {error && <p className="mt-4 text-sm text-[#ffb4b4]">{error}</p>}
             {message && <p className="mt-4 text-sm text-[#d8f06f]">{message}</p>}
