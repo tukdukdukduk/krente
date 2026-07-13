@@ -1,6 +1,9 @@
 import type { CreateProposal, Lead, Proposal, ProposalConversion } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { useBilling } from "../billing/BillingProvider";
+import { UsageMeter } from "../components/billing/UsageMeter";
+import { isEntitlementError, isQuotaError } from "../lib/apiClient";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { sanitizePersonNameInput, sanitizePhoneInput } from "../lib/inputValidation";
@@ -51,6 +54,7 @@ const defaultConversion: ProposalConversion = {
 
 export function ProposalsPage() {
   const { token, session } = useAuth();
+  const { context: billing, openUpgrade } = useBilling();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [leads, setLeads] = useState<Lead[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -348,6 +352,14 @@ export function ProposalsPage() {
       setIsWizardOpen(false);
       resetForm();
     } catch (err) {
+      if (isEntitlementError(err)) {
+        openUpgrade({ featureLabel: err.message });
+        return;
+      }
+      if (isQuotaError(err)) {
+        openUpgrade({ resource: String(err.details?.resource ?? "documents"), resourceLabel: "Monthly documents", used: Number(err.details?.used ?? 0), limit: Number(err.details?.limit ?? 0), resetsAt: typeof err.details?.resetsAt === "string" ? err.details.resetsAt : null });
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not save proposal.");
     } finally {
       setIsSavingProposal(false);
@@ -505,13 +517,20 @@ export function ProposalsPage() {
 
         <button
           data-tour="proposals-create"
-          onClick={() => openComposer()}
+          onClick={() => {
+            if (billing?.remaining.monthlyDocuments === 0) {
+              openUpgrade({ resource: "documents", resourceLabel: "Monthly documents", used: billing.usage.documents, limit: billing.limits.monthlyDocuments ?? 0 });
+              return;
+            }
+            openComposer();
+          }}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0"
           type="button"
         >
           <Plus className="h-4 w-4" />
           Create Proposal
         </button>
+        {billing && <UsageMeter compact label="Documents" used={billing.usage.documents} limit={billing.limits.monthlyDocuments} />}
       </div>
 
       {error ? (

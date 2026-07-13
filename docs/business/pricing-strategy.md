@@ -34,31 +34,29 @@ Competitor pricing changes often. Treat this as directional context.
 | FreshBooks | Around $23-$70/month before discounts. | Invoicing/accounting buyers understand paid SaaS. |
 | 17hats | Around $60/month. | All-in-one small business suites can charge more, but Centralee should not start here. |
 
-## Recommended Public Pricing Shape
+## Public Pricing Shape
 
-Use a simple three-tier model after beta.
-
-| Plan | Monthly | Annual Equivalent | Target Customer |
+| Plan | India Monthly | International Monthly | Purpose |
 |---|---:|---:|---|
-| Starter | $15/mo | $12/mo | Newer freelancer becoming serious. |
-| Pro | $29/mo | $24/mo | Established solo freelancer. |
-| Studio | $59/mo | $49/mo | Small studio or advanced solo operator. |
+| Free | Rs. 0 | $0 | Learn the connected workflow with strict client/document limits. |
+| Basic | Rs. 499 | $7 | Run the core workflow manually. |
+| Operational | Rs. 999 | $15 | Unlock the full solo loop and scheduled automations. |
+| Pro | Rs. 1,999 | $29 | Add branding, advanced reporting, higher email allowance, and priority support. |
+| Agency | Rs. 4,999 | $59 | Up to five collaborators; not available until team functionality ships. |
 
-Use a 14-day free trial instead of an open-ended free plan at launch.
-
-## Founder Beta Pricing
+## Founders Edition
 
 | Offer | Price | Terms |
 |---|---:|---|
-| Founder Beta | $9-$19/month | Limited seats, direct feedback expected, grandfathered for 12 months. |
-| Annual Founder Plan | $99-$199/year | Useful for commitment testing; avoid lifetime deals. |
+| Founders Edition | Rs. 8,000 once in India / $100 once internationally | 50 global numbered seats; lifetime access to the highest solo tier. |
 
-Do not offer lifetime deals. They create long-term support liabilities and weak
-revenue quality.
+Founder includes present and future Centralee Freelancer solo-product features,
+with the same fair-use email/storage allowance as Pro. It excludes team seats,
+future standalone products, resale, and third-party usage sold as an add-on.
 
 ## Tier Packaging
 
-Starter:
+Free:
 
 - leads and clients
 - projects and tasks
@@ -68,7 +66,14 @@ Starter:
 - limited proposals/contracts
 - limited client portal links
 
-Pro:
+Basic:
+
+- ten active clients
+- unlimited normal core documents
+- templates and manual document delivery
+- 50 client emails per month
+
+Operational:
 
 - unlimited normal solo use for clients, projects, proposals, contracts, invoices
 - client portal links
@@ -80,7 +85,15 @@ Pro:
 - workspace transactional email
 - branded client-facing links without heavy white-labeling
 
-Studio:
+Pro:
+
+- everything in Operational
+- custom client-facing branding
+- advanced reports and workflow recipes
+- 1,000 client emails per month
+- priority setup and support
+
+Agency:
 
 - multiple collaborators
 - advanced templates
@@ -89,23 +102,12 @@ Studio:
 - custom branding
 - priority support
 
-Delay Studio until the solo workflow is already strong.
-
-## India Pricing Option
-
-If Centralee sells directly in India, use local pricing instead of direct USD
-conversion.
-
-| Plan | Monthly | Annual Equivalent |
-|---|---:|---:|
-| Starter | Rs. 799/mo | Rs. 599/mo |
-| Pro | Rs. 1,499/mo | Rs. 1,199/mo |
-| Studio | Rs. 2,999/mo | Rs. 2,499/mo |
+Delay Agency until the solo workflow is already strong.
 
 ## Decision
 
-Start with no permanent free plan, a 14-day trial, Pro as the default plan, a
-limited Starter plan only if it is self-serve, and Studio later.
+Operational is the default recommendation. Founders Edition is the highest solo
+entitlement. Agency remains a waitlist until collaboration is implemented.
 
 ## Sources
 

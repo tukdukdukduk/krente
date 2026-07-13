@@ -1,15 +1,18 @@
 import type { AuthSession } from "@centralee/shared";
-import { FormEvent, useState, useRef, useCallback } from "react";
+import { FormEvent, useState, useRef, useCallback, useEffect } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiGet, apiPatch } from "../lib/apiClient";
+import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 import Cropper from "react-easy-crop";
 import imageCompression from "browser-image-compression";
-import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2, ShieldCheck, Mail } from "lucide-react";
+import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2, ShieldCheck, Mail, CreditCard } from "lucide-react";
 import { freelancerTypeLabels, freelancerTypes, type FreelancerType } from "@centralee/shared";
 import { linkGoogleAccount, unlinkGoogleAccount, switchGoogleAccount, requestEmailChange } from "../auth/authActions";
 import { Button } from "../components/ui/button";
 import { sanitizePersonNameInput } from "../lib/inputValidation";
+import { useBilling } from "../billing/BillingProvider";
+import { PlanBadge } from "../components/billing/PlanBadge";
+import { UsageMeter } from "../components/billing/UsageMeter";
 
 const genderOptions = [
   { value: "male", label: "Male" },
@@ -34,6 +37,63 @@ export function AccountPage() {
   const [isChangingEmail, setIsChangingEmail] = useState(false);
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [newEmail, setNewEmail] = useState("");
+  const { context: billingCtx, refreshBilling } = useBilling();
+  const [billingCountry, setBillingCountry] = useState("IN");
+  const [billingPlan, setBillingPlan] = useState<"basic" | "operational" | "pro" | "founder">("operational");
+  const [billingInterval, setBillingInterval] = useState<"monthly" | "annual">("monthly");
+  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [isResuming, setIsResuming] = useState(false);
+
+  const hasActiveBilling = billingCtx && ["active", "past_due"].includes(billingCtx.status);
+  const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
+
+  useEffect(() => {
+    const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8787";
+    fetch(`${apiBase}/v1/public/billing/pricing-context`)
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((value: { country?: string }) => value.country?.length === 2 && setBillingCountry(value.country))
+      .catch(() => undefined);
+  }, []);
+
+  async function startCheckout() {
+    if (!token) return;
+    setError("");
+    setIsStartingCheckout(true);
+    try {
+      const result = await apiPost<
+        | { provider: "dodo"; checkoutUrl: string }
+        | { provider: "razorpay"; checkout: { keyId: string; name: string; subscriptionId?: string; orderId?: string; amount?: number; currency?: string } }
+      >("/v1/billing/checkout", { billingCountry, plan: billingPlan, interval: billingInterval }, token);
+      if (result.provider === "dodo") {
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
+      if (!(window as any).Razorpay) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://checkout.razorpay.com/v1/checkout.js";
+          script.onload = () => resolve();
+          script.onerror = () => reject(new Error("Could not load Razorpay checkout."));
+          document.head.appendChild(script);
+        });
+      }
+      new (window as any).Razorpay({
+        key: result.checkout.keyId,
+        ...(result.checkout.subscriptionId ? { subscription_id: result.checkout.subscriptionId } : {}),
+        ...(result.checkout.orderId ? { order_id: result.checkout.orderId, amount: result.checkout.amount, currency: result.checkout.currency } : {}),
+        name: result.checkout.name,
+        description: billingPlan === "founder" ? "Founders Edition · lifetime" : `${billingPlan} · ${billingInterval}`,
+        prefill: { email: firebaseUser?.email ?? session?.user?.email },
+        theme: { color: "#2563eb" },
+        handler: () => setStatus("Payment received. Your subscription will activate after verification.")
+      }).open();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start checkout.");
+    } finally {
+      setIsStartingCheckout(false);
+    }
+  }
 
   const providers = firebaseUser?.providerData.map(p => p.providerId) || [];
   const googleProvider = firebaseUser?.providerData.find(p => p.providerId === "google.com");
@@ -320,6 +380,107 @@ export function AccountPage() {
         <div className="lg:col-span-2">
           <form id="profile-form" className="space-y-6" onSubmit={saveProfile}>
             
+            <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
+              <div className="border-b border-border/60 pb-4">
+                <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                  <CreditCard className="h-5 w-5 text-blue-600" /> Centralee subscription
+                </h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  India billing uses Razorpay. All other countries use Dodo Payments.
+                </p>
+              </div>
+
+              {hasActiveBilling ? (
+                <div className="space-y-4">
+                  {/* Plan summary */}
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-background p-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-bold text-foreground">
+                          {billingCtx!.plan.charAt(0).toUpperCase() + billingCtx!.plan.slice(1)} Plan
+                        </p>
+                        <PlanBadge plan={billingCtx!.plan} size="sm" />
+                        {billingCtx!.founderSeatNumber && (
+                          <span className="text-xs text-muted-foreground">Seat #{billingCtx!.founderSeatNumber}</span>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {billingCtx!.provider ? `Managed by ${billingCtx!.provider}` : "Lifetime access"}
+                        {billingCtx!.currentPeriodEnd && ` · renews ${new Date(billingCtx!.currentPeriodEnd).toLocaleDateString()}`}
+                        {billingCtx!.cancelAtPeriodEnd && ` · cancels at period end`}
+                      </p>
+                    </div>
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${billingCtx!.status === "past_due" ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
+                      {billingCtx!.status.replace("_", " ")}
+                    </span>
+                  </div>
+
+                  {/* Usage meters */}
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <UsageMeter label="Active clients" used={billingCtx!.usage.activeClients} limit={billingCtx!.limits.activeClients} />
+                    <UsageMeter label="Monthly documents" used={billingCtx!.usage.documents} limit={billingCtx!.limits.monthlyDocuments} resetsAt={nextMonthStart()} />
+                    <UsageMeter label="Client emails" used={billingCtx!.usage.clientEmails} limit={billingCtx!.limits.monthlyClientEmails === 0 ? 0 : billingCtx!.limits.monthlyClientEmails} resetsAt={nextMonthStart()} />
+                  </div>
+
+                  {/* Cancel / Resume */}
+                  {billingCtx!.plan !== "founder" && (
+                    <div className="flex gap-2">
+                      {billingCtx!.cancelAtPeriodEnd ? (
+                        <Button type="button" disabled={isResuming} isLoading={isResuming} onClick={async () => { setIsResuming(true); try { await apiPost("/v1/billing/resume", {}, token!); refreshBilling(); } catch (e: any) { setError(e.message); } finally { setIsResuming(false); } }}>
+                          Resume subscription
+                        </Button>
+                      ) : (
+                        <button type="button" disabled={isCancelling} className="text-xs text-red-600 hover:underline disabled:opacity-60" onClick={async () => { if (!confirm("Cancel at the end of this billing period?")) return; setIsCancelling(true); try { await apiPost("/v1/billing/cancel", {}, token!); refreshBilling(); } catch (e: any) { setError(e.message); } finally { setIsCancelling(false); } }}>
+                          {isCancelling ? "Cancelling…" : "Cancel subscription"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <label className="text-xs font-semibold text-foreground">
+                      Billing country
+                      <select value={billingCountry} onChange={(event) => setBillingCountry(event.target.value)} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs">
+                        <option value="IN">India</option>
+                        <option value="US">United States</option>
+                        <option value="GB">United Kingdom</option>
+                        <option value="CA">Canada</option>
+                        <option value="AU">Australia</option>
+                        <option value="DE">Germany</option>
+                        <option value="SG">Singapore</option>
+                        {!['IN', 'US', 'GB', 'CA', 'AU', 'DE', 'SG', 'OTHER'].includes(billingCountry) && <option value={billingCountry}>Detected country ({billingCountry})</option>}
+                        <option value="OTHER">Other country</option>
+                      </select>
+                    </label>
+                    <label className="text-xs font-semibold text-foreground">
+                      Plan
+                      <select value={billingPlan} onChange={(event) => setBillingPlan(event.target.value as "basic" | "operational" | "pro" | "founder")} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs">
+                        <option value="basic">Basic</option>
+                        <option value="operational">Operational</option>
+                        <option value="pro">Pro</option>
+                        <option value="founder">Founder · {billingCountry === "IN" ? "₹8,000" : "$100"} once</option>
+                      </select>
+                    </label>
+                    <label className="text-xs font-semibold text-foreground">
+                      Billing interval
+                      <select value={billingInterval} disabled={billingPlan === "founder"} onChange={(event) => setBillingInterval(event.target.value as "monthly" | "annual")} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs disabled:opacity-60">
+                        {billingPlan === "founder" && <option value="monthly">Lifetime</option>}
+                        <option value="monthly">Monthly</option>
+                        <option value="annual">Annual</option>
+                      </select>
+                    </label>
+                  </div>
+                  <Button type="button" onClick={startCheckout} disabled={isStartingCheckout || billingCountry === "OTHER"} isLoading={isStartingCheckout}>
+                    {!isStartingCheckout && <CreditCard className="h-4 w-4" />}
+                    Continue to secure checkout
+                  </Button>
+                  {billingCountry === "OTHER" && <p className="text-xs text-amber-700">Choose your exact billing country before checkout.</p>}
+                </div>
+              )}
+            </div>
+
             <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">
               <div className="border-b border-border/60 pb-4">
                 <h3 className="font-bold text-base text-foreground flex items-center gap-2">

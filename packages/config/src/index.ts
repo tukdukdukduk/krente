@@ -35,7 +35,8 @@ export const apiRouteGroups = [
   "/v1/client-links",
   "/v1/email",
   "/v1/uploads/imagekit-signature",
-  "/v1/settings"
+  "/v1/settings",
+  "/v1/billing"
 ] as const;
 
 export type AppRoutePath = (typeof appRoutes)[number]["path"];

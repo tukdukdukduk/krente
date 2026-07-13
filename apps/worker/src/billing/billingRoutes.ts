@@ -1,0 +1,530 @@
+import { z } from "zod";
+import { planEntitlements, FOUNDER_MAX_SEATS, type PlanId } from "@centralee/shared";
+import type { Env } from "../env";
+import { getGoogleAccessToken } from "../auth/googleAccessToken";
+import { verifyFirebaseToken } from "../auth/firebaseIdentity";
+import { errorResponse, jsonResponse } from "../responses";
+import { getWorkspaceBillingContext, toBillingContextResponse, getFounderSeatsRemaining } from "./entitlements";
+
+const checkoutSchema = z.object({
+  billingCountry: z.string().trim().length(2).transform((value) => value.toUpperCase()),
+  plan: z.enum(["basic", "operational", "pro", "founder"]),
+  interval: z.enum(["monthly", "annual"])
+});
+
+type BillingProvider = "razorpay" | "dodo";
+type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
+
+export type BillingRecord = {
+  workspaceId: string;
+  userId: string;
+  provider: BillingProvider;
+  plan: Extract<PlanId, "basic" | "operational" | "pro" | "founder">;
+  interval: "monthly" | "annual" | "lifetime";
+  billingCountry: string;
+  status: BillingStatus;
+  providerSubscriptionId?: string;
+  providerCustomerId?: string;
+  currentPeriodEnd?: string;
+  cancelAtPeriodEnd?: string; // "true" | "false" (stored as string in Firestore)
+  founderSeatNumber?: string; // seat number as string
+  updatedAt: string;
+};
+
+function bearerToken(request: Request) {
+  const value = request.headers.get("authorization");
+  return value?.startsWith("Bearer ") ? value.slice(7).trim() : null;
+}
+
+function safeId(value: string) {
+  return value.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function documentUrl(env: Env, workspaceId: string) {
+  return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingSubscriptions/${safeId(workspaceId)}`;
+}
+
+function stringField(fields: Record<string, { stringValue?: string }> | undefined, key: string) {
+  return fields?.[key]?.stringValue;
+}
+
+async function firestoreRequest(env: Env, url: string, init: RequestInit = {}) {
+  const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+  return fetch(url, {
+    ...init,
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...init.headers }
+  });
+}
+
+export async function readBilling(env: Env, workspaceId: string): Promise<BillingRecord | null> {
+  const response = await firestoreRequest(env, documentUrl(env, workspaceId));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Billing read failed with ${response.status}`);
+  const body = await response.json() as { fields?: Record<string, { stringValue?: string }> };
+  const fields = body.fields;
+  const provider = stringField(fields, "provider") as BillingProvider | undefined;
+  const plan = stringField(fields, "plan") as BillingRecord["plan"] | undefined;
+  const interval = stringField(fields, "interval") as BillingRecord["interval"] | undefined;
+  const status = stringField(fields, "status") as BillingStatus | undefined;
+  if (!provider || !plan || !interval || !status) return null;
+  return {
+    workspaceId,
+    userId: stringField(fields, "userId") ?? "",
+    provider,
+    plan,
+    interval,
+    billingCountry: stringField(fields, "billingCountry") ?? "",
+    status,
+    providerSubscriptionId: stringField(fields, "providerSubscriptionId"),
+    providerCustomerId: stringField(fields, "providerCustomerId"),
+    currentPeriodEnd: stringField(fields, "currentPeriodEnd"),
+    updatedAt: stringField(fields, "updatedAt") ?? ""
+  };
+}
+
+export async function consumeClientEmail(env: Env, workspaceId: string) {
+  const billing = await readBilling(env, workspaceId);
+  const plan: PlanId = billing?.status === "active" ? billing.plan : "free";
+  const limit = planEntitlements[plan].monthlyClientEmails;
+  if (limit === 0) throw new Error("Client email delivery is not included in this plan.");
+  const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+  const root = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)`;
+  const month = new Date().toISOString().slice(0, 7);
+  const id = safeId(`${workspaceId}_${month}`);
+  const name = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingUsage/${id}`;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const begun = await fetch(`${root}/documents:beginTransaction`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" });
+    if (!begun.ok) throw new Error("Could not begin email allowance transaction.");
+    const { transaction } = await begun.json() as { transaction: string };
+    const usageResponse = await fetch(`${root}/documents/billingUsage/${id}?transaction=${encodeURIComponent(transaction)}`, { headers: { authorization: `Bearer ${token}` } });
+    const usage = usageResponse.ok ? await usageResponse.json() as { fields?: { clientEmails?: { integerValue?: string } } } : null;
+    const sent = Number(usage?.fields?.clientEmails?.integerValue ?? 0);
+    if (sent >= limit) {
+      await fetch(`${root}/documents:rollback`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ transaction }) });
+      throw new Error(`This workspace has used its ${limit} client emails for ${month}.`);
+    }
+    const committed = await fetch(`${root}/documents:commit`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ transaction, writes: [{ update: { name, fields: { workspaceId: { stringValue: workspaceId }, month: { stringValue: month }, clientEmails: { integerValue: String(sent + 1) }, updatedAt: { timestampValue: new Date().toISOString() } } } }] }) });
+    if (committed.ok) return { used: sent + 1, limit };
+    if (committed.status !== 409) throw new Error(`Email allowance update failed with ${committed.status}`);
+  }
+  throw new Error("Email allowance was busy. Try sending again.");
+}
+
+async function saveBilling(env: Env, record: BillingRecord) {
+  const fields = Object.fromEntries(
+    Object.entries(record)
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string")
+      .map(([key, value]) => [key, { stringValue: value }])
+  );
+  const url = `${documentUrl(env, record.workspaceId)}?updateMask.fieldPaths=${Object.keys(fields).join("&updateMask.fieldPaths=")}`;
+  const response = await firestoreRequest(env, url, { method: "PATCH", body: JSON.stringify({ fields }) });
+  if (!response.ok) throw new Error(`Billing write failed with ${response.status}`);
+}
+
+async function recordWebhookEvent(env: Env, provider: BillingProvider, eventId: string, eventType: string) {
+  const id = safeId(`${provider}_${eventId}`);
+  const collection = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingWebhookEvents`;
+  const response = await firestoreRequest(env, `${collection}?documentId=${id}`, {
+    method: "POST",
+    body: JSON.stringify({ fields: {
+      provider: { stringValue: provider },
+      providerEventId: { stringValue: eventId },
+      eventType: { stringValue: eventType },
+      receivedAt: { timestampValue: new Date().toISOString() }
+    } })
+  });
+  if (response.status === 409) return false;
+  if (!response.ok) throw new Error(`Webhook event write failed with ${response.status}`);
+  return true;
+}
+
+async function recordPayment(env: Env, record: BillingRecord, eventId: string, body: any) {
+  const payment = body?.payload?.payment?.entity ?? body?.payload?.order?.entity ?? body?.data?.object ?? body?.data ?? {};
+  const providerPaymentId = String(payment.payment_id ?? payment.id ?? eventId);
+  const id = safeId(`${record.provider}_${providerPaymentId}`);
+  const collection = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingTransactions`;
+  const amount = payment.amount ?? payment.total_amount ?? (record.plan === "founder" ? 800000 : 0);
+  const response = await firestoreRequest(env, `${collection}?documentId=${id}`, {
+    method: "POST",
+    body: JSON.stringify({ fields: {
+      workspaceId: { stringValue: record.workspaceId },
+      userId: { stringValue: record.userId },
+      provider: { stringValue: record.provider },
+      providerEventId: { stringValue: eventId },
+      providerPaymentId: { stringValue: providerPaymentId },
+      plan: { stringValue: record.plan },
+      interval: { stringValue: record.interval },
+      status: { stringValue: "paid" },
+      amountMinor: { integerValue: String(amount) },
+      currency: { stringValue: String(payment.currency ?? (record.billingCountry === "IN" ? "INR" : "USD")) },
+      paidAt: { timestampValue: new Date().toISOString() }
+    } })
+  });
+  if (response.status !== 409 && !response.ok) throw new Error(`Payment ledger write failed with ${response.status}`);
+}
+
+async function allocateFounderSeat(env: Env, record: BillingRecord) {
+  const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+  const root = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)`;
+  const counterName = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingCounters/founderEdition`;
+  const seatName = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/founderSeats/${safeId(record.workspaceId)}`;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const begun = await fetch(`${root}/documents:beginTransaction`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" });
+    if (!begun.ok) throw new Error("Could not begin Founder seat transaction.");
+    const { transaction } = await begun.json() as { transaction: string };
+    const counterResponse = await fetch(`${root}/documents/billingCounters/founderEdition?transaction=${encodeURIComponent(transaction)}`, { headers: { authorization: `Bearer ${token}` } });
+    const counter = counterResponse.ok ? await counterResponse.json() as { fields?: { claimed?: { integerValue?: string } } } : null;
+    const claimed = Number(counter?.fields?.claimed?.integerValue ?? 0);
+    if (claimed >= 50) {
+      await fetch(`${root}/documents:rollback`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ transaction }) });
+      throw new Error("All 50 Founders Edition seats have been claimed.");
+    }
+    const seatNumber = claimed + 1;
+    const writes = [
+      { update: { name: counterName, fields: { claimed: { integerValue: String(seatNumber) }, updatedAt: { timestampValue: new Date().toISOString() } } } },
+      { update: { name: seatName, fields: { workspaceId: { stringValue: record.workspaceId }, userId: { stringValue: record.userId }, seatNumber: { integerValue: String(seatNumber) }, claimedAt: { timestampValue: new Date().toISOString() } } }, currentDocument: { exists: false } }
+    ];
+    const committed = await fetch(`${root}/documents:commit`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ transaction, writes }) });
+    if (committed.ok) return seatNumber;
+    if (committed.status !== 409) throw new Error(`Founder seat allocation failed with ${committed.status}`);
+  }
+  throw new Error("Founder seat allocation was busy. The payment is safe and allocation will retry.");
+}
+
+async function founderSeatsRemaining(env: Env) {
+  const url = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingCounters/founderEdition`;
+  const response = await firestoreRequest(env, url);
+  if (response.status === 404) return 50;
+  if (!response.ok) throw new Error("Could not check Founder seat availability.");
+  const body = await response.json() as { fields?: { claimed?: { integerValue?: string } } };
+  return Math.max(0, 50 - Number(body.fields?.claimed?.integerValue ?? 0));
+}
+
+function planKey(plan: string, interval: string) {
+  return `${plan.toUpperCase()}_${interval.toUpperCase()}` as "BASIC_MONTHLY" | "BASIC_ANNUAL" | "OPERATIONAL_MONTHLY" | "OPERATIONAL_ANNUAL" | "PRO_MONTHLY" | "PRO_ANNUAL";
+}
+
+function configuredPlan(env: Env, provider: BillingProvider, plan: string, interval: string) {
+  const key = planKey(plan, interval);
+  const razorpayPlans = {
+    BASIC_MONTHLY: env.RAZORPAY_BASIC_MONTHLY_PLAN_ID,
+    BASIC_ANNUAL: env.RAZORPAY_BASIC_ANNUAL_PLAN_ID,
+    OPERATIONAL_MONTHLY: env.RAZORPAY_OPERATIONAL_MONTHLY_PLAN_ID,
+    OPERATIONAL_ANNUAL: env.RAZORPAY_OPERATIONAL_ANNUAL_PLAN_ID,
+    PRO_MONTHLY: env.RAZORPAY_PRO_MONTHLY_PLAN_ID,
+    PRO_ANNUAL: env.RAZORPAY_PRO_ANNUAL_PLAN_ID
+  };
+  const dodoProducts = {
+    BASIC_MONTHLY: env.DODO_BASIC_MONTHLY_PRODUCT_ID,
+    BASIC_ANNUAL: env.DODO_BASIC_ANNUAL_PRODUCT_ID,
+    OPERATIONAL_MONTHLY: env.DODO_OPERATIONAL_MONTHLY_PRODUCT_ID,
+    OPERATIONAL_ANNUAL: env.DODO_OPERATIONAL_ANNUAL_PRODUCT_ID,
+    PRO_MONTHLY: env.DODO_PRO_MONTHLY_PRODUCT_ID,
+    PRO_ANNUAL: env.DODO_PRO_ANNUAL_PRODUCT_ID
+  };
+  const value = provider === "razorpay" ? razorpayPlans[key] : dodoProducts[key];
+  if (!value) throw new Error(`${provider} ${plan} ${interval} product is not configured.`);
+  return value;
+}
+
+async function createRazorpayCheckout(env: Env, record: BillingRecord) {
+  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) throw new Error("Razorpay is not configured.");
+  const isFounder = record.plan === "founder";
+  const response = await fetch(`https://api.razorpay.com/v1/${isFounder ? "orders" : "subscriptions"}`, {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(isFounder ? {
+      amount: 800000,
+      currency: "INR",
+      receipt: `founder_${record.workspaceId}`.slice(0, 40),
+      notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: "founder", interval: "lifetime" }
+    } : {
+      plan_id: configuredPlan(env, "razorpay", record.plan, record.interval),
+      total_count: record.interval === "monthly" ? 360 : 30,
+      quantity: 1,
+      customer_notify: false,
+      notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: record.plan, interval: record.interval }
+    })
+  });
+  const body = await response.json() as { id?: string; error?: { description?: string } };
+  if (!response.ok || !body.id) throw new Error(body.error?.description ?? "Razorpay could not create the subscription.");
+  return {
+    provider: "razorpay" as const,
+    checkout: isFounder
+      ? { keyId: env.RAZORPAY_KEY_ID, orderId: body.id, amount: 800000, currency: "INR", name: "Centralee Founders Edition" }
+      : { keyId: env.RAZORPAY_KEY_ID, subscriptionId: body.id, name: "Centralee" }
+  };
+}
+
+async function createDodoCheckout(env: Env, record: BillingRecord, email?: string) {
+  if (!env.DODO_PAYMENTS_API_KEY) throw new Error("Dodo Payments is not configured.");
+  const response = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/checkouts`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.DODO_PAYMENTS_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      product_cart: [{ product_id: record.plan === "founder" ? env.DODO_FOUNDER_PRODUCT_ID : configuredPlan(env, "dodo", record.plan, record.interval), quantity: 1 }],
+      ...(email ? { customer: { email } } : {}),
+      return_url: `${env.PUBLIC_APP_URL}/settings/account?billing=success`,
+      cancel_url: `${env.PUBLIC_APP_URL}/settings/account?billing=cancelled`,
+      metadata: { workspace_id: record.workspaceId, user_id: record.userId, plan: record.plan, interval: record.interval }
+    })
+  });
+  const body = await response.json() as { checkout_url?: string; message?: string };
+  if (!response.ok || !body.checkout_url) throw new Error(body.message ?? "Dodo Payments could not create checkout.");
+  return { provider: "dodo" as const, checkoutUrl: body.checkout_url };
+}
+
+async function hmac(secret: Uint8Array, value: string, output: "hex" | "base64") {
+  const key = await crypto.subtle.importKey("raw", secret.buffer as ArrayBuffer, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
+  if (output === "hex") return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function timingSafeEqual(left: string, right: string) {
+  if (left.length !== right.length) return false;
+  let mismatch = 0;
+  for (let index = 0; index < left.length; index += 1) mismatch |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return mismatch === 0;
+}
+
+async function verifyRazorpayWebhook(request: Request, env: Env, rawBody: string) {
+  if (!env.RAZORPAY_WEBHOOK_SECRET) return false;
+  const received = request.headers.get("x-razorpay-signature") ?? "";
+  const expected = await hmac(new TextEncoder().encode(env.RAZORPAY_WEBHOOK_SECRET), rawBody, "hex");
+  return timingSafeEqual(received, expected);
+}
+
+async function verifyDodoWebhook(request: Request, env: Env, rawBody: string) {
+  if (!env.DODO_PAYMENTS_WEBHOOK_SECRET) return false;
+  const id = request.headers.get("webhook-id") ?? "";
+  const timestamp = request.headers.get("webhook-timestamp") ?? "";
+  const age = Math.abs(Date.now() / 1000 - Number(timestamp));
+  if (!id || !timestamp || !Number.isFinite(age) || age > 300) return false;
+  const encodedSecret = env.DODO_PAYMENTS_WEBHOOK_SECRET.replace(/^whsec_/, "");
+  let secret: Uint8Array;
+  try { secret = Uint8Array.from(atob(encodedSecret), (char) => char.charCodeAt(0)); } catch { return false; }
+  const expected = await hmac(secret, `${id}.${timestamp}.${rawBody}`, "base64");
+  return (request.headers.get("webhook-signature") ?? "")
+    .split(" ")
+    .some((signature) => timingSafeEqual(signature.replace(/^v1,/, ""), expected));
+}
+
+function webhookRecord(provider: BillingProvider, body: any): Partial<BillingRecord> & { workspaceId?: string } {
+  if (provider === "razorpay") {
+    const subscription = body?.payload?.subscription?.entity;
+    const order = body?.payload?.order?.entity;
+    if (!subscription && order?.notes?.plan === "founder" && ["order.paid", "payment.captured"].includes(body?.event)) {
+      return {
+        workspaceId: order.notes.workspace_id,
+        providerSubscriptionId: order.id,
+        status: "active"
+      };
+    }
+    const status: Record<string, BillingStatus> = { authenticated: "active", active: "active", pending: "past_due", halted: "past_due", cancelled: "cancelled", completed: "expired", expired: "expired" };
+    return {
+      workspaceId: subscription?.notes?.workspace_id,
+      providerSubscriptionId: subscription?.id,
+      providerCustomerId: subscription?.customer_id,
+      status: status[subscription?.status] ?? "pending",
+      currentPeriodEnd: subscription?.current_end ? new Date(subscription.current_end * 1000).toISOString() : undefined
+    };
+  }
+  const object = body?.data?.object ?? body?.data ?? {};
+  const event = String(body?.type ?? "");
+  const status: BillingStatus = event.includes("cancel") ? "cancelled" : event.includes("expired") ? "expired" : event.includes("hold") || event.includes("failed") ? "past_due" : event.includes("active") || event.includes("renewed") || event.includes("success") || event.includes("succeeded") ? "active" : "pending";
+  return {
+    workspaceId: object?.metadata?.workspace_id,
+    providerSubscriptionId: object?.subscription_id ?? object?.id,
+    providerCustomerId: object?.customer?.customer_id ?? object?.customer_id,
+    status,
+    currentPeriodEnd: object?.next_billing_date ?? object?.current_period_end
+  };
+}
+
+async function handleWebhook(request: Request, env: Env, provider: BillingProvider) {
+  const rawBody = await request.text();
+  const verified = provider === "razorpay"
+    ? await verifyRazorpayWebhook(request, env, rawBody)
+    : await verifyDodoWebhook(request, env, rawBody);
+  if (!verified) return errorResponse("invalid_authorization", "Invalid webhook signature.", 401);
+  let body: unknown;
+  try { body = JSON.parse(rawBody); } catch { return errorResponse("validation_error", "Invalid webhook payload.", 400); }
+  const eventType = String((body as any)?.event ?? (body as any)?.type ?? "unknown");
+  const eventId = request.headers.get("webhook-id") ?? request.headers.get("x-razorpay-event-id") ?? `${eventType}_${(body as any)?.created_at ?? "unknown"}_${rawBody.length}`;
+
+  // Idempotency check FIRST — before any mutation
+  if (!await recordWebhookEvent(env, provider, eventId, eventType)) {
+    return jsonResponse({ received: true, duplicate: true });
+  }
+
+  const patch = webhookRecord(provider, body);
+  if (!patch.workspaceId) return jsonResponse({ received: true, ignored: true });
+  const existing = await readBilling(env, patch.workspaceId);
+  if (!existing || existing.provider !== provider) return jsonResponse({ received: true, ignored: true });
+
+  // Allocate founder seat on first activation
+  let founderSeatNumber: string | undefined;
+  if (existing.plan === "founder" && patch.status === "active" && existing.status !== "active") {
+    try {
+      const seat = await allocateFounderSeat(env, existing);
+      founderSeatNumber = String(seat);
+    } catch (err) {
+      console.error("[billing/webhook] founder seat allocation failed:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  await saveBilling(env, {
+    ...existing,
+    ...patch,
+    workspaceId: existing.workspaceId,
+    ...(founderSeatNumber ? { founderSeatNumber } : {}),
+    updatedAt: new Date().toISOString()
+  });
+  if (patch.status === "active") await recordPayment(env, existing, eventId, body);
+  return jsonResponse({ received: true });
+}
+
+
+export async function routeBillingRequest(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname === "/v1/billing/webhooks/razorpay" && request.method === "POST") return handleWebhook(request, env, "razorpay");
+  if (url.pathname === "/v1/billing/webhooks/dodo" && request.method === "POST") return handleWebhook(request, env, "dodo");
+
+  const token = bearerToken(request);
+  if (!token) return errorResponse("missing_authorization", "Sign in to manage billing.", 401);
+  let user;
+  try { user = await verifyFirebaseToken(env, token); } catch { return errorResponse("invalid_authorization", "Your session is invalid.", 401); }
+  const workspaceId = user.username ?? user.uid;
+
+  if (url.pathname === "/v1/billing/subscription" && request.method === "GET") {
+    return jsonResponse(await readBilling(env, workspaceId));
+  }
+
+  if (url.pathname === "/v1/billing/context" && request.method === "GET") {
+    const ctx = await getWorkspaceBillingContext(env, workspaceId);
+    return jsonResponse(toBillingContextResponse(ctx));
+  }
+
+  if (url.pathname === "/v1/billing/transactions" && request.method === "GET") {
+    const gToken = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+    const r = await fetch(
+      `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingTransactions?pageSize=50`,
+      { headers: { authorization: `Bearer ${gToken}` } }
+    );
+    if (!r.ok) return jsonResponse([]);
+    const body = await r.json() as { documents?: Array<{ fields?: Record<string, { stringValue?: string; integerValue?: string }> }> };
+    const txns = (body.documents ?? [])
+      .filter((d) => d.fields?.workspaceId?.stringValue === workspaceId)
+      .map((d) => ({
+        plan: d.fields?.plan?.stringValue,
+        interval: d.fields?.interval?.stringValue,
+        provider: d.fields?.provider?.stringValue,
+        status: d.fields?.status?.stringValue,
+        amountMinor: Number(d.fields?.amountMinor?.integerValue ?? 0),
+        currency: d.fields?.currency?.stringValue,
+        paidAt: d.fields?.paidAt?.stringValue
+      }));
+    return jsonResponse(txns);
+  }
+
+  if (url.pathname === "/v1/billing/cancel" && request.method === "POST") {
+    const billing = await readBilling(env, workspaceId);
+    if (!billing || !["active", "past_due"].includes(billing.status)) {
+      return errorResponse("validation_error", "No active subscription to cancel.", 400);
+    }
+    if (billing.plan === "founder") return errorResponse("validation_error", "Founder Edition is lifetime and cannot be cancelled.", 400);
+    await saveBilling(env, { ...billing, cancelAtPeriodEnd: "true", updatedAt: new Date().toISOString() });
+    return jsonResponse({ scheduled: true, currentPeriodEnd: billing.currentPeriodEnd });
+  }
+
+  if (url.pathname === "/v1/billing/resume" && request.method === "POST") {
+    const billing = await readBilling(env, workspaceId);
+    if (!billing || billing.cancelAtPeriodEnd !== "true") {
+      return errorResponse("validation_error", "No pending cancellation to resume.", 400);
+    }
+    await saveBilling(env, { ...billing, cancelAtPeriodEnd: "false", updatedAt: new Date().toISOString() });
+    return jsonResponse({ resumed: true });
+  }
+
+  if (url.pathname === "/v1/billing/change-plan" && request.method === "POST") {
+    const body = await request.json().catch(() => null) as { plan?: string; interval?: string } | null;
+    const newPlan = body?.plan;
+    const newInterval = body?.interval ?? "monthly";
+    if (!newPlan || !["basic", "operational", "pro"].includes(newPlan)) {
+      return errorResponse("validation_error", "Choose basic, operational, or pro.", 400);
+    }
+    const billing = await readBilling(env, workspaceId);
+    if (!billing || !["active", "past_due"].includes(billing.status)) {
+      return errorResponse("validation_error", "No active subscription to change.", 400);
+    }
+    if (billing.plan === "founder") return errorResponse("validation_error", "Founder Edition cannot be changed.", 400);
+    await saveBilling(env, {
+      ...billing,
+      plan: newPlan as BillingRecord["plan"],
+      interval: newInterval as BillingRecord["interval"],
+      status: "pending",
+      updatedAt: new Date().toISOString()
+    });
+    return jsonResponse({ changed: true, plan: newPlan, interval: newInterval, note: "Complete checkout to activate the new plan." });
+  }
+
+  if (url.pathname === "/v1/billing/founder-availability" && request.method === "GET") {
+    const remaining = await getFounderSeatsRemaining(env);
+    return jsonResponse({ remaining, total: FOUNDER_MAX_SEATS });
+  }
+
+  if (url.pathname === "/v1/billing/checkout" && request.method === "POST") {
+    const parsed = checkoutSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return errorResponse("validation_error", "Choose a valid plan, interval, and billing country.", 400);
+    if (parsed.data.plan === "founder" && parsed.data.billingCountry !== "IN" && !env.DODO_FOUNDER_PRODUCT_ID) {
+      return errorResponse("provider_error", "International Founders Edition checkout is not configured.", 503);
+    }
+    if (parsed.data.plan === "founder" && await getFounderSeatsRemaining(env) === 0) {
+      return errorResponse("validation_error", "All 50 Founders Edition seats have been claimed.", 409);
+    }
+    const provider: BillingProvider = parsed.data.billingCountry === "IN" ? "razorpay" : "dodo";
+    const existing = await readBilling(env, workspaceId);
+    if (existing && ["active", "past_due"].includes(existing.status)) {
+      return errorResponse("validation_error", "This workspace already has a subscription.", 409);
+    }
+    const record: BillingRecord = { workspaceId, userId: user.uid, provider, ...parsed.data, interval: parsed.data.plan === "founder" ? "lifetime" : parsed.data.interval, status: "pending", updatedAt: new Date().toISOString() };
+    const checkout = provider === "razorpay" ? await createRazorpayCheckout(env, record) : await createDodoCheckout(env, record, user.email);
+    const providerSubscriptionId = checkout.provider === "razorpay" && "subscriptionId" in checkout.checkout ? checkout.checkout.subscriptionId : undefined;
+    await saveBilling(env, { ...record, providerSubscriptionId });
+    return jsonResponse(checkout);
+  }
+
+  return errorResponse("not_found", "Billing route not found.", 404);
+}
+
+/** Public (unauthenticated) Founder seat availability for the landing page. */
+export async function routePublicBillingRequest(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (url.pathname === "/v1/public/billing/founder-availability" && request.method === "GET") {
+    const remaining = await getFounderSeatsRemaining(env);
+    return new Response(JSON.stringify({ total: FOUNDER_MAX_SEATS, remaining, available: remaining > 0 }), {
+      headers: { "content-type": "application/json", "cache-control": "public, max-age=60", "access-control-allow-origin": "*" }
+    });
+  }
+  if (url.pathname === "/v1/public/billing/pricing-context" && request.method === "GET") {
+    const detectedCountry = request.cf?.country;
+    const country = typeof detectedCountry === "string" ? detectedCountry.toUpperCase() : "US";
+    const india = country === "IN";
+    return new Response(JSON.stringify({
+      country,
+      region: india ? "india" : "international",
+      currency: india ? "INR" : "USD",
+      prices: india
+        ? { free: 0, basic: 499, operational: 999, pro: 1999, agency: 4999, founder: 8000 }
+        : { free: 0, basic: 7, operational: 15, pro: 29, agency: 59, founder: 100 }
+    }), {
+      headers: { "content-type": "application/json", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }
+    });
+  }
+  return new Response("Not found", { status: 404 });
+}

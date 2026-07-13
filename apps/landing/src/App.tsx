@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import {
   motion,
   useMotionValue,
@@ -68,6 +68,7 @@ const journey = [
 type PricingPlan = {
   name: string;
   price: string;
+  usdPrice: string;
   descriptor: string;
   description: string;
   features: readonly string[];
@@ -80,46 +81,77 @@ const pricingPlans: readonly PricingPlan[] = [
   {
     name: "Free",
     price: "₹0",
+    usdPrice: "$0",
     descriptor: "Learn the system",
     description: "For a freelancer setting up a connected operating habit for the first time.",
-    features: ["3 active client records", "Pipeline and client map", "Core proposals, contracts, and invoices", "Centralee-branded client links"],
+    features: ["3 active clients", "Lead pipeline and CRM", "3 core documents each month", "Centralee-branded public links", "Manual payment tracking"],
     action: "Start free"
   },
   {
     name: "Basic",
     price: "₹499",
+    usdPrice: "$7",
     descriptor: "Build your practice",
     description: "For early freelancers replacing loose docs and spreadsheets with one workflow.",
-    features: ["10 active client records", "Reusable document templates", "Project and invoice handoffs", "Email delivery and status tracking"],
+    features: ["10 active clients", "Unlimited core documents", "Reusable proposal and contract templates", "Digital signatures and Centralee-branded links", "Project, contract, and invoice handoffs", "50 client emails each month", "Payment and document status tracking"],
     action: "Choose Basic"
   },
   {
     name: "Operational",
     price: "₹999",
+    usdPrice: "$15",
     descriptor: "Run the full loop",
     description: "For working freelancers who need every accepted promise to become organized delivery.",
-    features: ["Unlimited solo core workflow", "Digital signatures and client portals", "Meeting requests and reminders", "Connected financial and CRM views"],
+    features: ["Unlimited solo core workflow", "Digital signatures and client portals", "Meeting booking and 20-minute reminders", "Invoice due and overdue reminders", "Proposal and contract follow-ups", "Recurring invoice automation", "Connected financial and CRM views", "250 client emails each month"],
     action: "Choose Operational",
     featured: true
   },
   {
     name: "Pro",
     price: "₹1,999",
+    usdPrice: "$29",
     descriptor: "Scale the system",
     description: "For established independents managing more volume, polish, and repeatable operations.",
-    features: ["Advanced workflow templates", "Custom client-facing branding", "Deeper operating reports", "Priority setup support"],
+    features: ["Everything in Operational", "Advanced workflow recipes", "Custom client-facing branding", "Deeper operating reports", "1,000 client emails each month", "Priority setup and support"],
     action: "Choose Pro"
   },
   {
     name: "Agency",
     price: "₹4,999",
+    usdPrice: "$59",
     descriptor: "Bring the team",
     description: "For small studios ready to coordinate shared clients, delivery, and commercial records.",
-    features: ["Up to 5 collaborators", "Roles and shared ownership", "Agency template library", "Priority migration and support"],
+    features: ["Everything in Pro", "Up to 5 collaborators", "Roles and shared ownership", "Agency template library", "Priority migration and support"],
     action: "Join agency waitlist",
     upcoming: true
   }
 ];
+
+function useFounderAvailability() {
+  const [remaining, setRemaining] = useState<number | null>(null);
+  useEffect(() => {
+    const apiBase = import.meta.env.VITE_API_BASE_URL ?? "https://apifreelancer.centralee.com";
+    fetch(`${apiBase}/v1/public/billing/founder-availability`)
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((value: { remaining?: number }) => typeof value.remaining === "number" && setRemaining(value.remaining))
+      .catch(() => undefined);
+  }, []);
+  return remaining;
+}
+
+function usePricingContext() {
+  const [context, setContext] = useState<{ country: string; currency: "INR" | "USD" } | null>(null);
+  useEffect(() => {
+    const apiBase = import.meta.env.VITE_API_BASE_URL ?? "https://apifreelancer.centralee.com";
+    fetch(`${apiBase}/v1/public/billing/pricing-context`)
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((value: { country?: string; currency?: string }) => {
+        if (value.country && (value.currency === "INR" || value.currency === "USD")) setContext({ country: value.country, currency: value.currency });
+      })
+      .catch(() => undefined);
+  }, []);
+  return context;
+}
 
 function LogoGlyph() {
   return (
@@ -150,6 +182,19 @@ function Header() {
         {open ? <X /> : <Menu />}
       </button>
     </header>
+  );
+}
+
+function FoundersBanner() {
+  const remaining = useFounderAvailability();
+  const pricing = usePricingContext();
+  const founderPrice = pricing?.currency === "USD" ? "$100" : "₹8,000";
+  return (
+    <a className="founders-banner" href="#pricing">
+      <strong>Founders Edition is live</strong>
+      <span>{remaining === null ? "50 numbered seats" : `${remaining} of 50 seats remaining`} · Lifetime access for {founderPrice} — or a full refund if we don’t deliver.</span>
+      <ArrowRight aria-hidden="true" />
+    </a>
   );
 }
 
@@ -367,8 +412,32 @@ function Flow() {
 }
 
 function Pricing() {
+  const founderSeatsRemaining = useFounderAvailability();
+  const pricing = usePricingContext();
+  const international = pricing?.currency === "USD";
+  const founderPrice = international ? "$100" : "₹8,000";
   return (
     <section id="pricing" className="pricing-section">
+      <div className="founders-offer">
+        <div>
+          <span>Founders Edition · {founderSeatsRemaining === null ? "50 seats only" : `${founderSeatsRemaining} seats remaining`}</span>
+          <h2>Build Centralee with us. Keep it for life.</h2>
+        </div>
+        <div>
+          <p><strong>{founderPrice} once.</strong> Lifetime access for our first 50 founding members.</p>
+          <ul className="founders-includes">
+            <li><Check />Every Pro feature, now and as the solo product grows</li>
+            <li><Check />All reminders, recurring invoices, and workflow automations</li>
+            <li><Check />Custom branding, advanced reports, and 1,000 monthly client emails</li>
+            <li><Check />Founder channel, priority setup, and a numbered permanent seat</li>
+          </ul>
+          <small>One solo workspace. Fair-use email and storage limits apply. Team seats and future standalone products are separate. If we don’t deliver the product promised here, you’ll receive a full refund.</small>
+          {founderSeatsRemaining === 0
+            ? <span className="founders-sold-out">Founder seats are fully claimed</span>
+            : <a href={`${appLinks.signup}?plan=founder`}>Claim a founder seat <ArrowRight /></a>}
+        </div>
+      </div>
+
       <header className="pricing-heading">
         <div>
           <span>Five ways to begin</span>
@@ -376,7 +445,7 @@ function Pricing() {
         </div>
         <div>
           <p>Start with the connected core. Move up when client volume, repeatable workflows, or a team make the system more valuable.</p>
-          <small>Founding monthly pricing for India · taxes may apply · plan limits will be refined with early customers.</small>
+          <small>{international ? "International pricing in USD" : "Founding monthly pricing for India"} · taxes may apply · plan limits will be refined with early customers.</small>
         </div>
       </header>
 
@@ -389,7 +458,7 @@ function Pricing() {
               {plan.featured ? <span>Best starting point</span> : plan.upcoming ? <span>Opening next</span> : null}
             </div>
             <p className="plan-descriptor">{plan.descriptor}</p>
-            <div className="plan-price"><strong>{plan.price}</strong><span>/ month</span></div>
+            <div className="plan-price"><strong>{international ? plan.usdPrice : plan.price}</strong><span>/ month</span></div>
             <p className="plan-description">{plan.description}</p>
             <ul>
               {plan.features.map((feature) => <li key={feature}><Check />{feature}</li>)}
@@ -397,6 +466,20 @@ function Pricing() {
             <a href={appLinks.signup}>{plan.action}<ArrowRight /></a>
           </article>
         ))}
+      </div>
+
+      <div className="automation-ledger">
+        <div>
+          <h3>The follow-up work runs itself.</h3>
+          <p>Operational, Pro, and Founder members get the complete automation layer—not a vague “automation” checkbox.</p>
+        </div>
+        <ol>
+          <li><span>01</span><strong>Invoices</strong><p>Due-soon notices, overdue follow-ups, recurring invoice creation, and payment-status updates.</p></li>
+          <li><span>02</span><strong>Proposals</strong><p>Timed follow-ups after sending, with automatic stopping after acceptance or decline.</p></li>
+          <li><span>03</span><strong>Contracts</strong><p>Signing reminders that stop immediately when the agreement is signed or voided.</p></li>
+          <li><span>04</span><strong>Meetings</strong><p>Request, confirmation, decline, and 20-minute reminder emails for both sides.</p></li>
+          <li><span>05</span><strong>Workflow recipes</strong><p>Accepted work can become a project, contract, invoice, tasks, and client portal without re-entry.</p></li>
+        </ol>
       </div>
     </section>
   );
@@ -429,6 +512,7 @@ export default function App() {
   return (
     <div className="landing-page">
       <a className="skip-link" href="#system">Skip to content</a>
+      <FoundersBanner />
       <Header />
       <main><Hero /><WordTunnel /><System /><Flow /><Pricing /><Closing /></main>
       <Footer />

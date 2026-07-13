@@ -5,6 +5,8 @@ import { MarketingLandingPage } from "../pages/MarketingLandingPage";
 import { isMarketingHostname } from "../routes/hostMode";
 import { router } from "../routes/router";
 import { ThemeProvider } from "../components/ThemeProvider";
+import { BillingProvider } from "../billing/BillingProvider";
+import { UpgradeDialog } from "../components/billing/UpgradeDialog";
 
 const queryClient = new QueryClient();
 const marketingRouter = createBrowserRouter([{ path: "*", element: <MarketingLandingPage /> }]);
@@ -22,7 +24,10 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
-          <RouterProvider router={router} />
+          <BillingProvider>
+            <RouterProvider router={router} />
+            <UpgradeDialog />
+          </BillingProvider>
         </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>

@@ -3,6 +3,9 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
+import { useBilling } from "../billing/BillingProvider";
+import { UsageMeter } from "../components/billing/UsageMeter";
+import { isEntitlementError, isQuotaError } from "../lib/apiClient";
 import {
   Dialog,
   DialogContent,
@@ -148,6 +151,7 @@ function RevenueDonutChart({ data, emptyLabel }: { data: ChartDatum[]; emptyLabe
 
 export function ClientsPage() {
   const { token, session } = useAuth();
+  const { context: billing, openUpgrade } = useBilling();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [summary, setSummary] = useState<ClientSummary | null>(null);
   const [sources, setSources] = useState<LeadSource[]>([]);
@@ -379,6 +383,16 @@ export function ClientsPage() {
       await loadData(token);
       handleComposerOpenChange(false);
     } catch (err) {
+      if (isEntitlementError(err)) {
+        openUpgrade({ featureLabel: err.message });
+        setIsSaving(false);
+        return;
+      }
+      if (isQuotaError(err)) {
+        openUpgrade({ resource: String(err.details?.resource ?? "activeClients"), resourceLabel: "Active clients", used: Number(err.details?.used ?? 0), limit: Number(err.details?.limit ?? 0), resetsAt: typeof err.details?.resetsAt === "string" ? err.details.resetsAt : null });
+        setIsSaving(false);
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not create client.");
       setIsSaving(false);
     }
@@ -416,13 +430,20 @@ export function ClientsPage() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             data-tour="clients-create"
-            onClick={() => openComposer()}
+            onClick={() => {
+              if (billing?.remaining.activeClients === 0) {
+                openUpgrade({ resource: "activeClients", resourceLabel: "Active clients", used: billing.usage.activeClients, limit: billing.limits.activeClients ?? 0 });
+                return;
+              }
+              openComposer();
+            }}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95"
             type="button"
           >
             <UserPlus className="h-4 w-4" />
             Add Client
           </button>
+          {billing && <UsageMeter compact label="Active clients" used={billing.usage.activeClients} limit={billing.limits.activeClients} />}
         </div>
       </div>
 

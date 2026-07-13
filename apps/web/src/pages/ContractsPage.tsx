@@ -1,6 +1,9 @@
 import type { Contract, ContractSendResponse, CreateContract, ClientSummary, Project, Invoice, Proposal } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { useBilling } from "../billing/BillingProvider";
+import { UsageMeter } from "../components/billing/UsageMeter";
+import { isEntitlementError, isQuotaError } from "../lib/apiClient";
 import { apiGet, apiPost, apiPatch, apiDelete } from "../lib/apiClient";
 import fpPromise from "@fingerprintjs/fingerprintjs";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
@@ -104,6 +107,7 @@ ${proposal.cancellationTerms || "Work completed and approved costs incurred befo
 
 export function ContractsPage() {
   const { token, session } = useAuth();
+  const { context: billing, openUpgrade } = useBilling();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
 
   // Primary Data Collections
@@ -462,6 +466,14 @@ export function ContractsPage() {
 
       handleComposerOpenChange(false);
     } catch (err) {
+      if (isEntitlementError(err)) {
+        openUpgrade({ featureLabel: err.message });
+        return;
+      }
+      if (isQuotaError(err)) {
+        openUpgrade({ resource: String(err.details?.resource ?? "documents"), resourceLabel: "Monthly documents", used: Number(err.details?.used ?? 0), limit: Number(err.details?.limit ?? 0), resetsAt: typeof err.details?.resetsAt === "string" ? err.details.resetsAt : null });
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not create contract.");
     } finally {
       setIsCreating(false);
@@ -511,13 +523,20 @@ export function ContractsPage() {
         <div className="flex items-center gap-2 shrink-0">
           <button
             data-tour="contracts-create"
-            onClick={() => openComposer()}
+            onClick={() => {
+              if (billing?.remaining.monthlyDocuments === 0) {
+                openUpgrade({ resource: "documents", resourceLabel: "Monthly documents", used: billing.usage.documents, limit: billing.limits.monthlyDocuments ?? 0 });
+                return;
+              }
+              openComposer();
+            }}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0"
             type="button"
           >
             <Plus className="h-4 w-4" />
             Create Contract
           </button>
+          {billing && <UsageMeter compact label="Documents" used={billing.usage.documents} limit={billing.limits.monthlyDocuments} />}
         </div>
       </div>
 

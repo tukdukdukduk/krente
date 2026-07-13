@@ -4,6 +4,8 @@ import type { Env } from "./env";
 import { routeGrowthRequest, routePublicGrowthRequest } from "./growth/growthRoutes";
 import { corsHeaders, errorResponse, jsonResponse } from "./responses";
 import { readIdempotentResponse, saveIdempotentResponse } from "./idempotencyStore";
+import { routeBillingRequest, routePublicBillingRequest } from "./billing/billingRoutes";
+import { routeAutomationSettingsRequest } from "./billing/automationSettingsRoutes";
 
 function isKnownRouteGroup(pathname: string) {
   return apiRouteGroups.some((routeGroup) => pathname === routeGroup || pathname.startsWith(`${routeGroup}/`));
@@ -38,8 +40,16 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
       return await routeAuthRequest(request, env);
     }
 
+    if (url.pathname.startsWith("/v1/billing/")) {
+      return await routeBillingRequest(request, env);
+    }
+
     if (url.pathname === "/v1/uploads/imagekit-signature") {
       return await routeAuthRequest(request, env);
+    }
+
+    if (url.pathname === "/v1/public/billing/founder-availability" || url.pathname === "/v1/public/billing/pricing-context") {
+      return await routePublicBillingRequest(request, env);
     }
 
     if (
@@ -68,7 +78,7 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
       url.pathname === "/v1/clients" ||
       url.pathname.startsWith("/v1/clients/") ||
       url.pathname === "/v1/settings" ||
-      url.pathname.startsWith("/v1/settings/") ||
+      url.pathname === "/v1/settings/automation" ||
       url.pathname === "/v1/meetings" ||
       url.pathname.startsWith("/v1/meetings/") ||
       url.pathname === "/v1/notifications" ||
@@ -80,6 +90,9 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
       url.pathname === "/v1/pipeline" ||
       url.pathname.startsWith("/v1/pipeline/")
     ) {
+      if (url.pathname === "/v1/settings/automation") {
+        return await routeAutomationSettingsRequest(request, env);
+      }
       return await routeGrowthRequest(request, env);
     }
 

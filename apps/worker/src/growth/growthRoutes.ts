@@ -96,7 +96,7 @@ import {
   type UpdateProposal,
   updateProposalSchema,
   type UpdateClient,
-  updateClientSchema
+  updateClientSchema,
 } from "@centralee/shared";
 import type { Env } from "../env";
 import { errorResponse, jsonResponse } from "../responses";
@@ -125,6 +125,7 @@ import {
   getProjectSendEmailTemplate
 } from "../mail/workspaceEmailTemplates";
 import { getContractSendEmailTemplate } from "../contracts/emailTemplates";
+import { consumeEmail, releaseEmail, getWorkspaceBillingContext, checkEntitlement, checkEmailQuota, checkDocumentQuota, checkActiveClientQuota, incrementActiveClients, decrementActiveClients, consumeDocument } from "../billing/entitlements";
 
 type ConfirmMeetingResult = {
   confirmed: MeetingNotification;
@@ -331,9 +332,17 @@ async function deliverWorkspaceEmail(
   env: Env,
   sendWorkspaceEmail: (env: Env, input: SendWorkspaceEmailInput) => Promise<unknown>,
   input: SendWorkspaceEmailInput,
-  _logScope: string
+  _logScope: string,
+  workspaceId: string
 ) {
-  await sendWorkspaceEmail(env, input);
+  await consumeEmail(env, workspaceId);
+  try {
+    await sendWorkspaceEmail(env, input);
+  } catch (error) {
+    console.error("[email] send failed:", error instanceof Error ? error.message : error);
+    await releaseEmail(env, workspaceId);
+    throw error;
+  }
 }
 
 export async function routePublicGrowthRequest(
@@ -509,6 +518,12 @@ export async function routeGrowthRequest(
 
   const { user, workspaceId } = context;
   const parts = pathParts(url.pathname);
+  // Lazy-loaded billing context (cached per request)
+  let _billingCtx: Awaited<ReturnType<typeof getWorkspaceBillingContext>> | null = null;
+  const billingCtx = async () => {
+    if (!_billingCtx) _billingCtx = await getWorkspaceBillingContext(env, workspaceId);
+    return _billingCtx;
+  };
 
   try {
     if (url.pathname === "/v1/notifications") {
@@ -596,7 +611,7 @@ export async function routeGrowthRequest(
         subject: template.subject,
         html: template.html,
         text: template.text
-      }, "projects");
+      }, "projects", workspaceId);
 
       return jsonResponse({ success: true });
     }
@@ -669,13 +684,18 @@ export async function routeGrowthRequest(
       }
 
       if (request.method === "POST") {
+        const ctx = await billingCtx();
+        const docErr = checkDocumentQuota(ctx);
+        if (docErr) return docErr;
         const parsed = createInvoiceSchema.safeParse(await jsonBody(request));
-
-        if (!parsed.success) {
-          return errorResponse("validation_error", "Check the invoice fields and try again.", 400);
+        if (!parsed.success) return errorResponse("validation_error", "Check the invoice fields and try again.", 400);
+        if (parsed.data.recurringActive) {
+          const recErr = checkEntitlement(ctx, "recurringInvoices", "Recurring invoices");
+          if (recErr) return recErr;
         }
-
-        return jsonResponse(invoiceSchema.parse(await store.createInvoice(workspaceId, user.uid, parsed.data)));
+        const invoice = invoiceSchema.parse(await store.createInvoice(workspaceId, user.uid, parsed.data));
+        await consumeDocument(env, workspaceId);
+        return jsonResponse(invoice);
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for invoices.", 405);
@@ -700,13 +720,16 @@ export async function routeGrowthRequest(
       }
 
       if (request.method === "POST") {
+        const ctx = await billingCtx();
+        const docErr = checkDocumentQuota(ctx);
+        if (docErr) return docErr;
+        const sigErr = checkEntitlement(ctx, "digitalSignatures", "Digital signatures and contracts");
+        if (sigErr) return sigErr;
         const parsed = createContractSchema.safeParse(await jsonBody(request));
-
-        if (!parsed.success) {
-          return errorResponse("validation_error", "Check the contract fields and try again.", 400);
-        }
-
-        return jsonResponse(contractSchema.parse(await store.createContract(workspaceId, user.uid, parsed.data)));
+        if (!parsed.success) return errorResponse("validation_error", "Check the contract fields and try again.", 400);
+        const contract = contractSchema.parse(await store.createContract(workspaceId, user.uid, parsed.data));
+        await consumeDocument(env, workspaceId);
+        return jsonResponse(contract);
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for contracts.", 405);
@@ -798,13 +821,14 @@ export async function routeGrowthRequest(
       }
 
       if (request.method === "POST") {
+        const ctx = await billingCtx();
+        const quotaErr = checkActiveClientQuota(ctx);
+        if (quotaErr) return quotaErr;
         const parsed = createClientSchema.safeParse(await jsonBody(request));
-
-        if (!parsed.success) {
-          return errorResponse("validation_error", "Check the client fields and try again.", 400);
-        }
-
-        return jsonResponse(await store.createClient(workspaceId, user.uid, parsed.data));
+        if (!parsed.success) return errorResponse("validation_error", "Check the client fields and try again.", 400);
+        const client = await store.createClient(workspaceId, user.uid, parsed.data);
+        await incrementActiveClients(env, workspaceId);
+        return jsonResponse(client);
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for clients.", 405);
@@ -875,6 +899,11 @@ export async function routeGrowthRequest(
       if (!parsed.success) {
         return errorResponse("validation_error", "Check the invoice fields and try again.", 400);
       }
+      if (parsed.data.recurringActive) {
+        const ctx = await billingCtx();
+        const recErr = checkEntitlement(ctx, "recurringInvoices", "Recurring invoices");
+        if (recErr) return recErr;
+      }
 
       const existingInvoice = parsed.data.status === "sent"
         ? (await store.listInvoices(workspaceId)).find((invoice) => invoice.id === parts[2])
@@ -882,6 +911,9 @@ export async function routeGrowthRequest(
       const invoice = invoiceSchema.parse(await store.updateInvoice(workspaceId, parts[2], user.uid, parsed.data));
 
       if (parsed.data.status === "sent" && existingInvoice?.status !== "sent" && invoice.recipientSnapshot.email) {
+        const ctx = await billingCtx();
+        const emailErr = checkEmailQuota(ctx);
+        if (emailErr) return emailErr;
         const template = getInvoiceSendEmailTemplate({
           invoiceNumber: invoice.invoiceNumber,
           recipientName: invoice.recipientSnapshot.name,
@@ -896,7 +928,7 @@ export async function routeGrowthRequest(
           subject: template.subject,
           html: template.html,
           text: template.text
-        }, "invoices");
+        }, "invoices", workspaceId);
       }
 
       return jsonResponse(invoice);
@@ -928,6 +960,12 @@ export async function routeGrowthRequest(
         return errorResponse("method_not_allowed", "Use POST to send contracts.", 405);
       }
 
+      const ctx = await billingCtx();
+      const sigErr = checkEntitlement(ctx, "digitalSignatures", "Digital signatures");
+      if (sigErr) return sigErr;
+      const emailErr = checkEmailQuota(ctx);
+      if (emailErr) return emailErr;
+
       const result = contractSendResponseSchema.parse(await store.sendContract(workspaceId, parts[2], user.uid));
       const recipientEmail = result.contract.recipientEmail;
 
@@ -944,7 +982,7 @@ export async function routeGrowthRequest(
           subject: template.subject,
           html: template.html,
           text: template.text
-        }, "contracts");
+        }, "contracts", workspaceId);
       }
 
       return jsonResponse(result);
@@ -1150,13 +1188,14 @@ export async function routeGrowthRequest(
       }
 
       if (request.method === "POST") {
+        const ctx = await billingCtx();
+        const docErr = checkDocumentQuota(ctx);
+        if (docErr) return docErr;
         const parsed = createProposalSchema.safeParse(await jsonBody(request));
-
-        if (!parsed.success) {
-          return errorResponse("validation_error", "Check the proposal fields and try again.", 400);
-        }
-
-        return jsonResponse(proposalSchema.parse(await store.createProposal(workspaceId, user.uid, parsed.data)));
+        if (!parsed.success) return errorResponse("validation_error", "Check the proposal fields and try again.", 400);
+        const proposal = proposalSchema.parse(await store.createProposal(workspaceId, user.uid, parsed.data));
+        await consumeDocument(env, workspaceId);
+        return jsonResponse(proposal);
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for proposals.", 405);
@@ -1201,7 +1240,7 @@ export async function routeGrowthRequest(
         subject: template.subject,
         html: template.html,
         text: template.text
-      }, "proposals");
+      }, "proposals", workspaceId);
       return jsonResponse(proposalSchema.parse(proposal));
     }
 
@@ -1239,7 +1278,7 @@ export async function routeGrowthRequest(
           subject: template.subject,
           html: template.html,
           text: template.text
-        }, "proposals");
+        }, "proposals", workspaceId);
       }
 
       return jsonResponse(proposal);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export * from "./auth";
+export * from "./billing";
 
 const personNameInputSchema = z
   .string()
@@ -702,7 +703,11 @@ export const invoiceSchema = z.object({
   createdAt: z.string().optional(),
   updatedAt: z.string().optional(),
   sentAt: z.string().optional(),
-  paidAt: z.string().optional()
+  paidAt: z.string().optional(),
+  recurrence: z.enum(["none", "monthly", "quarterly", "annual"]).default("none"),
+  recurringActive: z.boolean().default(false),
+  nextIssueDate: dateStringSchema.optional(),
+  recurringSourceId: z.string().min(1).optional()
 });
 
 export const createInvoiceSchema = invoiceSchema.omit({

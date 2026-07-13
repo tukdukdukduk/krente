@@ -1,6 +1,9 @@
 import type { Lead, LeadSource } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { useBilling } from "../billing/BillingProvider";
+import { UsageMeter } from "../components/billing/UsageMeter";
+import { isEntitlementError, isQuotaError } from "../lib/apiClient";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { sanitizePersonNameInput, sanitizePhoneInput } from "../lib/inputValidation";

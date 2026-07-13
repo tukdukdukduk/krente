@@ -929,7 +929,11 @@ function invoiceFromDocument(document: FirestoreDocument): Invoice {
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt"),
     sentAt: readString(fields, "sentAt"),
-    paidAt: readString(fields, "paidAt")
+    paidAt: readString(fields, "paidAt"),
+    recurrence: (readString(fields, "recurrence") as Invoice["recurrence"] | undefined) ?? "none",
+    recurringActive: readBoolean(fields, "recurringActive") ?? false,
+    nextIssueDate: readString(fields, "nextIssueDate"),
+    recurringSourceId: readString(fields, "recurringSourceId")
   };
 }
 
@@ -969,6 +973,10 @@ function invoiceFields(
     updatedAt: { stringValue: now },
     sentAt: stringValue(invoice.sentAt),
     paidAt: stringValue(invoice.paidAt),
+    recurrence: { stringValue: invoice.recurrence },
+    recurringActive: { booleanValue: invoice.recurringActive },
+    nextIssueDate: stringValue(invoice.nextIssueDate),
+    recurringSourceId: stringValue(invoice.recurringSourceId),
     updatedBy: { stringValue: userId }
   };
 }
@@ -1850,7 +1858,11 @@ async function buildInvoiceRecord(env: Env, workspaceId: string, input: CreateIn
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     sentAt: undefined,
-    paidAt: undefined
+    paidAt: undefined,
+    recurrence: input.recurrence,
+    recurringActive: input.recurringActive,
+    nextIssueDate: input.nextIssueDate,
+    recurringSourceId: input.recurringSourceId
   };
 }
 

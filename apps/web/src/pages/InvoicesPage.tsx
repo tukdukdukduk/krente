@@ -1,6 +1,9 @@
 import type { CreateInvoice, Invoice, InvoiceSettings, Project, Contract, Proposal } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { useBilling } from "../billing/BillingProvider";
+import { UsageMeter } from "../components/billing/UsageMeter";
+import { isEntitlementError, isQuotaError } from "../lib/apiClient";
 import { apiGet, apiPatch, apiPost, apiDelete } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { blockNonNumericKeystrokes, isValidEmail, sanitizePersonNameInput } from "../lib/inputValidation";
@@ -91,6 +94,7 @@ interface LineItemDraft {
 
 export function InvoicesPage() {
   const { token, session } = useAuth();
+  const { context: billing, openUpgrade } = useBilling();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   
   // Data State
@@ -119,6 +123,8 @@ export function InvoicesPage() {
   const [recipientEmail, setRecipientEmail] = useState("");
   const [issueDate, setIssueDate] = useState(today());
   const [dueDate, setDueDate] = useState(addDays(today(), 7));
+  const [recurrence, setRecurrence] = useState<"none" | "monthly" | "quarterly" | "annual">("none");
+  const [nextIssueDate, setNextIssueDate] = useState(addDays(today(), 30));
   const [notes, setNotes] = useState("");
   const [selectedPaymentMethodIds, setSelectedPaymentMethodIds] = useState<string[]>([]);
   const [selectedTaxRateId, setSelectedTaxRateId] = useState<string>("");
@@ -298,6 +304,8 @@ export function InvoicesPage() {
       setLineItems(invoiceToEdit.lineItems.map(li => ({ ...li, id: crypto.randomUUID() })));
       setIssueDate(invoiceToEdit.issueDate);
       setDueDate(invoiceToEdit.dueDate);
+      setRecurrence(invoiceToEdit.recurrence);
+      setNextIssueDate(invoiceToEdit.nextIssueDate || addDays(invoiceToEdit.issueDate, 30));
       setNotes(invoiceToEdit.notes || "");
       setSelectedPaymentMethodIds(invoiceToEdit.paymentMethodsSnapshot.map(pm => pm.id));
     } else {
@@ -313,6 +321,8 @@ export function InvoicesPage() {
       setInvoiceCurrency(settings.currency);
       setNotes(settings.defaultNotes ?? "");
       setSelectedPaymentMethodIds([]);
+      setRecurrence("none");
+      setNextIssueDate(addDays(today(), 30));
     }
     setIsCreateModalOpen(true);
   }
@@ -413,6 +423,9 @@ export function InvoicesPage() {
       ...(contractId ? { contractId } : {}),
       issueDate,
       dueDate,
+      recurrence,
+      recurringActive: recurrence !== "none",
+      ...(recurrence !== "none" ? { nextIssueDate } : {}),
       currency: invoiceCurrency,
       lineItems: formattedLineItems,
       subtotal,
@@ -468,6 +481,14 @@ export function InvoicesPage() {
       setStatusMessage(editingId ? "Invoice updated successfully." : "Invoice created successfully as Draft.");
       setTimeout(() => setStatusMessage(""), 4000);
     } catch (err) {
+      if (isEntitlementError(err)) {
+        openUpgrade({ featureLabel: err.message });
+        return;
+      }
+      if (isQuotaError(err)) {
+        openUpgrade({ resource: String(err.details?.resource ?? "documents"), resourceLabel: "Monthly documents", used: Number(err.details?.used ?? 0), limit: Number(err.details?.limit ?? 0), resetsAt: typeof err.details?.resetsAt === "string" ? err.details.resetsAt : null });
+        return;
+      }
       setError(err instanceof Error ? err.message : "Could not save invoice.");
     } finally {
       setIsSubmitting(false);
@@ -518,6 +539,10 @@ export function InvoicesPage() {
         <button
           data-tour="invoices-create"
           onClick={() => {
+            if (billing?.remaining.monthlyDocuments === 0) {
+              openUpgrade({ resource: "documents", resourceLabel: "Monthly documents", used: billing.usage.documents, limit: billing.limits.monthlyDocuments ?? 0 });
+              return;
+            }
             setError("");
             openComposer();
           }}
@@ -525,6 +550,7 @@ export function InvoicesPage() {
         >
           <Plus className="h-4 w-4" /> Issue New Invoice
         </button>
+        {billing && <UsageMeter compact label="Documents" used={billing.usage.documents} limit={billing.limits.monthlyDocuments} />}
       </div>
 
       {statusMessage && (
@@ -885,6 +911,25 @@ export function InvoicesPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-3 rounded-xl border border-border/60 bg-muted/20 p-4 sm:grid-cols-2">
+              <div>
+                <label className="font-semibold text-foreground mb-1 block">Recurring invoice</label>
+                <select value={recurrence} onChange={(event) => setRecurrence(event.target.value as typeof recurrence)} className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground">
+                  <option value="none">One-time invoice</option>
+                  <option value="monthly">Every month</option>
+                  <option value="quarterly">Every quarter</option>
+                  <option value="annual">Every year</option>
+                </select>
+                <p className="mt-1 text-[10px] text-muted-foreground">Operational, Pro, and Founder plans create the next draft automatically.</p>
+              </div>
+              {recurrence !== "none" && (
+                <div>
+                  <label className="font-semibold text-foreground mb-1 block">Next invoice date</label>
+                  <input type="date" required value={nextIssueDate} min={issueDate} onChange={(event) => setNextIssueDate(event.target.value)} className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground" />
                 </div>
               )}
             </div>

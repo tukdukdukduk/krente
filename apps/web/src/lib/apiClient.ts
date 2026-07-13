@@ -102,11 +102,42 @@ function handleUnauthorizedCleanup() {
   }
 }
 
+/** Structured API error that preserves machine-readable fields from the backend. */
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly details: Record<string, unknown> | undefined;
+
+  constructor(message: string, code: string, status: number, details?: Record<string, unknown>) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function isEntitlementError(error: unknown): error is ApiError & { code: "entitlement_required" } {
+  return error instanceof ApiError && error.code === "entitlement_required";
+}
+
+export function isQuotaError(error: unknown): error is ApiError & { code: "quota_exceeded" } {
+  return error instanceof ApiError && error.code === "quota_exceeded";
+}
+
 async function parseResponse<T>(response: Response): Promise<T> {
-  const body = (await response.json()) as ApiSuccess<T> | { error: { message: string }; requestId: string };
+  const body = (await response.json()) as ApiSuccess<T> | { error: { code?: string; message: string; details?: Record<string, unknown> }; requestId: string };
 
   if (!response.ok || "error" in body) {
-    throw new Error("error" in body ? body.error.message : `API request failed with ${response.status}`);
+    if ("error" in body) {
+      throw new ApiError(
+        body.error.message,
+        body.error.code ?? "internal_error",
+        response.status,
+        body.error.details
+      );
+    }
+    throw new ApiError(`API request failed with ${response.status}`, "internal_error", response.status);
   }
 
   return body.data;

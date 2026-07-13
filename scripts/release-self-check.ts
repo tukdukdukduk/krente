@@ -3,7 +3,9 @@ import {
   createClientSchema,
   createLeadSchema,
   createContractSchema,
-  publicProposalSignatureSchema
+  publicProposalSignatureSchema,
+  planEntitlements,
+  FOUNDER_MAX_SEATS
 } from "../packages/shared/src/index.ts";
 import {
   commercialLineTotal,
@@ -17,6 +19,7 @@ import {
   getProposalSendEmailTemplate
 } from "../apps/worker/src/mail/workspaceEmailTemplates.ts";
 import { getContractSendEmailTemplate } from "../apps/worker/src/contracts/emailTemplates.ts";
+import { runEntitlementChecks } from "../apps/worker/src/billing/entitlements.test.ts";
 
 const acceptedLines = [
   { quantity: 1, unitPrice: 10_000 },
@@ -28,6 +31,25 @@ assert.equal(commercialLineTotal(acceptedLines), 35_000, "accepted line items mu
 assert.equal(invoiceTotalFromLines(acceptedLines, 6_300, 1_300), 40_000, "invoice totals must be server-derived");
 assert.equal(remainingProposalValue(35_000, [10_000, 20_000]), 5_000, "partial invoices must preserve the unbilled ceiling");
 assert.equal(remainingProposalValue(35_000, [40_000]), 0, "remaining value must never become negative");
+assert.equal(planEntitlements.founder.customBranding, true, "Founder must retain the highest solo entitlement");
+assert.equal(planEntitlements.founder.monthlyClientEmails, planEntitlements.pro.monthlyClientEmails, "Founder fair-use email allowance must match Pro");
+assert.equal(planEntitlements.operational.automatedFollowUps, true, "Operational must include scheduled follow-ups");
+assert.equal(planEntitlements.basic.automatedFollowUps, false, "Basic must not silently receive paid automations");
+runEntitlementChecks();
+// New entitlement assertions
+assert.equal(FOUNDER_MAX_SEATS, 50, "Founder seat cap must be 50");
+assert.equal(planEntitlements.founder.advancedWorkflowRecipes, true, "Founder must have advanced workflow recipes");
+assert.equal(planEntitlements.operational.advancedWorkflowRecipes, false, "Operational must not have advanced workflow recipes");
+assert.equal(planEntitlements.pro.advancedWorkflowRecipes, true, "Pro must have advanced workflow recipes");
+assert.equal(planEntitlements.agency.advancedWorkflowRecipes, true, "Agency must have advanced workflow recipes");
+assert.equal(planEntitlements.founder.collaborators, 1, "Founder is solo — 1 collaborator");
+assert.equal(planEntitlements.agency.collaborators, 5, "Agency allows 5 collaborators");
+assert.equal(planEntitlements.agency.monthlyClientEmails, 2500, "Agency email allowance must be 2500");
+assert.equal(planEntitlements.free.activeClients, 3, "Free tier allows 3 active clients");
+assert.equal(planEntitlements.free.monthlyDocuments, 3, "Free tier allows 3 monthly documents");
+assert.equal(planEntitlements.free.monthlyClientEmails, 0, "Free tier has no client email delivery");
+assert.equal(planEntitlements.basic.digitalSignatures, true, "Basic unlocks digital signatures");
+assert.equal(planEntitlements.free.digitalSignatures, false, "Free plan has no digital signatures");
 assert.equal(conversionIsComplete({ project: true, contract: true, invoice: true }), true);
 assert.equal(conversionIsComplete({ project: true, contract: false, invoice: true }), false);
 

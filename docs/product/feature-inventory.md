@@ -110,7 +110,7 @@ Lead -> Pipeline -> Client -> Proposal -> Contract -> Invoice -> Payment -> Proj
 | Journal entries | Current | Balanced debit/credit entries. |
 | P&L, balance sheet, cash flow | Current | Basic financial summaries. |
 | Payment methods | Current | Bank transfer, UPI, PayPal, card, cash, other. |
-| Recurring invoices | Planned | P1 strategy item. |
+| Recurring invoices | Current | Monthly, quarterly, and annual draft generation for entitled plans. |
 | Full accounting | Later | Explicitly delayed. |
 | Banking/cards | Later | Explicitly delayed. |
 
@@ -130,9 +130,9 @@ Lead -> Pipeline -> Client -> Proposal -> Contract -> Invoice -> Payment -> Proj
 | 20-minute meeting reminder | Current | Scheduled reminder to client and freelancer. |
 | Platform notifications | Current | Meeting request, contract signed, proposal accepted. |
 | Notification read state | Current | Read/unread management. |
-| Automated invoice reminders | Planned | Payment follow-up workflow. |
-| Proposal follow-up reminders | Planned | Sales follow-up workflow. |
-| Contract signing reminders | Planned | Signing follow-up workflow. |
+| Automated invoice reminders | Current | Due in 3 days, due today, and 1/3/7-day overdue reminders for entitled plans. |
+| Proposal follow-up reminders | Current | Day 2 and day 5 follow-ups that stop when status changes. |
+| Contract signing reminders | Current | Day 2 and day 5 reminders that stop when signed or voided. |
 
 ## Settings, Email, and Infrastructure
 

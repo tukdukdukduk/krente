@@ -15,6 +15,9 @@ import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
+import { useBilling } from "../billing/BillingProvider";
+import { UsageMeter } from "../components/billing/UsageMeter";
+import { isEntitlementError, isQuotaError } from "../lib/apiClient";
 import {
   Dialog,
   DialogContent,
