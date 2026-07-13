@@ -228,6 +228,23 @@ function configuredPlan(env: Env, provider: BillingProvider, plan: string, inter
   return value;
 }
 
+function planFromProviderProduct(env: Env, provider: BillingProvider, productId: string | undefined) {
+  if (!productId) return undefined;
+  const plans: Array<[BillingRecord["plan"], BillingRecord["interval"], string | undefined]> = provider === "razorpay"
+    ? [
+        ["basic", "monthly", env.RAZORPAY_BASIC_MONTHLY_PLAN_ID], ["basic", "annual", env.RAZORPAY_BASIC_ANNUAL_PLAN_ID],
+        ["operational", "monthly", env.RAZORPAY_OPERATIONAL_MONTHLY_PLAN_ID], ["operational", "annual", env.RAZORPAY_OPERATIONAL_ANNUAL_PLAN_ID],
+        ["pro", "monthly", env.RAZORPAY_PRO_MONTHLY_PLAN_ID], ["pro", "annual", env.RAZORPAY_PRO_ANNUAL_PLAN_ID]
+      ]
+    : [
+        ["basic", "monthly", env.DODO_BASIC_MONTHLY_PRODUCT_ID], ["basic", "annual", env.DODO_BASIC_ANNUAL_PRODUCT_ID],
+        ["operational", "monthly", env.DODO_OPERATIONAL_MONTHLY_PRODUCT_ID], ["operational", "annual", env.DODO_OPERATIONAL_ANNUAL_PRODUCT_ID],
+        ["pro", "monthly", env.DODO_PRO_MONTHLY_PRODUCT_ID], ["pro", "annual", env.DODO_PRO_ANNUAL_PRODUCT_ID]
+      ];
+  const match = plans.find((entry) => entry[2] === productId);
+  return match ? { plan: match[0], interval: match[1] } : undefined;
+}
+
 async function createRazorpayCheckout(env: Env, record: BillingRecord) {
   if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) throw new Error("Razorpay is not configured.");
   const isFounder = record.plan === "founder";
@@ -314,7 +331,7 @@ async function verifyDodoWebhook(request: Request, env: Env, rawBody: string) {
     .some((signature) => timingSafeEqual(signature.replace(/^v1,/, ""), expected));
 }
 
-function webhookRecord(provider: BillingProvider, body: any): Partial<BillingRecord> & { workspaceId?: string } {
+function webhookRecord(env: Env, provider: BillingProvider, body: any): Partial<BillingRecord> & { workspaceId?: string } {
   if (provider === "razorpay") {
     const subscription = body?.payload?.subscription?.entity;
     const order = body?.payload?.order?.entity;
@@ -326,23 +343,27 @@ function webhookRecord(provider: BillingProvider, body: any): Partial<BillingRec
       };
     }
     const status: Record<string, BillingStatus> = { authenticated: "active", active: "active", pending: "past_due", halted: "past_due", cancelled: "cancelled", completed: "expired", expired: "expired" };
+    const changedPlan = planFromProviderProduct(env, "razorpay", subscription?.plan_id);
     return {
       workspaceId: subscription?.notes?.workspace_id,
       providerSubscriptionId: subscription?.id,
       providerCustomerId: subscription?.customer_id,
       status: status[subscription?.status] ?? "pending",
-      currentPeriodEnd: subscription?.current_end ? new Date(subscription.current_end * 1000).toISOString() : undefined
+      currentPeriodEnd: subscription?.current_end ? new Date(subscription.current_end * 1000).toISOString() : undefined,
+      ...changedPlan
     };
   }
   const object = body?.data?.object ?? body?.data ?? {};
   const event = String(body?.type ?? "");
   const status: BillingStatus = event.includes("cancel") ? "cancelled" : event.includes("expired") ? "expired" : event.includes("hold") || event.includes("failed") ? "past_due" : event.includes("active") || event.includes("renewed") || event.includes("success") || event.includes("succeeded") ? "active" : "pending";
+  const changedPlan = planFromProviderProduct(env, "dodo", object?.product_id ?? object?.product?.product_id);
   return {
     workspaceId: object?.metadata?.workspace_id,
     providerSubscriptionId: object?.subscription_id ?? object?.id,
     providerCustomerId: object?.customer?.customer_id ?? object?.customer_id,
     status,
-    currentPeriodEnd: object?.next_billing_date ?? object?.current_period_end
+    currentPeriodEnd: object?.next_billing_date ?? object?.current_period_end,
+    ...changedPlan
   };
 }
 
@@ -362,7 +383,7 @@ async function handleWebhook(request: Request, env: Env, provider: BillingProvid
     return jsonResponse({ received: true, duplicate: true });
   }
 
-  const patch = webhookRecord(provider, body);
+  const patch = webhookRecord(env, provider, body);
   if (!patch.workspaceId) return jsonResponse({ received: true, ignored: true });
   const existing = await readBilling(env, patch.workspaceId);
   if (!existing || existing.provider !== provider) return jsonResponse({ received: true, ignored: true });
@@ -438,6 +459,24 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       return errorResponse("validation_error", "No active subscription to cancel.", 400);
     }
     if (billing.plan === "founder") return errorResponse("validation_error", "Founder Edition is lifetime and cannot be cancelled.", 400);
+    if (!billing.providerSubscriptionId) return errorResponse("provider_error", "The provider subscription is missing.", 502);
+    let providerResponse: Response;
+    if (billing.provider === "razorpay") {
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
+      providerResponse = await fetch(`https://api.razorpay.com/v1/subscriptions/${billing.providerSubscriptionId}/cancel`, {
+        method: "POST",
+        headers: { authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`, "content-type": "application/json" },
+        body: JSON.stringify({ cancel_at_cycle_end: true })
+      });
+    } else {
+      if (!env.DODO_PAYMENTS_API_KEY) return errorResponse("provider_error", "Dodo Payments is not configured.", 503);
+      providerResponse = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/subscriptions/${billing.providerSubscriptionId}`, {
+        method: "PATCH",
+        headers: { authorization: `Bearer ${env.DODO_PAYMENTS_API_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({ cancel_at_next_billing_date: true })
+      });
+    }
+    if (!providerResponse.ok) return errorResponse("provider_error", "The payment provider could not schedule cancellation.", 502);
     await saveBilling(env, { ...billing, cancelAtPeriodEnd: "true", updatedAt: new Date().toISOString() });
     return jsonResponse({ scheduled: true, currentPeriodEnd: billing.currentPeriodEnd });
   }
@@ -447,6 +486,23 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
     if (!billing || billing.cancelAtPeriodEnd !== "true") {
       return errorResponse("validation_error", "No pending cancellation to resume.", 400);
     }
+    if (!billing.providerSubscriptionId) return errorResponse("provider_error", "The provider subscription is missing.", 502);
+    let providerResponse: Response;
+    if (billing.provider === "razorpay") {
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
+      providerResponse = await fetch(`https://api.razorpay.com/v1/subscriptions/${billing.providerSubscriptionId}/cancel_scheduled_changes`, {
+        method: "POST",
+        headers: { authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}` }
+      });
+    } else {
+      if (!env.DODO_PAYMENTS_API_KEY) return errorResponse("provider_error", "Dodo Payments is not configured.", 503);
+      providerResponse = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/subscriptions/${billing.providerSubscriptionId}`, {
+        method: "PATCH",
+        headers: { authorization: `Bearer ${env.DODO_PAYMENTS_API_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({ cancel_at_next_billing_date: false })
+      });
+    }
+    if (!providerResponse.ok) return errorResponse("provider_error", "The payment provider could not resume this subscription.", 502);
     await saveBilling(env, { ...billing, cancelAtPeriodEnd: "false", updatedAt: new Date().toISOString() });
     return jsonResponse({ resumed: true });
   }
@@ -463,14 +519,33 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       return errorResponse("validation_error", "No active subscription to change.", 400);
     }
     if (billing.plan === "founder") return errorResponse("validation_error", "Founder Edition cannot be changed.", 400);
-    await saveBilling(env, {
-      ...billing,
-      plan: newPlan as BillingRecord["plan"],
-      interval: newInterval as BillingRecord["interval"],
-      status: "pending",
-      updatedAt: new Date().toISOString()
-    });
-    return jsonResponse({ changed: true, plan: newPlan, interval: newInterval, note: "Complete checkout to activate the new plan." });
+    if (!billing.providerSubscriptionId) return errorResponse("provider_error", "The provider subscription is missing.", 502);
+    if (!['monthly', 'annual'].includes(newInterval)) return errorResponse("validation_error", "Choose monthly or annual billing.", 400);
+    if (billing.plan === newPlan && billing.interval === newInterval) return errorResponse("validation_error", "That is already your current plan.", 400);
+    const productId = configuredPlan(env, billing.provider, newPlan, newInterval);
+    const rank = { basic: 1, operational: 2, pro: 3 } as const;
+    const upgrade = rank[newPlan as keyof typeof rank] > rank[billing.plan as keyof typeof rank] || (billing.interval === "monthly" && newInterval === "annual");
+    let response: Response;
+    if (billing.provider === "razorpay") {
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
+      response = await fetch(`https://api.razorpay.com/v1/subscriptions/${billing.providerSubscriptionId}`, {
+        method: "PATCH",
+        headers: { authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`, "content-type": "application/json" },
+        body: JSON.stringify({ plan_id: productId, schedule_change_at: upgrade ? "now" : "cycle_end", customer_notify: true })
+      });
+    } else {
+      if (!env.DODO_PAYMENTS_API_KEY) return errorResponse("provider_error", "Dodo Payments is not configured.", 503);
+      response = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/subscriptions/${billing.providerSubscriptionId}/change-plan`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${env.DODO_PAYMENTS_API_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({ product_id: productId, quantity: 1, proration_billing_mode: upgrade ? "prorated_immediately" : "prorated_next_billing", metadata: { workspace_id: workspaceId, plan: newPlan, interval: newInterval } })
+      });
+    }
+    if (!response.ok) {
+      const providerBody = await response.json().catch(() => null) as { message?: string; error?: { description?: string } } | null;
+      return errorResponse("provider_error", providerBody?.message ?? providerBody?.error?.description ?? "The payment provider could not change this plan.", 502);
+    }
+    return jsonResponse({ changed: true, scheduled: !upgrade, plan: newPlan, interval: newInterval });
   }
 
   if (url.pathname === "/v1/billing/founder-availability" && request.method === "GET") {

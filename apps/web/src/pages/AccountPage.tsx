@@ -44,6 +44,7 @@ export function AccountPage() {
   const [isStartingCheckout, setIsStartingCheckout] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResuming, setIsResuming] = useState(false);
+  const [isChangingPlan, setIsChangingPlan] = useState(false);
 
   const hasActiveBilling = billingCtx && ["active", "past_due"].includes(billingCtx.status);
   const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
@@ -92,6 +93,21 @@ export function AccountPage() {
       setError(err instanceof Error ? err.message : "Could not start checkout.");
     } finally {
       setIsStartingCheckout(false);
+    }
+  }
+
+  async function changePlan(plan: "basic" | "operational" | "pro") {
+    if (!token || !billingCtx) return;
+    setError("");
+    setIsChangingPlan(true);
+    try {
+      const result = await apiPost<{ scheduled: boolean }>("/v1/billing/change-plan", { plan, interval: billingInterval }, token);
+      setStatus(result.scheduled ? "Your plan change is scheduled for the next billing cycle." : "Your upgrade is processing. Access updates after provider confirmation.");
+      await refreshBilling();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change the subscription plan.");
+    } finally {
+      setIsChangingPlan(false);
     }
   }
 
@@ -422,9 +438,48 @@ export function AccountPage() {
                     <UsageMeter label="Client emails" used={billingCtx!.usage.clientEmails} limit={billingCtx!.limits.monthlyClientEmails === 0 ? 0 : billingCtx!.limits.monthlyClientEmails} resetsAt={nextMonthStart()} />
                   </div>
 
+                  {billingCtx!.plan !== "founder" && billingCtx!.plan !== "pro" && (
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
+                      <div className="flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-bold text-foreground">Upgrade your subscription</p>
+                          <p className="mt-1 text-xs text-muted-foreground">Unlock higher limits and more automation without creating a second subscription.</p>
+                        </div>
+                        <label className="text-xs font-semibold text-foreground">
+                          Billing interval
+                          <select value={billingInterval} onChange={(event) => setBillingInterval(event.target.value as "monthly" | "annual")} className="ml-2 rounded-lg border border-input bg-background px-2 py-1.5 text-xs">
+                            <option value="monthly">Monthly</option>
+                            <option value="annual">Annual</option>
+                          </select>
+                        </label>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {(["operational", "pro"] as const)
+                          .filter((plan) => billingCtx!.plan === "basic" || plan === "pro")
+                          .map((plan) => {
+                            const india = billingCtx!.billingCountry === "IN";
+                            const price = plan === "operational" ? (india ? "₹999" : "$15") : (india ? "₹1,999" : "$29");
+                            return (
+                              <div key={plan} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3">
+                                <div>
+                                  <p className="text-sm font-bold capitalize text-foreground">{plan}</p>
+                                  <p className="text-xs text-muted-foreground">{price}/month · {plan === "pro" ? "branding, advanced reports, 1,000 emails" : "automations, meetings, 250 emails"}</p>
+                                </div>
+                                <Button type="button" size="sm" disabled={isChangingPlan} onClick={() => changePlan(plan)}>Upgrade</Button>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Cancel / Resume */}
                   {billingCtx!.plan !== "founder" && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">Subscription controls</p>
+                        <p className="text-[11px] text-muted-foreground">Cancellation keeps access until the end of the paid billing period.</p>
+                      </div>
                       {billingCtx!.cancelAtPeriodEnd ? (
                         <Button type="button" disabled={isResuming} isLoading={isResuming} onClick={async () => { setIsResuming(true); try { await apiPost("/v1/billing/resume", {}, token!); refreshBilling(); } catch (e: any) { setError(e.message); } finally { setIsResuming(false); } }}>
                           Resume subscription
