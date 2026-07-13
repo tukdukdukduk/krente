@@ -69,6 +69,10 @@ type PricingPlan = {
   name: string;
   price: string;
   usdPrice: string;
+  annualPrice: string;
+  annualUsdPrice: string;
+  annualTotal: string;
+  annualUsdTotal: string;
   descriptor: string;
   description: string;
   features: readonly string[];
@@ -82,6 +86,10 @@ const pricingPlans: readonly PricingPlan[] = [
     name: "Free",
     price: "₹0",
     usdPrice: "$0",
+    annualPrice: "₹0",
+    annualUsdPrice: "$0",
+    annualTotal: "₹0",
+    annualUsdTotal: "$0",
     descriptor: "Learn the system",
     description: "For a freelancer setting up a connected operating habit for the first time.",
     features: ["3 active clients", "Lead pipeline and CRM", "3 core documents each month", "Centralee-branded public links", "Manual payment tracking"],
@@ -91,6 +99,10 @@ const pricingPlans: readonly PricingPlan[] = [
     name: "Basic",
     price: "₹499",
     usdPrice: "$7",
+    annualPrice: "₹416",
+    annualUsdPrice: "$5.83",
+    annualTotal: "₹4,990",
+    annualUsdTotal: "$70",
     descriptor: "Build your practice",
     description: "For early freelancers replacing loose docs and spreadsheets with one workflow.",
     features: ["10 active clients", "Unlimited core documents", "Reusable proposal and contract templates", "Digital signatures and Centralee-branded links", "Project, contract, and invoice handoffs", "50 client emails each month", "Payment and document status tracking"],
@@ -100,6 +112,10 @@ const pricingPlans: readonly PricingPlan[] = [
     name: "Operational",
     price: "₹999",
     usdPrice: "$15",
+    annualPrice: "₹833",
+    annualUsdPrice: "$12.50",
+    annualTotal: "₹9,990",
+    annualUsdTotal: "$150",
     descriptor: "Run the full loop",
     description: "For working freelancers who need every accepted promise to become organized delivery.",
     features: ["Unlimited solo core workflow", "Digital signatures and client portals", "Meeting booking and 20-minute reminders", "Invoice due and overdue reminders", "Proposal and contract follow-ups", "Recurring invoice automation", "Connected financial and CRM views", "250 client emails each month"],
@@ -110,6 +126,10 @@ const pricingPlans: readonly PricingPlan[] = [
     name: "Pro",
     price: "₹1,999",
     usdPrice: "$29",
+    annualPrice: "₹1,666",
+    annualUsdPrice: "$24.17",
+    annualTotal: "₹19,990",
+    annualUsdTotal: "$290",
     descriptor: "Scale the system",
     description: "For established independents managing more volume, polish, and repeatable operations.",
     features: ["Everything in Operational", "Advanced workflow recipes", "Custom client-facing branding", "Deeper operating reports", "1,000 client emails each month", "Priority setup and support"],
@@ -119,6 +139,10 @@ const pricingPlans: readonly PricingPlan[] = [
     name: "Agency",
     price: "₹4,999",
     usdPrice: "$59",
+    annualPrice: "₹4,166",
+    annualUsdPrice: "$49.17",
+    annualTotal: "₹49,990",
+    annualUsdTotal: "$590",
     descriptor: "Bring the team",
     description: "For small studios ready to coordinate shared clients, delivery, and commercial records.",
     features: ["Everything in Pro", "Up to 5 collaborators", "Roles and shared ownership", "Agency template library", "Priority migration and support"],
@@ -415,6 +439,7 @@ function Pricing() {
   const founderSeatsRemaining = useFounderAvailability();
   const pricing = usePricingContext();
   const international = pricing?.currency === "USD";
+  const [billingInterval, setBillingInterval] = useState<"monthly" | "annual">("annual");
   const founderPrice = international ? "$88" : "₹8,000";
   return (
     <section id="pricing" className="pricing-section">
@@ -445,7 +470,11 @@ function Pricing() {
         </div>
         <div>
           <p>Start with the connected core. Move up when client volume, repeatable workflows, or a team make the system more valuable.</p>
-          <small>{international ? "International pricing in USD · taxes included" : "Founding monthly pricing for India · taxes may apply"} · plan limits will be refined with early customers.</small>
+          <small>{international ? "International pricing in USD · taxes included" : "Founding pricing for India · taxes may apply"} · {billingInterval === "annual" ? "Yearly plans are shown as their effective monthly rate." : "Monthly plans are billed each month."}</small>
+          <div className="pricing-cycle-toggle" role="tablist" aria-label="Billing interval">
+            <button type="button" role="tab" aria-selected={billingInterval === "monthly"} onClick={() => setBillingInterval("monthly")}>Monthly</button>
+            <button type="button" role="tab" aria-selected={billingInterval === "annual"} onClick={() => setBillingInterval("annual")}><span>Yearly</span><strong>Save 17%</strong></button>
+          </div>
         </div>
       </header>
 
@@ -458,13 +487,14 @@ function Pricing() {
               {plan.featured ? <span>Best starting point</span> : plan.upcoming ? <span>Opening next</span> : null}
             </div>
             <p className="plan-descriptor">{plan.descriptor}</p>
-            <div className="plan-price"><strong>{international ? plan.usdPrice : plan.price}</strong><span>/ month</span></div>
-            {plan.name !== "Free" && !plan.upcoming && <small className="plan-yearly-saving">Save 17% with yearly billing</small>}
+            <div className="plan-price"><strong>{billingInterval === "annual" ? international ? plan.annualUsdPrice : plan.annualPrice : international ? plan.usdPrice : plan.price}</strong><span>/ month</span></div>
+            {plan.name !== "Free" && !plan.upcoming && billingInterval === "annual" && <small className="plan-yearly-saving"><strong>Save 17%</strong><span>{international ? plan.annualUsdTotal : plan.annualTotal} billed yearly · two months free</span></small>}
+            {plan.name !== "Free" && !plan.upcoming && billingInterval === "monthly" && <small className="plan-monthly-note">Flexible monthly billing · cancel anytime</small>}
             <p className="plan-description">{plan.description}</p>
             <ul>
               {plan.features.map((feature) => <li key={feature}><Check />{feature}</li>)}
             </ul>
-            <a href={`${appLinks.app}pricing?plan=${plan.name.toLowerCase()}`}>Know more <ArrowRight /></a>
+            <a href={`${appLinks.app}pricing?plan=${plan.name.toLowerCase()}&interval=${billingInterval}`}>Know more <ArrowRight /></a>
           </article>
         ))}
       </div>

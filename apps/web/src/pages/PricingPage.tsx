@@ -18,7 +18,7 @@ export function PricingPage() {
   const { token, firebaseUser, session } = useAuth();
   const { context: billing, refreshBilling } = useBilling();
   const [country, setCountry] = useState("IN");
-  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+  const [interval, setInterval] = useState<"monthly" | "annual">(() => searchParams.get("interval") === "monthly" ? "monthly" : "annual");
   const [plan, setPlan] = useState<CheckoutPlanId>(() => requestedPlan(searchParams.get("plan")));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
