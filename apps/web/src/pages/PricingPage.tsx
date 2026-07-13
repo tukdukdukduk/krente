@@ -7,6 +7,8 @@ import { checkoutPlans, formatPlanPrice, originalPlanPrice, paidPlanIds, planDis
 import { apiPost } from "../lib/apiClient";
 import { Button } from "../components/ui/button";
 
+const checkoutEnabled = false;
+
 function requestedPlan(value: string | null): CheckoutPlanId {
   return value && value in checkoutPlans ? value as CheckoutPlanId : "operational";
 }
@@ -37,6 +39,10 @@ export function PricingPage() {
   }, []);
 
   async function startCheckout() {
+    if (!checkoutEnabled) {
+      setMessage("Checkout is not available yet.");
+      return;
+    }
     if (!token || country === "OTHER") return;
     setError("");
     setMessage("");
@@ -168,7 +174,7 @@ export function PricingPage() {
                 <p className="text-sm font-bold text-white">{plan === "founder" ? `${formatPlanPrice(price, country)} once` : interval === "annual" ? `${formatPlanPrice(price, country)} per year` : `${formatPlanPrice(price, country)} per month`}</p>
                 <p className="mt-1 text-xs text-[#a8d9bf]">{plan === "founder" ? "Lifetime access for one solo workspace." : interval === "annual" ? "Two months free, billed once yearly." : "Change or cancel from your account."}{country !== "IN" && " Taxes included."}</p>
               </div>
-              {token ? <Button type="button" className="shrink-0" disabled={isSubmitting || country === "OTHER" || (activeBilling && billingCtx?.plan === plan)} onClick={startCheckout} isLoading={isSubmitting}>{!isSubmitting && <CreditCard className="h-4 w-4" />}{activeBilling && plan !== "founder" ? "Change plan" : plan === "founder" ? "Choose Founder" : `Choose ${selectedPlan.label}`}</Button> : <Button asChild className="shrink-0"><Link to={`/signup?plan=${plan}`}>Create a workspace</Link></Button>}
+              {token ? <Button type="button" className="shrink-0" disabled={!checkoutEnabled || isSubmitting || country === "OTHER" || (activeBilling && billingCtx?.plan === plan)} onClick={startCheckout} isLoading={isSubmitting}>{!isSubmitting && <CreditCard className="h-4 w-4" />}{checkoutEnabled ? activeBilling && plan !== "founder" ? "Change plan" : plan === "founder" ? "Choose Founder" : `Choose ${selectedPlan.label}` : "Checkout coming soon"}</Button> : <Button asChild className="shrink-0"><Link to={`/signup?plan=${plan}`}>Create a workspace</Link></Button>}
             </div>
             {error && <p className="mt-4 text-sm text-[#ffb4b4]">{error}</p>}
             {message && <p className="mt-4 text-sm text-[#d8f06f]">{message}</p>}

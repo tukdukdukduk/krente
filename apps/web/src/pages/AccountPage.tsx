@@ -374,8 +374,8 @@ export function AccountPage() {
 
                   <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm font-bold text-foreground">Explore plans and upgrades</p>
-                      <p className="mt-1 text-xs text-muted-foreground">Compare every limit, automation, and client-facing feature before changing your subscription.</p>
+                      <p className="text-sm font-bold text-foreground">Explore plans</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Compare every limit, automation, and client-facing feature.</p>
                     </div>
                     <Button asChild type="button" className="shrink-0"><Link to="/pricing">View plans</Link></Button>
                   </div>
@@ -405,7 +405,7 @@ export function AccountPage() {
                     <div className="flex items-center gap-2"><PlanBadge plan="free" size="sm" /><p className="text-sm font-bold text-foreground">You’re on the Free plan</p></div>
                     <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Start with the connected core, then choose a plan when you need more clients, client emails, automations, or a fully branded experience.</p>
                   </div>
-                  <Button asChild className="shrink-0"><Link to="/pricing">View plans and upgrade</Link></Button>
+                  <Button asChild className="shrink-0"><Link to="/pricing">View plans</Link></Button>
                 </div>
               )}
             </div>

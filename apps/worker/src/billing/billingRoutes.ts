@@ -13,6 +13,7 @@ const checkoutSchema = z.object({
 });
 
 type BillingProvider = "razorpay" | "dodo";
+const checkoutEnabled = false;
 type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
 
 export type BillingRecord = {
@@ -554,6 +555,7 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
   }
 
   if (url.pathname === "/v1/billing/checkout" && request.method === "POST") {
+    if (!checkoutEnabled) return errorResponse("provider_error", "Checkout is not available yet.", 503);
     const parsed = checkoutSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return errorResponse("validation_error", "Choose a valid plan, interval, and billing country.", 400);
     if (parsed.data.plan === "founder" && parsed.data.billingCountry !== "IN" && !env.DODO_FOUNDER_PRODUCT_ID) {
