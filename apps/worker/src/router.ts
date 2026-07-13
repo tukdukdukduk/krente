@@ -6,6 +6,7 @@ import { corsHeaders, errorResponse, jsonResponse } from "./responses";
 import { readIdempotentResponse, saveIdempotentResponse } from "./idempotencyStore";
 import { routeBillingRequest, routePublicBillingRequest } from "./billing/billingRoutes";
 import { routeAutomationSettingsRequest } from "./billing/automationSettingsRoutes";
+import { routeAdminRequest } from "./admin/adminRoutes";
 
 function isKnownRouteGroup(pathname: string) {
   return apiRouteGroups.some((routeGroup) => pathname === routeGroup || pathname.startsWith(`${routeGroup}/`));
@@ -38,6 +39,10 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
 
     if (url.pathname.startsWith("/v1/auth/")) {
       return await routeAuthRequest(request, env);
+    }
+
+    if (url.pathname.startsWith("/v1/admin/")) {
+      return await routeAdminRequest(request, env);
     }
 
     if (url.pathname.startsWith("/v1/billing/")) {

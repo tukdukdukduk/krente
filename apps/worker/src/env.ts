@@ -1,4 +1,5 @@
 export interface Env {
+  ADMIN_UID?: string;
   API_VERSION: string;
   FIREBASE_PROJECT_ID: string;
   FIREBASE_CLIENT_EMAIL: string;

@@ -1,4 +1,5 @@
-import { planEntitlements, FOUNDER_MAX_SEATS, type PlanId, type PlanEntitlements, type BillingContextResponse } from "@centralee/shared";
+import { planEntitlements, type PlanId, type PlanEntitlements, type BillingContextResponse } from "@centralee/shared";
+import { getCommercialSettings } from "./commercialSettings";
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
 import { entitlementErrorResponse, quotaErrorResponse } from "../responses";
@@ -295,6 +296,9 @@ export async function releaseEmail(env: Env, workspaceId: string): Promise<void>
 // ── founder seat availability (used by billing routes) ────────────────────────
 
 export async function getFounderSeatsRemaining(env: Env): Promise<number> {
-  const doc = await fsGet(env, "billingCounters/founderEdition");
-  return Math.max(0, FOUNDER_MAX_SEATS - int(doc?.fields, "claimed"));
+  const [doc, settings] = await Promise.all([
+    fsGet(env, "billingCounters/founderEdition"),
+    getCommercialSettings(env)
+  ]);
+  return Math.max(0, settings.founderSeatLimit - int(doc?.fields, "claimed"));
 }

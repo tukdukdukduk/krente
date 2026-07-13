@@ -21,6 +21,8 @@ import {
 import { getContractSendEmailTemplate } from "../apps/worker/src/contracts/emailTemplates.ts";
 import { runEntitlementChecks } from "../apps/worker/src/billing/entitlements.test.ts";
 import { isReplayableMutation } from "../apps/web/src/lib/mutationOutbox.ts";
+import { isAdminUid } from "../apps/worker/src/admin/adminRoutes.ts";
+import { defaultCommercialSettings } from "../apps/worker/src/billing/commercialSettings.ts";
 
 const acceptedLines = [
   { quantity: 1, unitPrice: 10_000 },
@@ -54,6 +56,9 @@ assert.equal(planEntitlements.free.digitalSignatures, false, "Free plan has no d
 assert.equal(isReplayableMutation("/v1/billing/checkout"), false, "checkout must never replay after auth refresh");
 assert.equal(isReplayableMutation("/v1/billing/cancel"), false, "billing controls must require a live user action");
 assert.equal(isReplayableMutation("/v1/projects/project_1/send"), true, "ordinary workspace mutations remain replayable");
+assert.equal(isAdminUid("s3ZaLBGshwMJ8YyYza0gMJwvmLm1"), true, "the designated Firebase UID must be accepted by the admin boundary");
+assert.equal(isAdminUid("another-user"), false, "every other Firebase UID must be rejected by the admin boundary");
+assert.equal(defaultCommercialSettings.founderSeatLimit, 50, "commercial settings preserve the initial Founder seat cap");
 assert.equal(conversionIsComplete({ project: true, contract: true, invoice: true }), true);
 assert.equal(conversionIsComplete({ project: true, contract: false, invoice: true }), false);
 

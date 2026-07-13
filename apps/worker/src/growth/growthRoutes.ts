@@ -345,7 +345,7 @@ async function deliverWorkspaceEmail(
   if (emailError) throw new EntitlementRouteError(emailError);
   await consumeEmail(env, workspaceId);
   try {
-    await sendWorkspaceEmail(env, input);
+    await sendWorkspaceEmail(env, { ...input, workspaceId, category: _logScope });
   } catch (error) {
     console.error("[email] send failed:", error instanceof Error ? error.message : error);
     await releaseEmail(env, workspaceId);

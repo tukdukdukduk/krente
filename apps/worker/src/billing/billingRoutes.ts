@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { planEntitlements, FOUNDER_MAX_SEATS, type PlanId } from "@centralee/shared";
+import { planEntitlements, type PlanId } from "@centralee/shared";
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
 import { verifyFirebaseToken } from "../auth/firebaseIdentity";
 import { errorResponse, jsonResponse } from "../responses";
 import { getWorkspaceBillingContext, toBillingContextResponse, getFounderSeatsRemaining } from "./entitlements";
+import { getCommercialSettings } from "./commercialSettings";
 
 const checkoutSchema = z.object({
   billingCountry: z.string().trim().length(2).transform((value) => value.toUpperCase()),
@@ -165,6 +166,7 @@ async function recordPayment(env: Env, record: BillingRecord, eventId: string, b
 }
 
 async function allocateFounderSeat(env: Env, record: BillingRecord) {
+  const seatLimit = (await getCommercialSettings(env)).founderSeatLimit;
   const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
   const root = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)`;
   const counterName = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingCounters/founderEdition`;
@@ -177,9 +179,9 @@ async function allocateFounderSeat(env: Env, record: BillingRecord) {
     const counterResponse = await fetch(`${root}/documents/billingCounters/founderEdition?transaction=${encodeURIComponent(transaction)}`, { headers: { authorization: `Bearer ${token}` } });
     const counter = counterResponse.ok ? await counterResponse.json() as { fields?: { claimed?: { integerValue?: string } } } : null;
     const claimed = Number(counter?.fields?.claimed?.integerValue ?? 0);
-    if (claimed >= 50) {
+    if (claimed >= seatLimit) {
       await fetch(`${root}/documents:rollback`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ transaction }) });
-      throw new Error("All 50 Founders Edition seats have been claimed.");
+      throw new Error(`All ${seatLimit} Founders Edition seats have been claimed.`);
     }
     const seatNumber = claimed + 1;
     const writes = [
@@ -550,8 +552,8 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
   }
 
   if (url.pathname === "/v1/billing/founder-availability" && request.method === "GET") {
-    const remaining = await getFounderSeatsRemaining(env);
-    return jsonResponse({ remaining, total: FOUNDER_MAX_SEATS });
+    const [remaining, settings] = await Promise.all([getFounderSeatsRemaining(env), getCommercialSettings(env)]);
+    return jsonResponse({ remaining, total: settings.founderSeatLimit });
   }
 
   if (url.pathname === "/v1/billing/checkout" && request.method === "POST") {
@@ -562,7 +564,8 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       return errorResponse("provider_error", "International Founders Edition checkout is not configured.", 503);
     }
     if (parsed.data.plan === "founder" && await getFounderSeatsRemaining(env) === 0) {
-      return errorResponse("validation_error", "All 50 Founders Edition seats have been claimed.", 409);
+      const settings = await getCommercialSettings(env);
+      return errorResponse("validation_error", `All ${settings.founderSeatLimit} Founders Edition seats have been claimed.`, 409);
     }
     const provider: BillingProvider = parsed.data.billingCountry === "IN" ? "razorpay" : "dodo";
     const existing = await readBilling(env, workspaceId);
@@ -583,12 +586,13 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
 export async function routePublicBillingRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === "/v1/public/billing/founder-availability" && request.method === "GET") {
-    const remaining = await getFounderSeatsRemaining(env);
-    return new Response(JSON.stringify({ total: FOUNDER_MAX_SEATS, remaining, available: remaining > 0 }), {
+    const [remaining, settings] = await Promise.all([getFounderSeatsRemaining(env), getCommercialSettings(env)]);
+    return new Response(JSON.stringify({ total: settings.founderSeatLimit, remaining, available: remaining > 0 }), {
       headers: { "content-type": "application/json", "cache-control": "public, max-age=60", "access-control-allow-origin": "*" }
     });
   }
   if (url.pathname === "/v1/public/billing/pricing-context" && request.method === "GET") {
+    const settings = await getCommercialSettings(env);
     const detectedCountry = request.cf?.country;
     const country = typeof detectedCountry === "string" ? detectedCountry.toUpperCase() : "US";
     const india = country === "IN";
@@ -596,9 +600,10 @@ export async function routePublicBillingRequest(request: Request, env: Env): Pro
       country,
       region: india ? "india" : "international",
       currency: india ? "INR" : "USD",
+      annualDiscountPercent: settings.annualDiscountPercent,
       prices: india
-        ? { monthly: { free: 0, basic: 499, operational: 999, pro: 1999, agency: 4999, founder: 8000 }, annual: { basic: 4990, operational: 9990, pro: 19990 } }
-        : { monthly: { free: 0, basic: 7, operational: 15, pro: 29, agency: 59, founder: 88 }, annual: { basic: 70, operational: 150, pro: 290 } }
+        ? { monthly: { free: 0, basic: settings.indiaBasicMonthly, operational: settings.indiaOperationalMonthly, pro: settings.indiaProMonthly, agency: settings.indiaAgencyMonthly, founder: settings.founderDisplayPriceInr }, annual: { basic: settings.indiaBasicMonthly * 10, operational: settings.indiaOperationalMonthly * 10, pro: settings.indiaProMonthly * 10 } }
+        : { monthly: { free: 0, basic: settings.internationalBasicMonthly, operational: settings.internationalOperationalMonthly, pro: settings.internationalProMonthly, agency: settings.internationalAgencyMonthly, founder: settings.founderDisplayPriceUsd }, annual: { basic: settings.internationalBasicMonthly * 10, operational: settings.internationalOperationalMonthly * 10, pro: settings.internationalProMonthly * 10 } }
     }), {
       headers: { "content-type": "application/json", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }
     });
