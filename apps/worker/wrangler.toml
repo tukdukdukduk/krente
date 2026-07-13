@@ -15,6 +15,13 @@ PUBLIC_APP_URL = "https://app.centralee.com"
 WORKSPACE_EMAIL_FROM = "app@app.centralee.com"
 ZEPTOMAIL_API_HOST = "api.zeptomail.in"
 DODO_API_BASE_URL = "https://live.dodopayments.com"
+DODO_BASIC_MONTHLY_PRODUCT_ID = "pdt_0Nj4QIc23YRvlgwSMz5gN"
+DODO_BASIC_ANNUAL_PRODUCT_ID = "pdt_0Nj4RPWCtDEjpwJk9Exxd"
+DODO_OPERATIONAL_MONTHLY_PRODUCT_ID = "pdt_0Nj4RYUeEvnUOsG0be7ok"
+DODO_OPERATIONAL_ANNUAL_PRODUCT_ID = "pdt_0Nj4Rds6RAztc6WPXKS6B"
+DODO_PRO_MONTHLY_PRODUCT_ID = "pdt_0Nj4RiS4gTyfprd1hGsjk"
+DODO_PRO_ANNUAL_PRODUCT_ID = "pdt_0Nj4RoFBCc08Mg6ur8gGO"
+DODO_FOUNDER_PRODUCT_ID = "pdt_0Nj4S2rgRSOqWjVrfbY6f"
 
 [triggers]
 crons = ["*/5 * * * *"]
