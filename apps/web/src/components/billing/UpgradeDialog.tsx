@@ -99,7 +99,7 @@ export function UpgradeDialog() {
               <div className="flex flex-1 rounded-xl bg-[#0b3429] p-1.5" role="tablist" aria-label="Billing interval">
                 {(["monthly", "annual"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={interval === value} onClick={() => setInterval(value)} className={`min-h-12 flex-1 rounded-lg px-4 text-sm font-bold transition-colors ${interval === value ? "bg-[#fffef8] text-[#10231d]" : "text-[#c7ddd3] hover:bg-white/10"}`}>{value === "monthly" ? "Monthly" : "Yearly · 2 months free"}</button>)}
               </div>
-              <button type="button" onClick={() => setComparing((value) => !value)} className={`inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl border px-4 text-sm font-bold transition-colors ${comparing ? "border-[#15513f] bg-[#eaf0e7] text-[#10231d]" : "border-[#d8dbd4] bg-[#fffef8] text-[#15513f] hover:bg-[#eaf0e7]"}`}><LayoutList className="h-4 w-4" />{comparing ? "Plan checkout" : "Compare all"}</button>
+              <button type="button" onClick={() => { closeUpgrade(); window.location.assign("/pricing#compare"); }} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-[#d8dbd4] bg-[#fffef8] px-4 text-sm font-bold text-[#15513f] transition-colors hover:bg-[#eaf0e7]"><LayoutList className="h-4 w-4" />Compare plans</button>
             </div>
           </div>
         </header>
