@@ -1,8 +1,11 @@
-import { useEffect, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
+  AnimatePresence,
   motion,
   useMotionValue,
+  useMotionValueEvent,
   useReducedMotion,
+  useScroll,
   useSpring,
   useTransform,
 } from "framer-motion";
@@ -347,9 +350,41 @@ function System() {
 
 function Flow() {
   const [active, setActive] = useState(0);
-  const [completed, setCompleted] = useState<boolean[]>(journey.map(() => false));
+  const [completed, setCompleted] = useState<boolean[]>(journey.map((_, index) => index === 0));
+  const trackRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll({
+    target: trackRef,
+    offset: ["start start", "end end"],
+  });
   const stage = journey[active];
   const done = completed[active];
+
+  const activateStage = (index: number, alignScroll = true) => {
+    const next = Math.max(0, Math.min(journey.length - 1, index));
+    setActive(next);
+    setCompleted(journey.map((_, itemIndex) => itemIndex <= next));
+
+    const track = trackRef.current;
+    if (!alignScroll || !track || !window.matchMedia("(min-width: 901px)").matches) return;
+    const trackTop = window.scrollY + track.getBoundingClientRect().top;
+    const scrollableDistance = Math.max(0, track.offsetHeight - window.innerHeight);
+    const chapterCenter = (next + 0.5) / journey.length;
+    window.scrollTo({
+      top: trackTop + scrollableDistance * chapterCenter,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  };
+
+  useMotionValueEvent(scrollYProgress, "change", (progress) => {
+    if (!window.matchMedia("(min-width: 901px)").matches) return;
+    const next = Math.min(journey.length - 1, Math.floor(Math.min(progress, 0.9999) * journey.length));
+    setActive((current) => current === next ? current : next);
+    setCompleted((current) => {
+      const updated = journey.map((_, index) => index <= next);
+      return current.every((value, index) => value === updated[index]) ? current : updated;
+    });
+  });
 
   const runHandoff = () => {
     if (!done) {
@@ -358,12 +393,11 @@ function Flow() {
     }
 
     if (active === journey.length - 1) {
-      setCompleted(journey.map(() => false));
-      setActive(0);
+      activateStage(0);
       return;
     }
 
-    setActive((current) => current + 1);
+    activateStage(active + 1);
   };
 
   return (
@@ -373,62 +407,96 @@ function Flow() {
           <span>From first signal to money in the bank</span>
           <h2>Not modules.<br />Momentum.</h2>
         </div>
-        <p>Choose a stage, then run the handoff. You are moving one Harbor House record through Centralee—not watching four disconnected demos.</p>
+        <p>Scroll to move one Harbor House record from Find to Paid. Every active tab, handoff, and screen is the next chapter of the same client story.</p>
       </header>
 
-      <div className="journey-experience">
-        <nav className="journey-rail" aria-label="Interactive client journey">
-          {journey.map((item, index) => (
-            <button
-              key={item.word}
-              className={`${active === index ? "is-active" : ""} ${completed[index] ? "is-complete" : ""}`}
-              onClick={() => setActive(index)}
-              aria-current={active === index ? "step" : undefined}
+      <div className="flow-scroll-track" ref={trackRef}>
+        <div className="journey-experience">
+          <nav className="journey-rail" aria-label="Interactive client journey">
+            {journey.map((item, index) => (
+              <button
+                key={item.word}
+                className={`${active === index ? "is-active" : ""} ${completed[index] ? "is-complete" : ""}`}
+                onClick={() => activateStage(index)}
+                aria-current={active === index ? "step" : undefined}
+                aria-pressed={active === index}
+              >
+                <span>0{index + 1}</span>
+                <strong>{item.word}</strong>
+                <small>{item.route}</small>
+                <i>{completed[index] ? <Check /> : <ArrowRight />}</i>
+              </button>
+            ))}
+          </nav>
+
+          <div className="journey-viewport" aria-live="polite">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`ghost-${stage.word}`}
+                className="journey-ghost"
+                aria-hidden="true"
+                initial={reduceMotion ? false : { opacity: 0, x: 28 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={reduceMotion ? undefined : { opacity: 0, x: -18 }}
+                transition={{ duration: .24, ease: [0.16, 1, 0.3, 1] }}
+              >{stage.word}</motion.div>
+            </AnimatePresence>
+            <div className="journey-progress" aria-hidden="true">
+              <motion.i className="journey-progress-scroll" style={{ scaleX: scrollYProgress }} />
+              <i className="journey-progress-steps" style={{ transform: `scaleX(${(active + 1) / journey.length})` }} />
+            </div>
+            <div className={done ? "handoff-beam is-active" : "handoff-beam"} aria-hidden="true"><i /><i /><i /></div>
+
+            <motion.div
+              className="journey-record"
+              animate={{ rotateY: -7, rotateX: done ? -2 : 3 }}
+              transition={{ duration: .25, ease: [0.16, 1, 0.3, 1] }}
             >
-              <span>0{index + 1}</span>
-              <strong>{item.word}</strong>
-              <small>{item.route}</small>
-              <i>{completed[index] ? <Check /> : <ArrowRight />}</i>
-            </button>
-          ))}
-        </nav>
-
-        <div className="journey-viewport" aria-live="polite">
-          <div className="journey-ghost" aria-hidden="true">{stage.word}</div>
-          <div className="journey-progress" aria-hidden="true"><i style={{ transform: `scaleX(${(active + (done ? 1 : .45)) / journey.length})` }} /></div>
-          <div className={done ? "handoff-beam is-active" : "handoff-beam"} aria-hidden="true"><i /><i /><i /></div>
-
-          <motion.div
-            className="journey-record"
-            animate={{ rotateY: -7, rotateX: done ? -2 : 3 }}
-            transition={{ duration: .25, ease: [0.16, 1, 0.3, 1] }}
-          >
               <div className="record-shadow record-shadow-two" aria-hidden="true" />
               <div className="record-shadow record-shadow-one" aria-hidden="true" />
-              <article className="record-surface">
-                <div className="record-head">
-                  <span>{stage.route}</span>
-                  <b className={done ? "is-done" : ""}>{done ? stage.after : stage.before}</b>
-                </div>
-                <div className="record-body">
-                  <p>Harbor House / Client record</p>
-                  <h3>{stage.title}</h3>
-                  <div className="record-fields">
-                    {stage.fields.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.article
+                  key={stage.word}
+                  className="record-surface"
+                  initial={reduceMotion ? false : { opacity: .35, y: 18, z: 40, filter: "blur(6px)" }}
+                  animate={{ opacity: 1, y: 0, z: 40, filter: "blur(0px)" }}
+                  exit={reduceMotion ? undefined : { opacity: 0, y: -10, z: 40, filter: "blur(4px)" }}
+                  transition={{ duration: .28, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  <div className="record-head">
+                    <span>{stage.route}</span>
+                    <b className={done ? "is-done" : ""}>{done ? stage.after : stage.before}</b>
                   </div>
-                </div>
-                <button className={done ? "record-action is-done" : "record-action"} onClick={runHandoff}>
-                  <span>{done ? stage.next : stage.action}</span>
-                  {done ? <ArrowRight /> : <span className="action-disc"><ArrowRight /></span>}
-                </button>
-              </article>
-          </motion.div>
+                  <div className="record-body">
+                    <p>Harbor House / Client record</p>
+                    <h3>{stage.title}</h3>
+                    <div className="record-fields">
+                      {stage.fields.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
+                    </div>
+                  </div>
+                  <button className={done ? "record-action is-done" : "record-action"} onClick={runHandoff}>
+                    <span>{done ? stage.next : stage.action}</span>
+                    {done ? <ArrowRight /> : <span className="action-disc"><ArrowRight /></span>}
+                  </button>
+                </motion.article>
+              </AnimatePresence>
+            </motion.div>
 
-          <aside className="handoff-explainer">
-            <span>{done ? "Handoff complete" : "What moves with it"}</span>
-            <p>{done ? stage.outcome : stage.description}</p>
-            <div>{stage.carries.map((item) => <small key={item}><Check />{item}</small>)}</div>
-          </aside>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.aside
+                key={`explainer-${stage.word}`}
+                className="handoff-explainer"
+                initial={reduceMotion ? false : { opacity: .45, y: 16, rotate: 1, z: 112 }}
+                animate={{ opacity: 1, y: 0, rotate: 2, z: 112 }}
+                exit={reduceMotion ? undefined : { opacity: 0, y: -8, rotate: 2, z: 112 }}
+                transition={{ duration: .24, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <span>{done ? "Handoff complete" : "What moves with it"}</span>
+                <p>{done ? stage.outcome : stage.description}</p>
+                <div>{stage.carries.map((item) => <small key={item}><Check />{item}</small>)}</div>
+              </motion.aside>
+            </AnimatePresence>
+          </div>
         </div>
       </div>
     </section>

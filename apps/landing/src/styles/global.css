@@ -152,17 +152,22 @@ p { text-wrap: pretty; }
 .one-record { display: flex; align-items: center; gap: .8rem; color: var(--white); font-size: .75rem; }
 .one-record .brand-mark { flex: 0 0 auto; }
 
-.flow-section { position: relative; padding: clamp(7rem, 11vw, 12rem) clamp(1.25rem, 4vw, 4rem); background: var(--lime); color: var(--void); overflow: hidden; }
+.flow-section { position: relative; padding: clamp(7rem, 11vw, 12rem) clamp(1.25rem, 4vw, 4rem); background: var(--lime); color: var(--void); overflow: clip; }
 .flow-section > header { max-width: 96rem; margin: 0 auto 5rem; display: grid; grid-template-columns: 1.2fr .8fr; gap: clamp(3rem, 8vw, 9rem); align-items: end; }
 .flow-section > header span { font-size: .75rem; }
 .flow-section > header h2 { margin-top: 1.2rem; font-size: clamp(4rem, 8vw, 8.5rem); line-height: .8; letter-spacing: -.04em; text-transform: uppercase; }
 .flow-section > header > p { max-width: 34rem; padding-bottom: .6rem; font-size: clamp(1rem, 1.6vw, 1.35rem); line-height: 1.5; font-weight: 560; }
+.flow-scroll-track { position: relative; max-width: 100rem; height: 390vh; margin: auto; }
 .journey-experience { max-width: 100rem; margin: auto; display: grid; grid-template-columns: minmax(16rem,.42fr) minmax(0,1.58fr); background: var(--void); box-shadow: 1.25rem 1.25rem 0 rgba(3,23,19,.18); }
-.journey-rail { background: var(--lime); border: 2px solid var(--void); }
+.flow-scroll-track .journey-experience { position: sticky; top: 1.25rem; height: calc(100vh - 2.5rem); min-height: 42rem; }
+.journey-rail { display: grid; grid-template-rows: repeat(4,minmax(0,1fr)); background: var(--lime); border: 2px solid var(--void); }
 .journey-rail button { width: 100%; min-height: 9.2rem; display: grid; grid-template-columns: 2.2rem 1fr 2.5rem; grid-template-rows: auto auto; align-items: center; gap: .25rem 1rem; padding: 1.1rem 1.2rem; color: var(--void); background: transparent; border: 0; border-bottom: 2px solid var(--void); text-align: left; cursor: pointer; transition: color .25s ease, background .25s ease, transform .35s cubic-bezier(.16,1,.3,1); }
+.flow-scroll-track .journey-rail button { min-height: 0; }
 .journey-rail button:last-child { border-bottom: 0; }
 .journey-rail button:hover, .journey-rail button.is-active { background: var(--void); color: var(--lime); }
 .journey-rail button:hover { transform: translate3d(.4rem,0,0); }
+.journey-rail button.is-active > i { animation: journey-press .28s cubic-bezier(.16,1,.3,1) both; }
+.journey-rail button.is-active strong { transform: translate3d(.18rem,0,0); transition: transform .28s cubic-bezier(.16,1,.3,1); }
 .journey-rail button > span { grid-row: 1 / 3; align-self: start; padding-top: .4rem; font-size: .65rem; font-variant-numeric: tabular-nums; }
 .journey-rail button strong { font-size: clamp(2.7rem, 4.5vw, 4.6rem); line-height: .82; letter-spacing: -.04em; text-transform: uppercase; }
 .journey-rail button small { grid-column: 2; font-size: .6rem; opacity: .62; }
@@ -171,10 +176,12 @@ p { text-wrap: pretty; }
 .journey-rail button.is-complete:not(.is-active) > i { background: var(--void); color: var(--lime); border-color: var(--void); }
 
 .journey-viewport { position: relative; min-height: 48rem; color: var(--white); background: radial-gradient(circle at 46% 38%, rgba(21,81,63,.75), transparent 32%), var(--void); perspective: 90rem; overflow: hidden; isolation: isolate; }
+.flow-scroll-track .journey-viewport { min-height: 0; height: 100%; }
 .journey-viewport::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .22; background-image: linear-gradient(rgba(168,217,191,.13) 1px, transparent 1px), linear-gradient(90deg, rgba(168,217,191,.13) 1px, transparent 1px); background-size: 4.5rem 4.5rem; mask-image: radial-gradient(circle at 45% 38%, #000, transparent 72%); }
 .journey-ghost { position: absolute; right: -1.5rem; top: 2rem; color: transparent; -webkit-text-stroke: 1px rgba(216,240,111,.22); font-size: clamp(8rem, 15vw, 16rem); line-height: .8; letter-spacing: -.05em; text-transform: uppercase; font-weight: 850; }
 .journey-progress { position: absolute; z-index: 7; left: 2rem; right: 2rem; top: 2rem; height: 2px; background: rgba(255,255,255,.14); overflow: hidden; }
-.journey-progress i { display: block; width: 100%; height: 100%; background: var(--lime); transform-origin: left; transition: transform .55s cubic-bezier(.16,1,.3,1); }
+.journey-progress i { display: block; width: 100%; height: 100%; background: var(--lime); transform-origin: left; }
+.journey-progress-steps { display: none !important; transition: transform .28s cubic-bezier(.16,1,.3,1); }
 .handoff-beam { position: absolute; z-index: 3; left: 42%; right: 12%; top: 59%; height: 2px; background: rgba(216,240,111,.16); transform: rotate(5deg); transform-origin: left; opacity: 0; }
 .handoff-beam::before { content: ""; position: absolute; inset: 0; background: var(--lime); transform: scaleX(0); transform-origin: left; }
 .handoff-beam > i { position: absolute; top: -.2rem; width: .4rem; height: .4rem; border-radius: 50%; background: var(--lime); opacity: 0; }
@@ -314,6 +321,7 @@ p { text-wrap: pretty; }
 @keyframes card-float-b { 0%,100% { translate: 0 0; } 50% { translate: 0 .8rem; } }
 @keyframes ticker-left { to { transform: translateX(-50%); } }
 @keyframes ticker-right { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+@keyframes journey-press { from { transform: scale(.78); opacity: .45; } to { transform: scale(1); opacity: 1; } }
 @keyframes closing-spin { to { transform: translate(-50%,-50%) rotate(360deg); } }
 @keyframes beam-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes packet-travel { 0% { opacity: 0; translate: -2rem 0; } 35%,75% { opacity: 1; } 100% { opacity: 0; translate: 2rem 0; } }
@@ -337,11 +345,16 @@ p { text-wrap: pretty; }
   .collapse-story { grid-template-columns: 1fr; justify-items: start; }
   .collapse-story > svg { transform: none; }
   .flow-section > header { grid-template-columns: 1fr; gap: 2rem; }
+  .flow-scroll-track { height: auto; }
+  .flow-scroll-track .journey-experience { position: relative; top: auto; height: auto; min-height: 0; }
+  .flow-scroll-track .journey-viewport { min-height: 48rem; height: auto; }
+  .journey-progress-scroll { display: none !important; }
+  .journey-progress-steps { display: block !important; }
   .journey-experience { grid-template-columns: 1fr; }
   .pricing-heading { grid-template-columns: 1fr; gap: 2rem; }
   .founders-offer { grid-template-columns: 1fr; gap: 2rem; }
   .automation-ledger > div { grid-template-columns: 1fr; gap: 1.5rem; }
-  .journey-rail { display: grid; grid-template-columns: repeat(4,1fr); }
+  .journey-rail { display: grid; grid-template-columns: repeat(4,1fr); grid-template-rows: none; }
   .journey-rail button { min-height: 7rem; grid-template-columns: 1fr 2rem; padding: .9rem; border-right: 2px solid var(--void); border-bottom: 0; }
   .journey-rail button:last-child { border-right: 0; }
   .journey-rail button > span { display: none; }
