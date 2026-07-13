@@ -497,6 +497,10 @@ export function InvoicesPage() {
 
   async function updateInvoiceStatus(invoiceId: string, nextStatus: "sent" | "paid" | "draft") {
     if (!token) return;
+    if (nextStatus === "sent" && billing?.limits.monthlyClientEmails === 0) {
+      openUpgrade({ featureLabel: "Client email delivery" });
+      return;
+    }
     try {
       const updated = await apiPatch<Invoice>(`/v1/invoices/${invoiceId}`, { status: nextStatus }, token);
       const updatedList = invoices.map((inv) => (inv.id === invoiceId ? updated : inv));

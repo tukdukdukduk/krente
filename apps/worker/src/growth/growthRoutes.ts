@@ -328,6 +328,12 @@ async function deliverMeetingEmail(
   }
 }
 
+class EntitlementRouteError extends Error {
+  constructor(readonly response: Response) {
+    super("Subscription entitlement required");
+  }
+}
+
 async function deliverWorkspaceEmail(
   env: Env,
   sendWorkspaceEmail: (env: Env, input: SendWorkspaceEmailInput) => Promise<unknown>,
@@ -335,6 +341,8 @@ async function deliverWorkspaceEmail(
   _logScope: string,
   workspaceId: string
 ) {
+  const emailError = checkEmailQuota(await getWorkspaceBillingContext(env, workspaceId));
+  if (emailError) throw new EntitlementRouteError(emailError);
   await consumeEmail(env, workspaceId);
   try {
     await sendWorkspaceEmail(env, input);
@@ -376,6 +384,12 @@ export async function routePublicGrowthRequest(
 
     try {
       if (parts[6] === "accept") {
+        const signatureError = checkEntitlement(
+          await getWorkspaceBillingContext(env, parts[3]),
+          "digitalSignatures",
+          "Digital signatures"
+        );
+        if (signatureError) return signatureError;
         const parsed = publicProposalSignatureSchema.safeParse(await jsonBody(request).catch(() => ({})));
         if (!parsed.success) {
           return errorResponse("validation_error", "Enter a valid signer name, email, and typed signature.", 400);
@@ -407,6 +421,12 @@ export async function routePublicGrowthRequest(
       return errorResponse("method_not_allowed", "Use GET for public contract signing lookups.", 405);
     }
 
+    const signatureError = checkEntitlement(
+      await getWorkspaceBillingContext(env, parts[3].split(".")[0]),
+      "digitalSignatures",
+      "Digital signatures"
+    );
+    if (signatureError) return signatureError;
     const contract = await store.getPublicContractSigning(parts[3]);
 
     if (!contract) {
@@ -421,6 +441,12 @@ export async function routePublicGrowthRequest(
       return errorResponse("method_not_allowed", "Use POST to sign a contract.", 405);
     }
 
+    const signatureError = checkEntitlement(
+      await getWorkspaceBillingContext(env, parts[3].split(".")[0]),
+      "digitalSignatures",
+      "Digital signatures"
+    );
+    if (signatureError) return signatureError;
     const parsed = publicContractSignatureSchema.safeParse(await jsonBody(request));
 
     if (!parsed.success) {
@@ -460,6 +486,12 @@ export async function routePublicGrowthRequest(
       return errorResponse("method_not_allowed", "Use POST for public project meeting requests.", 405);
     }
 
+    const meetingError = checkEntitlement(
+      await getWorkspaceBillingContext(env, parts[3]),
+      "meetingScheduling",
+      "Meeting scheduling"
+    );
+    if (meetingError) return meetingError;
     const parsed = createMeetingRequestSchema.safeParse(await jsonBody(request));
 
     if (!parsed.success) {
@@ -524,6 +556,32 @@ export async function routeGrowthRequest(
     if (!_billingCtx) _billingCtx = await getWorkspaceBillingContext(env, workspaceId);
     return _billingCtx;
   };
+
+  const requiresClientManagement =
+    url.pathname === "/v1/crm" ||
+    url.pathname.startsWith("/v1/clients") ||
+    url.pathname === "/v1/leads" ||
+    url.pathname.startsWith("/v1/leads/") ||
+    url.pathname === "/v1/pipeline" ||
+    url.pathname.startsWith("/v1/pipeline/") ||
+    url.pathname === "/v1/lead-sources" ||
+    url.pathname.startsWith("/v1/lead-sources/");
+  if (requiresClientManagement) {
+    const clientManagementError = checkEntitlement(await billingCtx(), "clientManagement", "CRM, pipeline, leads, and clients");
+    if (clientManagementError) return clientManagementError;
+  }
+
+  const requiresDigitalSignatures = url.pathname === "/v1/contracts" || url.pathname.startsWith("/v1/contracts/");
+  if (requiresDigitalSignatures) {
+    const signatureError = checkEntitlement(await billingCtx(), "digitalSignatures", "Digital signatures and contracts");
+    if (signatureError) return signatureError;
+  }
+
+  const requiresMeetingScheduling = url.pathname === "/v1/meetings" || url.pathname.startsWith("/v1/meetings/");
+  if (requiresMeetingScheduling) {
+    const meetingError = checkEntitlement(await billingCtx(), "meetingScheduling", "Meeting scheduling");
+    if (meetingError) return meetingError;
+  }
 
   try {
     if (url.pathname === "/v1/notifications") {
@@ -639,7 +697,19 @@ export async function routeGrowthRequest(
         return errorResponse("method_not_allowed", "Use GET for dashboard summaries.", 405);
       }
 
-      return jsonResponse(dashboardSummarySchema.parse(await store.getDashboardSummary(workspaceId)));
+      const summary = await store.getDashboardSummary(workspaceId);
+      const ctx = await billingCtx();
+      if (!ctx.entitlements.clientManagement) {
+        summary.metrics.activeClients = 0;
+        summary.metrics.pipelineValue = 0;
+      }
+      if (!ctx.entitlements.meetingScheduling) {
+        summary.metrics.upcomingMeetings = 0;
+        summary.calendarEvents = summary.calendarEvents.filter((event) => event.type !== "meeting");
+        summary.upcomingEvents = summary.upcomingEvents.filter((event) => event.type !== "meeting");
+        summary.urgentItems = summary.urgentItems.filter((event) => event.type !== "meeting");
+      }
+      return jsonResponse(dashboardSummarySchema.parse(summary));
     }
 
     if (url.pathname === "/v1/dashboard/reminders") {
@@ -670,6 +740,10 @@ export async function routeGrowthRequest(
 
         if (!parsed.success) {
           return errorResponse("validation_error", "Check the settings fields and try again.", 400);
+        }
+        if (parsed.data.meetingBookingEnabled === true || parsed.data.meetingAvailability?.length) {
+          const meetingError = checkEntitlement(await billingCtx(), "meetingScheduling", "Meeting scheduling");
+          if (meetingError) return meetingError;
         }
 
         return jsonResponse(invoiceSettingsSchema.parse(await store.updateInvoiceSettings(workspaceId, user.uid, parsed.data)));
@@ -740,7 +814,12 @@ export async function routeGrowthRequest(
         return errorResponse("method_not_allowed", "Use GET for money summaries.", 405);
       }
 
-      return jsonResponse(moneySummarySchema.parse(await store.getMoneySummary(workspaceId)));
+      const summary = await store.getMoneySummary(workspaceId);
+      if (!(await billingCtx()).entitlements.clientManagement) {
+        summary.forecastPipelineValue = 0;
+        summary.forecastLeadValue = 0;
+      }
+      return jsonResponse(moneySummarySchema.parse(summary));
     }
 
     if (url.pathname === "/v1/money/entries") {
@@ -908,12 +987,13 @@ export async function routeGrowthRequest(
       const existingInvoice = parsed.data.status === "sent"
         ? (await store.listInvoices(workspaceId)).find((invoice) => invoice.id === parts[2])
         : null;
+      if (parsed.data.status === "sent" && existingInvoice && existingInvoice.status !== "sent" && existingInvoice.recipientSnapshot.email) {
+        const emailErr = checkEmailQuota(await billingCtx());
+        if (emailErr) return emailErr;
+      }
       const invoice = invoiceSchema.parse(await store.updateInvoice(workspaceId, parts[2], user.uid, parsed.data));
 
       if (parsed.data.status === "sent" && existingInvoice?.status !== "sent" && invoice.recipientSnapshot.email) {
-        const ctx = await billingCtx();
-        const emailErr = checkEmailQuota(ctx);
-        if (emailErr) return emailErr;
         const template = getInvoiceSendEmailTemplate({
           invoiceNumber: invoice.invoiceNumber,
           recipientName: invoice.recipientSnapshot.name,
@@ -1206,6 +1286,8 @@ export async function routeGrowthRequest(
         return errorResponse("method_not_allowed", "Use POST for proposal conversion choices.", 405);
       }
 
+      const clientManagementError = checkEntitlement(await billingCtx(), "clientManagement", "Client conversion");
+      if (clientManagementError) return clientManagementError;
       const parsed = proposalConversionSchema.safeParse(await jsonBody(request));
 
       if (!parsed.success) {
@@ -1224,6 +1306,8 @@ export async function routeGrowthRequest(
       if (!existing) return errorResponse("not_found", "Proposal not found.", 404);
       if (!existing.contactEmail) return errorResponse("validation_error", "Add a client email before sending.", 400);
       if (!existing.publicToken) return errorResponse("validation_error", "This proposal does not have a public link.", 400);
+      const emailErr = checkEmailQuota(await billingCtx());
+      if (emailErr) return emailErr;
 
       const proposal = existing.status === "draft"
         ? proposalSchema.parse(await store.updateProposal(workspaceId, existing.id, user.uid, { status: "sent" }))
@@ -1262,6 +1346,10 @@ export async function routeGrowthRequest(
       const existingProposal = parsed.data.status === "sent"
         ? (await store.listProposals(workspaceId)).find((proposal) => proposal.id === parts[2])
         : null;
+      if (parsed.data.status === "sent" && existingProposal && existingProposal.status !== "sent" && existingProposal.contactEmail && existingProposal.publicToken) {
+        const emailErr = checkEmailQuota(await billingCtx());
+        if (emailErr) return emailErr;
+      }
       const proposal = proposalSchema.parse(await store.updateProposal(workspaceId, parts[2], user.uid, parsed.data));
 
       if (parsed.data.status === "sent" && existingProposal?.status !== "sent" && proposal.contactEmail && proposal.publicToken) {
@@ -1382,6 +1470,7 @@ export async function routeGrowthRequest(
 
     return errorResponse("not_found", "Growth route not found.", 404, { path: url.pathname });
   } catch (err) {
+    if (err instanceof EntitlementRouteError) return err.response;
     console.error("[growth] store error:", err instanceof Error ? err.message : err);
     return errorResponse("provider_error", "Could not complete that pipeline request. Please try again.", 502);
   }

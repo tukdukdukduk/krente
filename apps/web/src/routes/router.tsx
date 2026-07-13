@@ -1,10 +1,14 @@
 import { appRoutes } from "@centralee/config";
 import { createElement, lazy, type ReactElement, Suspense } from "react";
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Link } from "react-router-dom";
+import type { PlanEntitlements } from "@centralee/shared";
 import { AppLayout } from "../components/layout/AppLayout";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { GuestGuard, RootRedirect } from "./AuthGuards";
 import { pageRegistry } from "./pageRegistry";
+import { routeEntitlements } from "../billing/routeEntitlements";
+import { useBilling } from "../billing/BillingProvider";
+import { featureLabel } from "../billing/entitlementUi";
 
 const LoginPage = lazy(() => import("../pages/LoginPage").then((module) => ({ default: module.LoginPage })));
 const SignupPage = lazy(() => import("../pages/SignupPage").then((module) => ({ default: module.SignupPage })));
@@ -33,6 +37,34 @@ function RouteFallback() {
 
 function withSuspense(element: ReactElement) {
   return <Suspense fallback={<RouteFallback />}>{element}</Suspense>;
+}
+
+function EntitledPage({ feature, children }: { feature: keyof PlanEntitlements; children: ReactElement }) {
+  const { state, can, openUpgrade } = useBilling();
+
+  if (state.status === "ready" && !can(feature)) {
+    return (
+      <section className="mx-auto grid min-h-[52dvh] max-w-xl place-items-center text-center">
+        <div className="rounded-xl border border-border bg-card p-6 sm:p-8">
+          <p className="text-sm font-semibold text-primary">Available on paid plans</p>
+          <h1 className="mt-2 text-2xl font-bold tracking-[-0.03em] text-foreground">{featureLabel(feature)}</h1>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-muted-foreground">
+            Upgrade to unlock this part of your client operating system.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={() => openUpgrade({ feature, featureLabel: featureLabel(feature) })} className="min-h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">
+              View plans
+            </button>
+            <Link to="/dashboard" className="inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted">
+              Back to dashboard
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return children;
 }
 
 import { ScrollToTop } from "../components/ScrollToTop";
@@ -93,10 +125,11 @@ export const router = createBrowserRouter([
         children: [
           ...appRoutes.map((route) => {
             const Page = pageRegistry[route.path];
+            const feature = routeEntitlements[route.path];
 
             return {
               path: route.path.slice(1),
-              element: withSuspense(createElement(Page))
+              element: withSuspense(feature ? <EntitledPage feature={feature}>{createElement(Page)}</EntitledPage> : createElement(Page))
             };
           }),
           {

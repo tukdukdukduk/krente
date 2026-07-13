@@ -14,6 +14,7 @@ import {
   blockNonNumericKeystrokes
 } from "../lib/inputValidation";
 import { Button } from "../components/ui/button";
+import { LockedFeature } from "../components/billing/LockedFeature";
 import {
   Building2,
   CreditCard,
@@ -760,6 +761,7 @@ export function SettingsPage() {
         </div>
 
         {/* SECTION 4: CLIENT MEETING AVAILABILITY */}
+        <LockedFeature feature="meetingScheduling" featureLabelOverride="Client meeting booking">
         <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5" data-tour="settings-booking">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-4">
             <div>
@@ -904,6 +906,7 @@ export function SettingsPage() {
             )}
           </div>
         </div>
+        </LockedFeature>
 
         <div className="flex justify-end pt-4">
           <Button

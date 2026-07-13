@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPost } from "../lib/apiClient";
+import { useBilling } from "../billing/BillingProvider";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { blockNonNumericKeystrokes } from "../lib/inputValidation";
 import {
@@ -75,6 +76,9 @@ function titleCase(value: string) {
 
 export function PaymentsPage() {
   const { token, session } = useAuth();
+  const { context: billing } = useBilling();
+  const clientManagementEnabled = billing?.entitlements.clientManagement ?? true;
+  const signaturesEnabled = billing?.entitlements.digitalSignatures ?? true;
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
 
   const [summary, setSummary] = useState<MoneySummary>(emptySummary);
@@ -132,12 +136,12 @@ export function PaymentsPage() {
     const cachedPipeline = loadWorkspaceSnapshot<Lead[]>(snapshotScope, "pipeline-page-v2", {
       safeParse: (i) => (Array.isArray(i) ? { success: true, data: i } : { success: false })
     });
-    if (cachedPipeline) setPipeline(cachedPipeline);
+    if (clientManagementEnabled && cachedPipeline) setPipeline(cachedPipeline);
 
     const cachedContracts = loadWorkspaceSnapshot<Contract[]>(snapshotScope, "contracts-page-v1", {
       safeParse: (i) => (Array.isArray(i) ? { success: true, data: i } : { success: false })
     });
-    if (cachedContracts) setContracts(cachedContracts);
+    if (signaturesEnabled && cachedContracts) setContracts(cachedContracts);
 
     // 2. Silent background revalidation
     Promise.all([
@@ -146,8 +150,8 @@ export function PaymentsPage() {
       apiGet<AccountingAccount[]>("/v1/money/accounts", token),
       apiGet<JournalEntry[]>("/v1/money/journal-entries", token),
       apiGet<Project[]>("/v1/projects", token).catch(() => []),
-      apiGet<Lead[]>("/v1/pipeline", token).catch(() => []),
-      apiGet<Contract[]>("/v1/contracts", token).catch(() => [])
+      clientManagementEnabled ? apiGet<Lead[]>("/v1/pipeline", token).catch(() => []) : Promise.resolve([]),
+      signaturesEnabled ? apiGet<Contract[]>("/v1/contracts", token).catch(() => []) : Promise.resolve([])
     ])
       .then(([nextSummary, nextEntries, nextAccounts, nextJournals, fetchedProjects, fetchedPipeline, fetchedContracts]) => {
         setSummary(nextSummary);
@@ -166,7 +170,7 @@ export function PaymentsPage() {
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load payments."));
-  }, [snapshotScope, token]);
+  }, [clientManagementEnabled, signaturesEnabled, snapshotScope, token]);
 
   // Ecosystem Calculations
   const totalActiveProjectWorth = useMemo(() => {
@@ -336,14 +340,14 @@ export function PaymentsPage() {
         </div>
 
         {/* AUTO-PULLED ECOSYSTEM METRIC CARDS */}
-        <div className="group rounded-2xl border border-blue-200/80 bg-blue-50/30 dark:bg-blue-950/20 p-4 shadow-sm hover:shadow-md transition-all">
+        {clientManagementEnabled ? <div className="group rounded-2xl border border-blue-200/80 bg-blue-50/30 dark:bg-blue-950/20 p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 block">Pipeline Forecast</span>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-xl font-extrabold text-blue-700">{formatINR(summary.forecastPipelineValue || totalPipelineWorth)}</span>
             <TrendingUp className="h-4 w-4 text-blue-600" />
           </div>
           <span className="text-[11px] text-blue-600/80 font-semibold mt-1 block">{pipeline.length} deals in pipeline</span>
-        </div>
+        </div> : null}
 
         <div className="group rounded-2xl border border-purple-200/80 bg-purple-50/30 dark:bg-purple-950/20 p-4 shadow-sm hover:shadow-md transition-all">
           <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700 block">Active Project Worth</span>
@@ -367,7 +371,7 @@ export function PaymentsPage() {
 
         <div className="grid gap-4 sm:grid-cols-3">
           {/* Pipeline Deal Pipeline Box */}
-          <Link
+          {clientManagementEnabled ? <Link
             to="/pipeline"
             className="group rounded-xl border border-blue-200/80 bg-blue-50/20 p-4 space-y-2 hover:bg-blue-50/50 transition-all"
           >
@@ -387,10 +391,10 @@ export function PaymentsPage() {
               <span>{pipeline.length} active deals</span>
               <span className="text-rose-600 font-medium">CAC Exp: - {formatINR(totalPipelineAcquisitionCost)}</span>
             </p>
-          </Link>
+          </Link> : null}
 
           {/* Active Projects Box */}
-          <Link
+          {signaturesEnabled ? <Link
             to="/projects"
             className="group rounded-xl border border-purple-200/80 bg-purple-50/20 p-4 space-y-2 hover:bg-purple-50/50 transition-all"
           >
@@ -404,7 +408,7 @@ export function PaymentsPage() {
             <p className="text-[11px] text-muted-foreground">
               {projects.length} active projects in delivery pipeline
             </p>
-          </Link>
+          </Link> : null}
 
           {/* Signed Contracts Box */}
           <Link

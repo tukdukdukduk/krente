@@ -3,7 +3,7 @@ import { createFirestoreGrowthStore } from "./growth/firestoreGrowthStore";
 import { sendMeetingEmail } from "./meetings/zeptomail";
 import { sendWorkspaceEmail } from "./mail/zeptomail";
 import { getGoogleAccessToken } from "./auth/googleAccessToken";
-import { getWorkspaceBillingContext, consumeEmail } from "./billing/entitlements";
+import { checkEmailQuota, getWorkspaceBillingContext, consumeEmail } from "./billing/entitlements";
 import { getAutomationSettings } from "./billing/automationSettingsRoutes";
 
 function h(value: string) {
@@ -54,7 +54,8 @@ async function releaseAutomation(env: Env, key: string) {
   await fetch(automationDocumentUrl(env, key), { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
 }
 
-async function deliverAutomation(env: Env, workspaceId: string, key: string, message: { to: string; subject: string; html: string; text: string }) {
+async function deliverAutomation(env: Env, workspaceId: string, canEmail: boolean, key: string, message: { to: string; subject: string; html: string; text: string }) {
+  if (!canEmail) return;
   if (!await claimAutomation(env, key)) return;
   try { await consumeEmail(env, workspaceId); await sendWorkspaceEmail(env, message); } catch (error) { await releaseAutomation(env, key); throw error; }
 }
@@ -71,6 +72,7 @@ export async function processWorkflowAutomations(env: Env) {
         getAutomationSettings(env, workspaceId)
       ]);
       if (!ctx.entitlements.automatedFollowUps) continue;
+      const canEmail = !checkEmailQuota(ctx);
       const [recipient, invoices, proposals, contracts] = await Promise.all([
         store.getWorkspaceNotificationRecipient(workspaceId),
         store.listInvoices(workspaceId),
@@ -124,7 +126,7 @@ export async function processWorkflowAutomations(env: Env) {
         const stage = distance === 3 ? "due_3d" : distance === 0 ? "due_today" : [-1, -3, -7].includes(distance) ? `overdue_${Math.abs(distance)}d` : null;
         if (!stage) continue;
         const overdue = distance < 0;
-        await deliverAutomation(env, workspaceId, `${workspaceId}_invoice_${invoice.id}_${stage}`, {
+        await deliverAutomation(env, workspaceId, canEmail, `${workspaceId}_invoice_${invoice.id}_${stage}`, {
           to: invoice.recipientSnapshot.email,
           subject: overdue ? `Invoice ${invoice.invoiceNumber} is overdue` : `Invoice ${invoice.invoiceNumber} is due ${distance === 0 ? "today" : "soon"}`,
           html: `<p>Hi ${h(invoice.recipientSnapshot.name)},</p><p>This is a reminder that invoice <strong>${h(invoice.invoiceNumber)}</strong> for ${h(invoice.currency)} ${invoice.total.toLocaleString()} is ${overdue ? `${Math.abs(distance)} day${distance === -1 ? "" : "s"} overdue` : distance === 0 ? "due today" : "due in 3 days"}.</p><p>Please use the payment instructions on the invoice. If payment is already on its way, no action is needed.</p><p>— ${h(recipient.name)}</p>`,
@@ -135,7 +137,7 @@ export async function processWorkflowAutomations(env: Env) {
       for (const proposal of proposals) {
         const age = ageInDays(proposal.updatedAt ?? proposal.createdAt, now);
         if (proposal.status !== "sent" || !proposal.contactEmail || ![2, 5].includes(age)) continue;
-        await deliverAutomation(env, workspaceId, `${workspaceId}_proposal_${proposal.id}_followup_${age}d`, {
+        await deliverAutomation(env, workspaceId, canEmail, `${workspaceId}_proposal_${proposal.id}_followup_${age}d`, {
           to: proposal.contactEmail,
           subject: `Following up on ${proposal.title}`,
           html: `<p>Hi ${h(proposal.contactName ?? "there")},</p><p>A quick follow-up on <strong>${h(proposal.title)}</strong>. Let ${h(recipient.name)} know if you have questions or would like any detail clarified.</p>`,
@@ -146,7 +148,7 @@ export async function processWorkflowAutomations(env: Env) {
       for (const contract of contracts) {
         const age = ageInDays(contract.sentAt, now);
         if (contract.status !== "sent" || !contract.recipientEmail || ![2, 5].includes(age)) continue;
-        await deliverAutomation(env, workspaceId, `${workspaceId}_contract_${contract.id}_followup_${age}d`, {
+        await deliverAutomation(env, workspaceId, canEmail, `${workspaceId}_contract_${contract.id}_followup_${age}d`, {
           to: contract.recipientEmail,
           subject: `Signature reminder: ${contract.title}`,
           html: `<p>Hi ${h(contract.recipientName ?? "there")},</p><p>This is a reminder that <strong>${h(contract.title)}</strong> is waiting for your signature. Please use the secure signing link in the original email.</p><p>— ${h(recipient.name)}</p>`,
@@ -171,6 +173,7 @@ export async function processMeetingReminders(env: Env) {
         getAutomationSettings(env, workspaceId)
       ]);
       if (!ctx.entitlements.meetingScheduling) continue;
+      if (checkEmailQuota(ctx)) continue;
       const meetings = await store.listMeetings(workspaceId);
       const recipient = await store.getWorkspaceNotificationRecipient(workspaceId).catch(() => null);
 

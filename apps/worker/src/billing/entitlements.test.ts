@@ -1,5 +1,5 @@
 import { planEntitlements } from "@centralee/shared";
-import { checkActiveClientQuota, checkDocumentQuota, checkEmailQuota, type WorkspaceBillingContext } from "./entitlements";
+import { checkActiveClientQuota, checkDocumentQuota, checkEmailQuota, checkEntitlement, type WorkspaceBillingContext } from "./entitlements";
 
 function context(plan: WorkspaceBillingContext["plan"], usage: Partial<Pick<WorkspaceBillingContext, "usedEmails" | "usedDocuments" | "activeClients">> = {}): WorkspaceBillingContext {
   return {
@@ -32,5 +32,7 @@ export function runEntitlementChecks() {
   equal(checkEmailQuota(context("free"))?.status, 403, "Free email delivery is unavailable");
   equal(checkEmailQuota(context("basic", { usedEmails: 49 })), undefined, "Basic email allowance below limit");
   equal(checkEmailQuota(context("basic", { usedEmails: 50 }))?.status, 403, "Basic email allowance at limit");
+  equal(checkEntitlement(context("free"), "clientManagement", "CRM")?.status, 403, "Free CRM is unavailable");
+  equal(checkEntitlement(context("basic"), "clientManagement", "CRM"), undefined, "Basic CRM is available");
   equal(JSON.stringify(planEntitlements.founder), JSON.stringify(planEntitlements.pro), "Founder matches Pro entitlements");
 }

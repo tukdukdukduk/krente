@@ -125,7 +125,7 @@ export function ProposalsPage() {
     }
 
     // 2. Silent background revalidation
-    Promise.all([apiGet<Lead[]>("/v1/leads", token), apiGet<Proposal[]>("/v1/proposals", token)])
+    Promise.all([apiGet<Lead[]>("/v1/leads", token).catch(() => []), apiGet<Proposal[]>("/v1/proposals", token)])
       .then(([nextLeads, nextProposals]) => {
         setLeads(nextLeads);
         setProposals(nextProposals);
@@ -393,6 +393,10 @@ export function ProposalsPage() {
 
   async function sendProposalEmail(proposal: Proposal) {
     if (!token || !proposal.contactEmail) return;
+    if (billing?.limits.monthlyClientEmails === 0) {
+      openUpgrade({ featureLabel: "Client email delivery" });
+      return;
+    }
     setError("");
     setEmailStatus("");
     setSendingEmailId(proposal.id);

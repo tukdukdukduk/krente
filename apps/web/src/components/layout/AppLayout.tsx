@@ -39,6 +39,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "../u
 import { PageTour } from "../tour/PageTour";
 import { NotificationsDropdown } from "./NotificationsDropdown";
 import { queuedMutationCount } from "../../lib/mutationOutbox";
+import { useBilling } from "../../billing/BillingProvider";
+import { routeEntitlements } from "../../billing/routeEntitlements";
 
 const routeIcons: Record<AppRoutePath, LucideIcon> = {
   "/dashboard": LayoutDashboard,
@@ -67,13 +69,14 @@ const navigationGroups: Array<{ label: string; paths: AppRoutePath[] }> = [
 const routeByPath = new Map(appRoutes.map((route) => [route.path, route]));
 
 function WorkspaceNavigation({ onNavigate }: { onNavigate?: () => void }) {
+  const { state, can } = useBilling();
   return (
     <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1" aria-label="Workspace navigation">
       {navigationGroups.map((group) => (
         <div key={group.label}>
           <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-[#A8D9BF]/60">{group.label}</p>
           <div className="space-y-1">
-            {group.paths.map((path) => {
+            {group.paths.filter((path) => state.status !== "ready" || !routeEntitlements[path] || can(routeEntitlements[path]!)).map((path) => {
               const route = routeByPath.get(path);
               const Icon = routeIcons[path];
               if (!route) return null;
@@ -108,13 +111,15 @@ function WorkspaceNavigation({ onNavigate }: { onNavigate?: () => void }) {
 function WorkspaceCommandMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
+  const { state, can } = useBilling();
 
   const visibleRoutes = useMemo(() => {
     const normalized = query.trim().toLowerCase();
+    const allowedRoutes = appRoutes.filter((route) => state.status !== "ready" || !routeEntitlements[route.path] || can(routeEntitlements[route.path]!));
     return normalized
-      ? appRoutes.filter((route) => `${route.label} ${route.section}`.toLowerCase().includes(normalized))
-      : appRoutes;
-  }, [query]);
+      ? allowedRoutes.filter((route) => `${route.label} ${route.section}`.toLowerCase().includes(normalized))
+      : allowedRoutes;
+  }, [can, query, state.status]);
 
   useEffect(() => {
     if (!open) setQuery("");

@@ -19,6 +19,7 @@ export const PLAN_COLORS: Record<PlanId, string> = {
 };
 
 export const FEATURE_LABELS: Partial<Record<keyof BillingContextResponse["entitlements"], string>> = {
+  clientManagement:     "CRM, Pipeline & Clients",
   digitalSignatures:    "Digital Signatures & Contracts",
   clientPortals:        "Client Portals",
   meetingScheduling:    "Meeting Scheduling",

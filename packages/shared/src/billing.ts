@@ -5,6 +5,8 @@ export type PlanId = (typeof planIds)[number];
 export const FOUNDER_MAX_SEATS = 50;
 
 export type PlanEntitlements = {
+  /** CRM, leads, pipeline, and client records (Basic+). */
+  clientManagement: boolean;
   activeClients: number | null;
   monthlyDocuments: number | null;
   monthlyClientEmails: number;
@@ -23,12 +25,12 @@ export type PlanEntitlements = {
 };
 
 export const planEntitlements: Record<PlanId, PlanEntitlements> = {
-  free:        { activeClients: 3,    monthlyDocuments: 3,    monthlyClientEmails: 0,    digitalSignatures: false, clientPortals: true,  meetingScheduling: false, automatedFollowUps: false, recurringInvoices: false, workflowRecipes: false, advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1 },
-  basic:       { activeClients: 10,   monthlyDocuments: null, monthlyClientEmails: 50,   digitalSignatures: true,  clientPortals: true,  meetingScheduling: false, automatedFollowUps: false, recurringInvoices: false, workflowRecipes: false, advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1 },
-  operational: { activeClients: null, monthlyDocuments: null, monthlyClientEmails: 250,  digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1 },
-  pro:         { activeClients: null, monthlyDocuments: null, monthlyClientEmails: 1000, digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: true,  customBranding: true,  advancedReports: true,  collaborators: 1 },
-  founder:     { activeClients: null, monthlyDocuments: null, monthlyClientEmails: 1000, digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: true,  customBranding: true,  advancedReports: true,  collaborators: 1 },
-  agency:      { activeClients: null, monthlyDocuments: null, monthlyClientEmails: 2500, digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: true,  customBranding: true,  advancedReports: true,  collaborators: 5 },
+  free:        { clientManagement: false, activeClients: 3,    monthlyDocuments: 3,    monthlyClientEmails: 0,    digitalSignatures: false, clientPortals: true,  meetingScheduling: false, automatedFollowUps: false, recurringInvoices: false, workflowRecipes: false, advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1 },
+  basic:       { clientManagement: true,  activeClients: 10,   monthlyDocuments: null, monthlyClientEmails: 50,   digitalSignatures: true,  clientPortals: true,  meetingScheduling: false, automatedFollowUps: false, recurringInvoices: false, workflowRecipes: false, advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1 },
+  operational: { clientManagement: true,  activeClients: null, monthlyDocuments: null, monthlyClientEmails: 250,  digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1 },
+  pro:         { clientManagement: true,  activeClients: null, monthlyDocuments: null, monthlyClientEmails: 1000, digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: true,  customBranding: true,  advancedReports: true,  collaborators: 1 },
+  founder:     { clientManagement: true,  activeClients: null, monthlyDocuments: null, monthlyClientEmails: 1000, digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: true,  customBranding: true,  advancedReports: true,  collaborators: 1 },
+  agency:      { clientManagement: true,  activeClients: null, monthlyDocuments: null, monthlyClientEmails: 2500, digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: true,  customBranding: true,  advancedReports: true,  collaborators: 5 },
 };
 
 export function canUse(plan: PlanId, feature: keyof PlanEntitlements) {

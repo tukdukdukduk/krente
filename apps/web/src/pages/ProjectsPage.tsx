@@ -225,10 +225,10 @@ export function ProjectsPage() {
 
   async function fetchData(authToken: string): Promise<ProjectsPageSnapshot> {
     const [clientSummary, nextProjects, nextProposals, nextContracts] = await Promise.all([
-      apiGet<ClientSummary>("/v1/clients", authToken),
+      apiGet<ClientSummary>("/v1/clients", authToken).catch(() => ({ items: [], totals: { totalClients: 0, totalExpectedRevenue: 0, totalPaid: 0, totalOutstanding: 0 }, revenueMix: [] })),
       apiGet<Project[]>("/v1/projects", authToken),
       apiGet<Proposal[]>("/v1/proposals", authToken),
-      apiGet<Contract[]>("/v1/contracts", authToken)
+      apiGet<Contract[]>("/v1/contracts", authToken).catch(() => [])
     ]);
 
     return {
