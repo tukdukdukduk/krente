@@ -6,6 +6,8 @@ import { useBilling } from "../billing/BillingProvider";
 import { checkoutPlans, formatPlanPrice, originalPlanPrice, paidPlanIds, planDiscountPercent, planPrice, type CheckoutPlanId } from "../billing/pricing";
 import { apiPost } from "../lib/apiClient";
 import { Button } from "../components/ui/button";
+import type { PlanEntitlements } from "@centralee/shared";
+import { FEATURE_LABELS, featureLabel } from "../billing/entitlementUi";
 
 const checkoutEnabled = false;
 
@@ -29,6 +31,10 @@ export function PricingPage() {
   const selectedPlan = checkoutPlans[plan];
   const originalPrice = originalPlanPrice(plan, country, interval);
   const discountPercent = planDiscountPercent(plan, country, interval);
+  const requestedFeature = searchParams.get("feature");
+  const requestedFeatureLabel = requestedFeature && requestedFeature in FEATURE_LABELS
+    ? featureLabel(requestedFeature as keyof PlanEntitlements)
+    : null;
 
   useEffect(() => {
     const apiBase = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:8787" : "https://apifreelancer.centralee.com");
@@ -95,6 +101,8 @@ export function PricingPage() {
           <Link to={token ? "/settings/account" : "/login"} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />{token ? "Back to account" : "Log in"}</Link>
           <p className="text-xs text-muted-foreground">Prices shown in {country === "IN" ? "INR" : "USD"}{country !== "IN" && " · Taxes included"}</p>
         </div>
+
+        {requestedFeatureLabel ? <div className="mt-6 flex items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/[0.06] px-4 py-3 text-sm"><span><strong className="text-foreground">You’re upgrading for {requestedFeatureLabel}.</strong> <span className="text-muted-foreground">The matching plan is already selected.</span></span><Check className="h-4 w-4 shrink-0 text-primary" /></div> : null}
 
         <header className="mt-8 grid gap-7 border-b border-border pb-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div className="max-w-3xl">

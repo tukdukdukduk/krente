@@ -12,6 +12,7 @@ import {
   Gauge,
   Landmark,
   LayoutDashboard,
+  LockKeyhole,
   LogOut,
   Menu,
   ReceiptText,
@@ -76,9 +77,11 @@ function WorkspaceNavigation({ onNavigate }: { onNavigate?: () => void }) {
         <div key={group.label}>
           <p className="mb-1.5 px-2.5 text-[11px] font-semibold text-[#A8D9BF]/60">{group.label}</p>
           <div className="space-y-1">
-            {group.paths.filter((path) => state.status !== "ready" || !routeEntitlements[path] || can(routeEntitlements[path]!)).map((path) => {
+            {group.paths.map((path) => {
               const route = routeByPath.get(path);
               const Icon = routeIcons[path];
+              const feature = routeEntitlements[path];
+              const locked = state.status === "ready" && feature ? !can(feature) : false;
               if (!route) return null;
 
               return (
@@ -97,7 +100,7 @@ function WorkspaceNavigation({ onNavigate }: { onNavigate?: () => void }) {
                 >
                   <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
                   <span className="min-w-0 flex-1 truncate">{route.label}</span>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-aria-[current=page]:opacity-60" />
+                  {locked ? <LockKeyhole className="h-3.5 w-3.5 shrink-0 text-[#A8D9BF]/70" aria-label="Upgrade required" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-aria-[current=page]:opacity-60" />}
                 </NavLink>
               );
             })}
@@ -115,11 +118,10 @@ function WorkspaceCommandMenu({ open, onOpenChange }: { open: boolean; onOpenCha
 
   const visibleRoutes = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    const allowedRoutes = appRoutes.filter((route) => state.status !== "ready" || !routeEntitlements[route.path] || can(routeEntitlements[route.path]!));
     return normalized
-      ? allowedRoutes.filter((route) => `${route.label} ${route.section}`.toLowerCase().includes(normalized))
-      : allowedRoutes;
-  }, [can, query, state.status]);
+      ? appRoutes.filter((route) => `${route.label} ${route.section}`.toLowerCase().includes(normalized))
+      : appRoutes;
+  }, [query]);
 
   useEffect(() => {
     if (!open) setQuery("");
@@ -147,6 +149,8 @@ function WorkspaceCommandMenu({ open, onOpenChange }: { open: boolean; onOpenCha
           {visibleRoutes.length ? (
             visibleRoutes.map((route) => {
               const Icon = routeIcons[route.path];
+              const feature = routeEntitlements[route.path];
+              const locked = state.status === "ready" && feature ? !can(feature) : false;
               return (
                 <button
                   key={route.path}
@@ -164,7 +168,7 @@ function WorkspaceCommandMenu({ open, onOpenChange }: { open: boolean; onOpenCha
                     <strong className="block text-sm font-semibold text-foreground">{route.label}</strong>
                     <small className="block text-xs text-muted-foreground">{route.section}</small>
                   </span>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  {locked ? <LockKeyhole className="h-4 w-4 text-muted-foreground" aria-label="Upgrade required" /> : <ChevronRight className="h-4 w-4 text-muted-foreground opacity-0 transition-[opacity,transform] group-hover:translate-x-0.5 group-hover:opacity-100" />}
                 </button>
               );
             })

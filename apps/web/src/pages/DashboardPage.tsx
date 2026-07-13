@@ -199,7 +199,6 @@ function withDerivedSlices(summary: DashboardSummary): DashboardSummary {
 export function DashboardPage() {
   const { token, session } = useAuth();
   const { context: billing } = useBilling();
-  const clientManagementEnabled = billing?.entitlements.clientManagement ?? true;
   const meetingSchedulingEnabled = billing?.entitlements.meetingScheduling ?? true;
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   type DashboardPriority = DashboardEvent["priority"];
@@ -571,7 +570,7 @@ export function DashboardPage() {
 
       {/* 4 Navigation Shortcut Launchers */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-tour="dashboard-shortcuts">
-        {quickActions.filter((action) => !("feature" in action) || billing?.entitlements[action.feature] !== false).map((action) => {
+        {quickActions.map((action) => {
           const Icon = action.icon;
           return (
             <div key={action.title}>
@@ -596,23 +595,23 @@ export function DashboardPage() {
       {/* Executive Bento Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" data-tour="dashboard-metrics">
         {/* Large Pipeline Value spanning 2 columns */}
-        {clientManagementEnabled ? <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="group rounded-2xl border border-border/60 bg-card p-5 sm:p-6 sm:col-span-2 relative overflow-hidden transition-all duration-300 hover:border-primary/40">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Pipeline Value</span>
           <div className="mt-2 flex flex-col relative z-10">
             <span className="text-4xl font-extrabold text-foreground tabular-nums tracking-tight">{formatINR(dashboard.metrics.pipelineValue)}</span>
             <span className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-purple-500" /> Active sales volume this quarter</span>
           </div>
-        </motion.div> : null}
+        </motion.div>
 
         {/* Regular Metric Cards */}
-        {clientManagementEnabled ? <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.05 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.05 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Active Clients</span>
           <div className="mt-3 flex items-baseline justify-between">
             <span className="text-2xl font-extrabold text-foreground tabular-nums">{dashboard.metrics.activeClients}</span>
             <UserCheck className="h-4 w-4 text-emerald-500" />
           </div>
           <span className="text-[11px] text-muted-foreground mt-1 block">Revenue accounts</span>
-        </motion.div> : null}
+        </motion.div>
 
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.1 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 transition-all hover:border-border/80">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Open Invoices</span>
@@ -632,14 +631,14 @@ export function DashboardPage() {
           <span className="text-[11px] text-rose-500/80 font-semibold mt-1 block relative z-10">Follow up now</span>
         </motion.div>
 
-        {meetingSchedulingEnabled ? <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 sm:col-span-1 lg:col-span-2 xl:col-span-3 transition-all hover:border-border/80 relative overflow-hidden">
+        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 sm:col-span-1 lg:col-span-2 xl:col-span-3 transition-all hover:border-border/80 relative overflow-hidden">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block relative z-10">Upcoming Meetings</span>
           <div className="mt-3 flex items-baseline justify-between relative z-10">
             <span className="text-2xl font-extrabold text-foreground tabular-nums">{dashboard.metrics.upcomingMeetings}</span>
             <Calendar className="h-4 w-4 text-pink-500" />
           </div>
           <span className="text-[11px] text-muted-foreground mt-1 block relative z-10">Client bookings scheduled</span>
-        </motion.div> : null}
+        </motion.div>
 
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.25 }} className="group flex flex-col justify-between rounded-2xl border border-border/60 bg-card p-4 sm:p-5 sm:col-span-1 lg:col-span-1 xl:col-span-2 transition-all hover:border-border/80">
           <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block">Due This Week</span>
