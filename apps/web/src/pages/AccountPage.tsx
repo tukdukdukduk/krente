@@ -21,6 +21,13 @@ const genderOptions = [
   { value: "prefer_not_to_say", label: "Rather not say" },
 ];
 
+const checkoutPlans = {
+  basic: { label: "Basic", indiaPrice: "₹499", internationalPrice: "$7", summary: "For a tidy client pipeline", features: "10 clients · 50 client emails" },
+  operational: { label: "Operational", indiaPrice: "₹999", internationalPrice: "$15", summary: "For a business in motion", features: "Unlimited clients · automations · 250 emails" },
+  pro: { label: "Pro", indiaPrice: "₹1,999", internationalPrice: "$29", summary: "For a polished client experience", features: "Custom branding · advanced reports · 1,000 emails" },
+  founder: { label: "Founder Edition", indiaPrice: "₹8,000", internationalPrice: "$100", summary: "Everything in Pro, for life", features: "One payment · lifetime access" }
+} as const;
+
 export function AccountPage() {
   const { session, token, refreshSession, firebaseUser } = useAuth();
   
@@ -47,6 +54,9 @@ export function AccountPage() {
   const [isChangingPlan, setIsChangingPlan] = useState(false);
 
   const hasActiveBilling = billingCtx && ["active", "past_due"].includes(billingCtx.status);
+  const selectedCheckoutPlan = checkoutPlans[billingPlan];
+  const selectedPlanPrice = billingCountry === "IN" ? selectedCheckoutPlan.indiaPrice : selectedCheckoutPlan.internationalPrice;
+  const checkoutProvider = billingCountry === "IN" ? "Razorpay" : "Dodo Payments";
   const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
 
   useEffect(() => {
@@ -493,11 +503,11 @@ export function AccountPage() {
                   )}
                 </div>
               ) : (
-                <div className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <label className="text-xs font-semibold text-foreground">
-                      Billing country
-                      <select value={billingCountry} onChange={(event) => setBillingCountry(event.target.value)} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs">
+                <div className="space-y-5">
+                  <div className="flex flex-col gap-3 border-y border-border/60 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      Paying from
+                      <select value={billingCountry} onChange={(event) => setBillingCountry(event.target.value)} className="min-w-36 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs font-medium">
                         <option value="IN">India</option>
                         <option value="US">United States</option>
                         <option value="GB">United Kingdom</option>
@@ -509,28 +519,53 @@ export function AccountPage() {
                         <option value="OTHER">Other country</option>
                       </select>
                     </label>
-                    <label className="text-xs font-semibold text-foreground">
-                      Plan
-                      <select value={billingPlan} onChange={(event) => setBillingPlan(event.target.value as "basic" | "operational" | "pro" | "founder")} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs">
-                        <option value="basic">Basic</option>
-                        <option value="operational">Operational</option>
-                        <option value="pro">Pro</option>
-                        <option value="founder">Founder · {billingCountry === "IN" ? "₹8,000" : "$100"} once</option>
-                      </select>
-                    </label>
-                    <label className="text-xs font-semibold text-foreground">
-                      Billing interval
-                      <select value={billingInterval} disabled={billingPlan === "founder"} onChange={(event) => setBillingInterval(event.target.value as "monthly" | "annual")} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2.5 text-xs disabled:opacity-60">
-                        {billingPlan === "founder" && <option value="monthly">Lifetime</option>}
-                        <option value="monthly">Monthly</option>
-                        <option value="annual">Annual</option>
-                      </select>
-                    </label>
+                    <p className="text-xs text-muted-foreground">Secure checkout with {checkoutProvider}</p>
                   </div>
-                  <Button type="button" onClick={startCheckout} disabled={isStartingCheckout || billingCountry === "OTHER"} isLoading={isStartingCheckout}>
-                    {!isStartingCheckout && <CreditCard className="h-4 w-4" />}
-                    Continue to secure checkout
-                  </Button>
+
+                  <div>
+                    <div className="mb-3 flex items-baseline justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-bold text-foreground">Choose your plan</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">Upgrade the parts of Centralee that save you time.</p>
+                      </div>
+                      <p className="shrink-0 font-mono text-sm font-bold text-foreground">{selectedPlanPrice}{billingPlan === "founder" ? " once" : "/mo"}</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Subscription plan">
+                      {(Object.entries(checkoutPlans) as Array<[typeof billingPlan, typeof checkoutPlans[typeof billingPlan]]>).map(([plan, details]) => (
+                        <label key={plan} className="block cursor-pointer">
+                          <input className="peer sr-only" type="radio" name="billing-plan" value={plan} checked={billingPlan === plan} onChange={() => setBillingPlan(plan)} />
+                          <span className="flex min-h-32 flex-col rounded-xl border border-border bg-background p-4 transition-[background-color,border-color,box-shadow] duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-checked:border-primary peer-checked:bg-primary/[0.06]">
+                            <span className="flex items-start justify-between gap-3">
+                              <span className="text-sm font-bold text-foreground">{details.label}</span>
+                              <span className="font-mono text-sm font-bold text-foreground">{billingCountry === "IN" ? details.indiaPrice : details.internationalPrice}</span>
+                            </span>
+                            <span className="mt-2 text-xs font-medium text-foreground">{details.summary}</span>
+                            <span className="mt-1 text-xs leading-5 text-muted-foreground">{details.features}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    {billingPlan === "founder" ? (
+                      <p className="text-xs text-muted-foreground">Founder Edition is a one-time purchase with no renewal.</p>
+                    ) : (
+                      <div className="flex items-center gap-2" role="radiogroup" aria-label="Billing interval">
+                        <span className="text-xs font-semibold text-foreground">Billing</span>
+                        {(["monthly", "annual"] as const).map((interval) => (
+                          <label key={interval} className="cursor-pointer">
+                            <input className="peer sr-only" type="radio" name="billing-interval" value={interval} checked={billingInterval === interval} onChange={() => setBillingInterval(interval)} />
+                            <span className="block rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold capitalize text-muted-foreground transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground">{interval}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    <Button type="button" onClick={startCheckout} disabled={isStartingCheckout || billingCountry === "OTHER"} isLoading={isStartingCheckout}>
+                      {!isStartingCheckout && <CreditCard className="h-4 w-4" />}
+                      {billingPlan === "founder" ? `Get Founder Edition · ${selectedPlanPrice}` : `Continue to checkout · ${selectedPlanPrice}/mo`}
+                    </Button>
+                  </div>
                   {billingCountry === "OTHER" && <p className="text-xs text-amber-700">Choose your exact billing country before checkout.</p>}
                 </div>
               )}
