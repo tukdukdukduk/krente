@@ -31,6 +31,45 @@ export const checkoutPlans: Record<CheckoutPlanId, PlanDetails> = {
   }
 };
 
+export const planComparisonSections = [
+  {
+    title: "Core workspace",
+    rows: [
+      ["Active clients", "10", "Unlimited", "Unlimited", "Unlimited"],
+      ["Proposals, contracts, and invoices", "Unlimited", "Unlimited", "Unlimited", "Unlimited"],
+      ["Lead pipeline and CRM", "Included", "Included", "Included", "Included"],
+      ["Digital signatures", "Included", "Included", "Included", "Included"],
+      ["Client portals", "Included", "Included", "Included", "Included"],
+      ["Reusable document templates", "Included", "Included", "Included", "Included"],
+      ["Payment and document tracking", "Included", "Included", "Included", "Included"]
+    ]
+  },
+  {
+    title: "Email and automations",
+    rows: [
+      ["Client emails", "50 / month", "250 / month", "1,000 / month", "1,000 / month"],
+      ["Meeting scheduling", "—", "Included", "Included", "Included"],
+      ["Meeting reminders", "—", "20-minute reminders", "Custom reminders", "Custom reminders"],
+      ["Proposal follow-up sequences", "—", "Included", "Included", "Included"],
+      ["Contract signing reminders", "—", "Included", "Included", "Included"],
+      ["Invoice due-soon and overdue reminders", "—", "Included", "Included", "Included"],
+      ["Recurring invoice automation", "—", "Included", "Included", "Included"],
+      ["Workflow recipes for accepted work", "—", "Standard", "Standard + advanced", "Standard + advanced"],
+      ["Advanced workflow recipes", "—", "—", "Included", "Included"]
+    ]
+  },
+  {
+    title: "Brand, reporting, and support",
+    rows: [
+      ["Custom client-facing branding", "—", "—", "Included", "Included"],
+      ["Advanced operating reports", "—", "—", "Included", "Included"],
+      ["Priority setup and support", "—", "—", "Included", "Founder priority"],
+      ["Lifetime workspace access", "—", "—", "—", "Included"],
+      ["Numbered founder seat", "—", "—", "—", "Included"]
+    ]
+  }
+] as const;
+
 export function planPrice(plan: CheckoutPlanId, country: string, interval: "monthly" | "annual" = "monthly") {
   const monthly = country === "IN" ? checkoutPlans[plan].indiaMonthlyPrice : checkoutPlans[plan].internationalMonthlyPrice;
   return interval === "annual" && plan !== "founder" ? monthly * 10 : monthly;
