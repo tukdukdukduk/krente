@@ -54,7 +54,9 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           className={cn(buttonVariants({ variant, size, className }))}
           ref={ref as any}
           {...(props as any)}
-        />
+        >
+          {children}
+        </Slot>
       )
     }
 
