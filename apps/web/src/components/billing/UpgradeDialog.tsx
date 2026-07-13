@@ -4,7 +4,7 @@ import { planEntitlements } from "@centralee/shared";
 import { useAuth } from "../../auth/AuthProvider";
 import { useBilling } from "../../billing/BillingProvider";
 import { launchCheckout } from "../../billing/checkout";
-import { checkoutPlans, formatPlanPrice, paidPlanIds, planDiscountPercent, planPrice, type PaidPlanId } from "../../billing/pricing";
+import { checkoutPlans, formatPlanPrice, originalPlanPrice, paidPlanIds, planPrice, type CheckoutPlanId } from "../../billing/pricing";
 import { apiPost } from "../../lib/apiClient";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
@@ -16,7 +16,8 @@ export function UpgradeDialog() {
   const { context, upgradeTarget, closeUpgrade, refreshBilling } = useBilling();
   const [country, setCountry] = useState<string | null>(null);
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
-  const [submittingPlan, setSubmittingPlan] = useState<PaidPlanId | null>(null);
+  const [plan, setPlan] = useState<CheckoutPlanId>("operational");
+  const [submittingPlan, setSubmittingPlan] = useState<CheckoutPlanId | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -37,14 +38,18 @@ export function UpgradeDialog() {
     }
   }, [upgradeTarget]);
 
-  const eligiblePlans = useMemo(() => paidPlanIds.filter((plan) => {
+  const availablePlans = useMemo(() => paidPlanIds.filter((plan) => {
     if (upgradeTarget?.feature && !planEntitlements[plan][upgradeTarget.feature]) return false;
     return planRank[plan] > planRank[context?.plan ?? "free"];
   }), [context?.plan, upgradeTarget?.feature]);
 
+  useEffect(() => {
+    if (upgradeTarget && availablePlans.length) setPlan(availablePlans[0]);
+  }, [availablePlans, upgradeTarget]);
+
   const requestedLabel = upgradeTarget?.featureLabel ?? upgradeTarget?.resourceLabel ?? "this feature";
 
-  async function checkout(plan: PaidPlanId) {
+  async function checkout(plan: CheckoutPlanId) {
     if (!token || !country) return;
     setError("");
     setMessage("");
@@ -77,56 +82,49 @@ export function UpgradeDialog() {
 
   return (
     <Dialog open={Boolean(upgradeTarget)} onOpenChange={(open) => !open && closeUpgrade()}>
-      <DialogContent className="flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none flex-col gap-0 overflow-hidden border-0 bg-[#f7f7f2] p-0 text-[#10231d] sm:h-[min(80dvh,52rem)] sm:w-[min(80vw,74rem)]" showCloseButton>
-        <header className="shrink-0 bg-[#0b3429] px-6 py-6 text-white sm:px-8">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+      <DialogContent className="flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none flex-col gap-0 overflow-hidden border-0 bg-[#f7f7f2] p-0 text-[#10231d] sm:h-[90dvh] sm:w-[90vw]" showCloseButton>
+        <header className="shrink-0 border-b border-[#d8dbd4] px-6 py-5 sm:px-8">
+          <div className="grid gap-5 lg:grid-cols-[1fr_30rem] lg:items-end">
             <div className="max-w-3xl">
-              <span className="inline-flex items-center gap-2 rounded-md bg-white/10 px-3 py-1.5 text-xs font-bold text-[#d8f06f]"><LockKeyhole className="h-3.5 w-3.5" />Plan upgrade required</span>
-              <DialogTitle className="mt-4 max-w-3xl pr-10 text-3xl font-bold leading-[1.05] tracking-[-0.035em] text-white sm:text-4xl">Upgrade to use {requestedLabel}</DialogTitle>
-              <DialogDescription className="mt-3 max-w-2xl text-sm leading-6 text-[#c7ddd3]">Checkout once and return to the same workspace with this feature, higher limits, and the rest of your selected plan unlocked.</DialogDescription>
+              <span className="inline-flex items-center gap-2 text-xs font-bold text-[#15513f]"><LockKeyhole className="h-3.5 w-3.5" />Plan upgrade required</span>
+              <DialogTitle className="mt-2 pr-10 text-3xl font-bold leading-[1.05] tracking-[-0.035em] text-[#10231d] sm:text-4xl">Upgrade to use {requestedLabel}</DialogTitle>
+              <DialogDescription className="mt-3 max-w-2xl text-sm leading-6 text-[#52635d]">Checkout once to unlock this and everything else in your plan.</DialogDescription>
             </div>
-            <div className="flex w-full rounded-xl bg-[#06271f] p-1 lg:w-72" role="tablist" aria-label="Billing interval">
-              {(["monthly", "annual"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={interval === value} onClick={() => setInterval(value)} className={`min-h-10 flex-1 rounded-lg px-3 text-xs font-bold transition-colors ${interval === value ? "bg-[#f7f7f2] text-[#10231d]" : "text-[#a8d9bf] hover:bg-white/10"}`}>{value === "monthly" ? "Monthly" : "Yearly · 2 months free"}</button>)}
+            <div className="flex rounded-xl bg-[#0b3429] p-1.5" role="tablist" aria-label="Billing interval">
+              {(["monthly", "annual"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={interval === value} onClick={() => setInterval(value)} className={`min-h-12 flex-1 rounded-lg px-4 text-sm font-bold transition-colors ${interval === value ? "bg-[#fffef8] text-[#10231d]" : "text-[#c7ddd3] hover:bg-white/10"}`}>{value === "monthly" ? "Monthly" : "Yearly · 2 months free"}</button>)}
             </div>
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#52635d]">
-            <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#15513f]" />{country ? `${country === "IN" ? "Razorpay · INR" : "Dodo Payments · USD · taxes included"}` : "Detecting secure checkout…"}</span>
-            <span>One click opens secure checkout</span>
-          </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <div className="grid gap-5 lg:grid-cols-[0.8fr_1.55fr]">
+            <aside className="space-y-4">
+              <div className="overflow-hidden rounded-xl border border-[#d8dbd4] bg-[#fffef8]">
+                <div className="border-b border-[#d8dbd4] px-5 py-4"><h3 className="text-sm font-bold">Plans for solo work</h3><p className="mt-1 text-xs text-[#52635d]">Checkout a plan to unlock {requestedLabel}.</p></div>
+                <div className="divide-y divide-[#d8dbd4]">
+                  {availablePlans.map((planId) => {
+                    const details = checkoutPlans[planId];
+                    const total = country ? planPrice(planId, country, interval) : 0;
+                    const monthly = interval === "annual" ? total / 12 : total;
+                    return <button key={planId} type="button" onClick={() => setPlan(planId)} aria-pressed={plan === planId} className={`flex w-full items-center justify-between gap-4 px-5 py-5 text-left transition-colors ${plan === planId ? "bg-[#eaf0e7]" : "hover:bg-[#f3f5f0]"}`}><span><span className="flex items-center gap-2 text-base font-bold">{details.label}{planId === "operational" && <span className="rounded bg-[#15513f] px-1.5 py-0.5 text-[10px] font-bold text-white">Popular</span>}</span><span className="mt-1 block text-xs leading-5 text-[#52635d]">{details.summary}</span></span><span className="shrink-0 text-right"><span className="block font-mono text-lg font-bold">{country ? formatPlanPrice(monthly, country, country === "IN" ? 0 : 2) : "—"}</span><span className="text-xs text-[#52635d]">per month</span></span></button>;
+                  })}
+                </div>
+              </div>
+              {planRank[context?.plan ?? "free"] < planRank.founder && !["active", "past_due"].includes(context?.status ?? "") && <button type="button" onClick={() => setPlan("founder")} aria-pressed={plan === "founder"} className={`w-full rounded-xl border p-5 text-left transition-colors ${plan === "founder" ? "border-[#15513f] bg-[#eaf0e7]" : "border-[#d8dbd4] bg-[#fffef8] hover:bg-[#f3f5f0]"}`}><span className="text-xs font-semibold text-[#15513f]">Founder Edition</span><span className="mt-1 block text-base font-bold">Pro for life</span><span className="mt-1 block text-xs leading-5 text-[#52635d]">{country !== "IN" && <><s>{formatPlanPrice(originalPlanPrice("founder", country ?? "US") ?? 0, country ?? "US")}</s> · </>}One payment of {country ? formatPlanPrice(planPrice("founder", country), country) : "—"}. No renewal.</span></button>}
+              <p className="flex items-center gap-2 px-1 text-xs text-[#52635d]"><ShieldCheck className="h-4 w-4 text-[#15513f]" />{country ? country === "IN" ? "Secure checkout with Razorpay" : "Secure checkout with Dodo Payments · taxes included" : "Detecting secure checkout…"}</p>
+            </aside>
 
-          <div className={`grid gap-px overflow-hidden rounded-xl bg-[#cfd5cf] ${eligiblePlans.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
-            {eligiblePlans.map((plan) => {
-              const details = checkoutPlans[plan];
-              const total = country ? planPrice(plan, country, interval) : 0;
-              const monthly = interval === "annual" ? total / 12 : total;
-              const discount = country ? planDiscountPercent(plan, country, interval) : 0;
-              const popular = plan === "operational";
-              return (
-                <section key={plan} className={`flex min-h-[25rem] flex-col bg-white p-5 sm:p-6 ${popular ? "relative" : ""}`}>
-                  <div className="flex min-h-7 items-center justify-between gap-3">
-                    <h3 className="text-xl font-bold tracking-[-0.025em]">{details.label}</h3>
-                    {popular && <span className="rounded-md bg-[#0b3429] px-2 py-1 text-[10px] font-bold text-[#d8f06f]">Most popular</span>}
-                  </div>
-                  <p className="mt-2 min-h-10 text-xs leading-5 text-[#52635d]">{details.summary}</p>
-                  <div className="mt-5 border-b border-[#e1e4df] pb-5">
-                    <p className="font-mono text-3xl font-bold tracking-[-0.04em]">{country ? formatPlanPrice(monthly, country, country === "IN" ? 0 : 2) : "—"}<span className="font-sans text-xs font-medium tracking-normal text-[#607069]"> / month</span></p>
-                    <p className="mt-1 min-h-5 text-xs font-semibold text-[#15513f]">{interval === "annual" ? `${formatPlanPrice(total, country ?? "US")} billed yearly${discount ? ` · ${discount}% off` : ""}` : "Cancel from your account"}</p>
-                  </div>
-                  <ul className="mt-5 space-y-3">
-                    {details.features.slice(0, 6).map((feature) => <li key={feature} className="flex gap-2.5 text-xs leading-5 text-[#34463f]"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#15513f]" />{feature}</li>)}
-                  </ul>
-                  <Button className="mt-auto w-full bg-[#d8f06f] text-[#031713] hover:bg-[#e7f78f]" disabled={!country || Boolean(submittingPlan)} isLoading={submittingPlan === plan} onClick={() => checkout(plan)}>{submittingPlan !== plan && <CreditCard className="h-4 w-4" />}Checkout {details.label}{submittingPlan !== plan && <ArrowRight className="h-4 w-4" />}</Button>
-                </section>
-              );
-            })}
+            <article className="flex min-h-[34rem] flex-col rounded-xl bg-[#0b3429] p-6 text-[#f4f2ea] sm:p-8" aria-live="polite">
+              <div className="flex flex-col gap-5 border-b border-[#315248] pb-6 sm:flex-row sm:items-start sm:justify-between">
+                <div><p className="text-xs font-semibold text-[#a8d9bf]">{plan === "founder" ? "Lifetime access" : "Selected plan"}</p><h3 className="mt-2 text-3xl font-bold tracking-[-0.03em] text-white">{checkoutPlans[plan].label}</h3><p className="mt-2 max-w-xl text-sm leading-6 text-[#c7ddd3]">{checkoutPlans[plan].summary}</p></div>
+                <div className="shrink-0 sm:text-right"><p className="font-mono text-3xl font-bold text-white">{country ? formatPlanPrice(interval === "annual" && plan !== "founder" ? planPrice(plan, country, interval) / 12 : planPrice(plan, country), country, country === "IN" ? 0 : 2) : "—"}</p><p className="mt-1 text-xs text-[#a8d9bf]">{plan === "founder" ? "one time" : "per month"}</p></div>
+              </div>
+              <div className="py-7"><h4 className="text-sm font-bold text-white">Everything included</h4><ul className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-2">{checkoutPlans[plan].features.map((feature) => <li key={feature} className="flex gap-3 text-sm leading-5 text-[#e2eee8]"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#d8f06f] text-[#031713]"><Check className="h-3 w-3" /></span>{feature}</li>)}</ul></div>
+              <div className="mt-auto flex flex-col gap-4 border-t border-[#315248] pt-6 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-bold text-white">{country ? plan === "founder" ? `${formatPlanPrice(planPrice(plan, country), country)} once` : interval === "annual" ? `${formatPlanPrice(planPrice(plan, country, interval), country)} per year` : `${formatPlanPrice(planPrice(plan, country), country)} per month` : "Detecting price…"}</p><p className="mt-1 text-xs text-[#a8d9bf]">{plan === "founder" ? "Lifetime access for one solo workspace." : interval === "annual" ? "Two months free, billed once yearly." : "Change or cancel from your account."}</p></div><Button className="shrink-0 bg-[#d8f06f] text-[#031713] hover:bg-[#e7f78f]" disabled={!country || Boolean(submittingPlan)} isLoading={submittingPlan === plan} onClick={() => checkout(plan)}>{submittingPlan !== plan && <CreditCard className="h-4 w-4" />}Checkout {checkoutPlans[plan].label}{submittingPlan !== plan && <ArrowRight className="h-4 w-4" />}</Button></div>
+              {error && <p className="mt-4 text-sm font-semibold text-[#ffb4b4]" role="alert">{error}</p>}{message && <p className="mt-4 text-sm font-semibold text-[#d8f06f]" role="status">{message}</p>}
+            </article>
           </div>
-
-          {eligiblePlans.length === 0 && <div className="rounded-xl bg-white p-8 text-center"><h3 className="text-lg font-bold">Your current plan already includes this feature.</h3><p className="mt-2 text-sm text-[#52635d]">Refresh billing or contact support if access has not updated yet.</p></div>}
-          {error && <p className="mt-4 rounded-lg bg-[#fff0ee] px-4 py-3 text-sm font-semibold text-[#8c2f24]" role="alert">{error}</p>}
-          {message && <p className="mt-4 rounded-lg bg-[#e6f2eb] px-4 py-3 text-sm font-semibold text-[#15513f]" role="status">{message}</p>}
+          {!availablePlans.length && <p className="mt-5 rounded-xl bg-[#fffef8] p-5 text-sm text-[#52635d]">Your current plan already includes this feature. Refresh billing if access has not updated.</p>}
         </div>
       </DialogContent>
     </Dialog>
