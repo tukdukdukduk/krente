@@ -595,8 +595,8 @@ export async function routePublicBillingRequest(request: Request, env: Env): Pro
       region: india ? "india" : "international",
       currency: india ? "INR" : "USD",
       prices: india
-        ? { free: 0, basic: 499, operational: 999, pro: 1999, agency: 4999, founder: 8000 }
-        : { free: 0, basic: 7, operational: 15, pro: 29, agency: 59, founder: 100 }
+        ? { monthly: { free: 0, basic: 499, operational: 999, pro: 1999, agency: 4999, founder: 8000 }, annual: { basic: 4990, operational: 9990, pro: 19990 } }
+        : { monthly: { free: 0, basic: 7, operational: 15, pro: 29, agency: 59, founder: 100 }, annual: { basic: 70, operational: 150, pro: 290 } }
     }), {
       headers: { "content-type": "application/json", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" }
     });

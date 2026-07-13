@@ -3,7 +3,7 @@ import { Check, CreditCard, ArrowLeft } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { useBilling } from "../billing/BillingProvider";
-import { billingCountries, checkoutPlans, paidPlanIds, planPrice, type CheckoutPlanId } from "../billing/pricing";
+import { checkoutPlans, formatPlanPrice, paidPlanIds, planPrice, type CheckoutPlanId } from "../billing/pricing";
 import { apiPost } from "../lib/apiClient";
 import { Button } from "../components/ui/button";
 
@@ -22,8 +22,8 @@ export function PricingPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const activeBilling = Boolean(billingCtx && ["active", "past_due"].includes(billingCtx.status));
-  const provider = country === "IN" ? "Razorpay" : "Dodo Payments";
-  const price = planPrice(plan, country);
+  const price = planPrice(plan, country, interval);
+  const effectiveMonthlyPrice = interval === "annual" ? price / 12 : price;
 
   useEffect(() => {
     const apiBase = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:8787" : "https://apifreelancer.centralee.com");
@@ -93,18 +93,15 @@ export function PricingPage() {
           <p className="mt-4 text-base leading-7 text-muted-foreground">Every plan keeps your client work connected. Upgrade for the capacity, automation, and polish that match the way you run your business.</p>
         </header>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-border py-4">
-          <label className="flex items-center gap-2 text-sm font-semibold text-foreground">Paying from
-            <select value={country} onChange={(event) => setCountry(event.target.value)} className="min-w-40 rounded-lg border border-input bg-card px-3 py-2 text-sm font-medium">
-              {billingCountries.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-              {!billingCountries.some(([code]) => code === country) && <option value={country}>Detected country ({country})</option>}
-              <option value="OTHER">Other country</option>
-            </select>
-          </label>
-          <p className="text-sm text-muted-foreground">Secure checkout with {provider}</p>
+        <div className="mt-10 max-w-xl rounded-xl border border-[#315248] bg-[#0b3429] p-1.5" role="tablist" aria-label="Billing interval">
+          {(["monthly", "annual"] as const).map((value) => (
+            <button key={value} type="button" role="tab" aria-selected={interval === value} onClick={() => setInterval(value)} className={`w-1/2 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${interval === value ? "bg-[#10231d] text-white" : "text-[#d3e5dc] hover:bg-white/10"}`}>
+              {value === "monthly" ? "Monthly" : "Yearly · 2 months free"}
+            </button>
+          ))}
         </div>
 
-        <section className="mt-10 grid gap-5 lg:grid-cols-3" aria-label="Paid plans">
+        <section className="mt-8 grid gap-5 lg:grid-cols-3" aria-label="Paid plans">
           {paidPlanIds.map((planId) => {
             const details = checkoutPlans[planId];
             const selected = plan === planId;
@@ -115,7 +112,8 @@ export function PricingPage() {
                   <div><h2 className="text-xl font-bold text-foreground">{details.label}</h2><p className="mt-1 text-sm text-muted-foreground">{details.summary}</p></div>
                   {planId === "operational" && <span className="rounded-md bg-primary px-2 py-1 text-xs font-bold text-primary-foreground">Popular</span>}
                 </div>
-                <p className="mt-7 font-mono text-3xl font-bold tracking-tight text-foreground">{planPrice(planId, country)}<span className="ml-1 font-sans text-sm font-medium text-muted-foreground">/ month</span></p>
+                <p className="mt-7 font-mono text-3xl font-bold tracking-tight text-foreground">{formatPlanPrice(interval === "annual" ? planPrice(planId, country, "annual") / 12 : planPrice(planId, country), country, country === "IN" ? 0 : 2)}<span className="ml-1 font-sans text-sm font-medium text-muted-foreground">/ month</span></p>
+                {interval === "annual" && <p className="mt-1 text-xs font-medium text-primary">{formatPlanPrice(planPrice(planId, country, "annual"), country)} billed yearly · 2 months free</p>}
                 <ul className="mt-6 space-y-3 border-t border-border/70 pt-5 text-sm text-foreground">
                   {details.features.map((feature) => <li key={feature} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{feature}</li>)}
                 </ul>
@@ -131,19 +129,15 @@ export function PricingPage() {
             <h2 className="mt-1 text-xl font-bold text-foreground">Everything in Pro. One payment. Lifetime access.</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{checkoutPlans.founder.features.join(" · ")}</p>
           </div>
-          <Button type="button" className="mt-5 shrink-0 sm:mt-0" variant={plan === "founder" ? "default" : "outline"} onClick={() => setPlan("founder")}>{plan === "founder" ? "Founder selected" : `Choose Founder · ${planPrice("founder", country)}`}</Button>
+          <Button type="button" className="mt-5 shrink-0 sm:mt-0" variant={plan === "founder" ? "default" : "outline"} onClick={() => setPlan("founder")}>{plan === "founder" ? "Founder selected" : `Choose Founder · ${formatPlanPrice(planPrice("founder", country), country)}`}</Button>
         </section>
 
         <section className="mt-10 rounded-xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-6" aria-live="polite">
           <div>
-            <p className="text-sm font-bold text-foreground">{checkoutPlans[plan].label} · {plan === "founder" ? `${price} once` : `${price} per month`}</p>
-            <p className="mt-1 text-sm text-muted-foreground">{plan === "founder" ? "No renewal. One lifetime workspace." : "Choose monthly or annual billing before checkout."}</p>
-            {plan !== "founder" && <div className="mt-3 flex gap-2" role="radiogroup" aria-label="Billing interval">
-              {(["monthly", "annual"] as const).map((value) => <label key={value} className="cursor-pointer"><input className="peer sr-only" type="radio" name="interval" checked={interval === value} onChange={() => setInterval(value)} /><span className="block rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold capitalize text-muted-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground">{value}</span></label>)}
-            </div>}
+            <p className="text-sm font-bold text-foreground">{checkoutPlans[plan].label} · {plan === "founder" ? `${formatPlanPrice(price, country)} once` : `${formatPlanPrice(effectiveMonthlyPrice, country, country === "IN" ? 0 : 2)} per month`}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{plan === "founder" ? "No renewal. One lifetime workspace." : interval === "annual" ? `${formatPlanPrice(price, country)} billed yearly · 2 months free.` : "Billed monthly. Switch to yearly to get two months free."}</p>
           </div>
           {token ? <Button type="button" className="mt-5 sm:mt-0" disabled={isSubmitting || country === "OTHER" || (activeBilling && billingCtx?.plan === plan)} onClick={startCheckout} isLoading={isSubmitting}>{!isSubmitting && <CreditCard className="h-4 w-4" />}{activeBilling && plan !== "founder" ? "Change plan" : "Continue to secure checkout"}</Button> : <Button asChild className="mt-5 sm:mt-0"><Link to={`/signup?plan=${plan}`}>Create a workspace to continue</Link></Button>}
-          {country === "OTHER" && <p className="mt-3 text-xs text-amber-700 sm:hidden">Choose your exact billing country before checkout.</p>}
         </section>
         {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
         {message && <p className="mt-4 text-sm text-emerald-700">{message}</p>}
