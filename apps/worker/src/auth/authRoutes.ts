@@ -1,5 +1,6 @@
 import {
   authEmailLinkRequestSchema,
+  policyConsentSchema,
   onboardingCompleteSchema,
   onboardingAvatarSchema,
   onboardingFreelancerTypeSchema,
@@ -105,12 +106,27 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     const parsed = authEmailLinkRequestSchema.safeParse(body);
 
     if (!parsed.success) {
-      return errorResponse("validation_error", "Enter a valid email address.", 400);
+      return errorResponse("validation_error", "Enter a valid email and accept the current Terms and Privacy Policy for signup.", 400);
     }
 
     try {
       const continueUrl = `${env.PUBLIC_APP_URL}/auth/action?intent=${parsed.data.intent}`;
-      const actionLink = await createEmailActionLink(env, { ...parsed.data, continueUrl });
+      const actionLink = await createEmailActionLink(env, {
+        email: parsed.data.email,
+        intent: parsed.data.intent,
+        continueUrl
+      });
+
+      if (parsed.data.intent === "signup") {
+        const store = dependencies.store ?? createFirestoreAuthStore(env);
+        await store.recordPolicyConsent({
+          email: parsed.data.email,
+          termsVersion: parsed.data.termsVersion!,
+          privacyVersion: parsed.data.privacyVersion!,
+          source: "email_signup",
+          userAgent: request.headers.get("user-agent") ?? undefined
+        });
+      }
 
       let name: string | undefined;
       let username: string | undefined;
@@ -163,6 +179,28 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
 
     const profile = await store.getProfile(user.uid);
     return jsonResponse(sessionFrom(user, profile));
+  }
+
+  if (url.pathname === "/v1/auth/policy-consent") {
+    if (request.method !== "POST") {
+      return errorResponse("method_not_allowed", "Use POST for policy consent.", 405);
+    }
+
+    const body = await request.json().catch(() => null);
+    const parsed = policyConsentSchema.safeParse(body);
+    if (!parsed.success) {
+      return errorResponse("validation_error", "Current Terms and Privacy Policy acceptance is required.", 400);
+    }
+
+    await store.recordPolicyConsent({
+      uid: user.uid,
+      email: user.email,
+      termsVersion: parsed.data.termsVersion,
+      privacyVersion: parsed.data.privacyVersion,
+      source: "google_signup",
+      userAgent: request.headers.get("user-agent") ?? undefined
+    });
+    return jsonResponse({ recorded: true });
   }
 
   if (url.pathname === "/v1/auth/onboarding/profile" && request.method === "POST") {

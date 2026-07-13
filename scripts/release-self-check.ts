@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   createClientSchema,
   createLeadSchema,
   createContractSchema,
   publicProposalSignatureSchema,
+  authEmailLinkRequestSchema,
+  PRIVACY_VERSION,
+  TERMS_VERSION,
   planEntitlements,
   FOUNDER_MAX_SEATS
 } from "../packages/shared/src/index.ts";
@@ -23,6 +28,13 @@ import { runEntitlementChecks } from "../apps/worker/src/billing/entitlements.te
 import { isReplayableMutation } from "../apps/web/src/lib/mutationOutbox.ts";
 import { isAdminUid } from "../apps/worker/src/admin/adminRoutes.ts";
 import { defaultCommercialSettings } from "../apps/worker/src/billing/commercialSettings.ts";
+import {
+  cashfreePlanDefinition,
+  cashfreeOrderStatus,
+  cashfreeOrderWebhookStatus,
+  isValidIndianPhone,
+  verifyCashfreeWebhookSignature
+} from "../apps/worker/src/billing/cashfree.ts";
 
 const acceptedLines = [
   { quantity: 1, unitPrice: 10_000 },
@@ -59,6 +71,49 @@ assert.equal(isReplayableMutation("/v1/projects/project_1/send"), true, "ordinar
 assert.equal(isAdminUid("s3ZaLBGshwMJ8YyYza0gMJwvmLm1"), true, "the designated Firebase UID must be accepted by the admin boundary");
 assert.equal(isAdminUid("another-user"), false, "every other Firebase UID must be rejected by the admin boundary");
 assert.equal(defaultCommercialSettings.founderSeatLimit, 50, "commercial settings preserve the initial Founder seat cap");
+const cashfreeSecret = "checkout_test_secret";
+const cashfreeTimestamp = "1752400000000";
+const cashfreePayload = JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK", data: { order: { order_id: "order_test" } } });
+const cashfreeSignature = createHmac("sha256", cashfreeSecret).update(`${cashfreeTimestamp}${cashfreePayload}`).digest("base64");
+assert.equal(await verifyCashfreeWebhookSignature(cashfreeSecret, cashfreeTimestamp, cashfreePayload, cashfreeSignature, Number(cashfreeTimestamp)), true, "valid Cashfree webhook signatures must pass");
+assert.equal(await verifyCashfreeWebhookSignature(cashfreeSecret, cashfreeTimestamp, cashfreePayload, "tampered", Number(cashfreeTimestamp)), false, "tampered Cashfree webhook signatures must fail");
+assert.equal(await verifyCashfreeWebhookSignature(cashfreeSecret, cashfreeTimestamp, cashfreePayload, cashfreeSignature, Number(cashfreeTimestamp) + 301_000), false, "stale Cashfree webhooks must fail");
+assert.equal(isValidIndianPhone("+91 98765 43210"), true, "Cashfree checkout accepts a valid Indian mobile number");
+assert.equal(isValidIndianPhone("12345"), false, "Cashfree checkout rejects an invalid mobile number");
+assert.equal(cashfreePlanDefinition(defaultCommercialSettings, "operational", "annual").amount, 9_990, "Cashfree annual plans preserve the two-month discount");
+assert.equal(cashfreeOrderStatus("ACTIVE"), "pending", "an open Cashfree order must never grant paid access");
+assert.equal(cashfreeOrderStatus("PAID"), "active", "only a paid Cashfree order grants lifetime access");
+assert.equal(cashfreeOrderWebhookStatus("PAYMENT_FAILED_WEBHOOK", "FAILED"), undefined, "a late failed attempt must not downgrade an already-paid Founder order");
+assert.equal(cashfreeOrderWebhookStatus("PAYMENT_SUCCESS_WEBHOOK", "SUCCESS"), "active", "a successful Cashfree payment webhook activates Founder access");
+for (const policy of ["terms", "privacy", "shipping", "contact", "cancellation-and-refunds"]) {
+  const html = readFileSync(new URL(`../apps/landing/public/${policy}/index.html`, import.meta.url), "utf8");
+  assert.match(html, /<h1>[^<]+<\/h1>/, `${policy} policy must be generated with a public heading`);
+}
+const cancellationPolicy = readFileSync(new URL("../apps/landing/public/cancellation-and-refunds/index.html", import.meta.url), "utf8");
+assert.match(cancellationPolicy, /final and non-refundable/i, "cancellation policy must state the no-refund rule");
+assert.match(cancellationPolicy, /17th of the following month/i, "cancellation policy must explain access through the paid period");
+const longFormPolicies = ["terms", "privacy"]
+  .map((policy) => readFileSync(new URL(`../apps/landing/public/${policy}/index.html`, import.meta.url), "utf8"))
+  .join(" ")
+  .replace(/<script[\s\S]*?<\/script>/g, " ")
+  .replace(/<style[\s\S]*?<\/style>/g, " ")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&[^;]+;/g, " ");
+const longFormPolicyWordCount = longFormPolicies.trim().split(/\s+/).length;
+assert.ok(longFormPolicyWordCount >= 9_000 && longFormPolicyWordCount <= 13_000, "Terms and Privacy must remain a roughly 10,000-word corporate policy set");
+assert.equal(authEmailLinkRequestSchema.safeParse({ email: "new@example.com", intent: "signup" }).success, false, "signup must reject missing policy consent");
+assert.equal(authEmailLinkRequestSchema.safeParse({
+  email: "new@example.com",
+  intent: "signup",
+  termsAccepted: true,
+  privacyAccepted: true,
+  termsVersion: TERMS_VERSION,
+  privacyVersion: PRIVACY_VERSION
+}).success, true, "signup must accept explicit current-version policy consent");
+const webHeaders = readFileSync(new URL("../apps/web/public/_headers", import.meta.url), "utf8");
+assert.match(webHeaders, /script-src[^;]+https:\/\/sdk\.cashfree\.com/, "web CSP must allow the Cashfree checkout SDK");
+assert.match(webHeaders, /frame-src[^;]+https:\/\/\*\.cashfree\.com/, "web CSP must allow Cashfree hosted checkout frames");
+assert.match(webHeaders, /worker-src 'self' blob:/, "web CSP must allow image-compression blob workers");
 assert.equal(conversionIsComplete({ project: true, contract: true, invoice: true }), true);
 assert.equal(conversionIsComplete({ project: true, contract: false, invoice: true }), false);
 

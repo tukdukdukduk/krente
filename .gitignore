@@ -11,6 +11,7 @@ dist/
 apps/landing/public/about/
 apps/landing/public/compare/
 apps/landing/public/contact/
+apps/landing/public/cancellation-and-refunds/
 apps/landing/public/founder/
 apps/landing/public/guides/
 apps/landing/public/pricing/
@@ -18,6 +19,7 @@ apps/landing/public/privacy/
 apps/landing/public/product/
 apps/landing/public/resources/
 apps/landing/public/security/
+apps/landing/public/shipping/
 apps/landing/public/solutions/
 apps/landing/public/templates/
 apps/landing/public/terms/

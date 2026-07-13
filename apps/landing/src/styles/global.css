@@ -311,7 +311,7 @@ p { text-wrap: pretty; }
 
 .site-footer { min-height: 12rem; padding: 3rem clamp(1.25rem, 4vw, 4rem); display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 2rem; background: var(--void); border-top: 1px solid rgba(255,255,255,.1); }
 .site-footer > p { color: rgba(255,255,255,.42); font-size: .72rem; }
-.site-footer nav { justify-self: end; display: flex; gap: 1.5rem; color: rgba(255,255,255,.6); font-size: .7rem; }
+.site-footer nav { justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem 1.5rem; max-width: 48rem; color: rgba(255,255,255,.6); font-size: .7rem; }
 .site-footer nav a:hover { color: var(--white); }
 .site-footer > span { justify-self: end; color: rgba(255,255,255,.32); font-size: .62rem; }
 

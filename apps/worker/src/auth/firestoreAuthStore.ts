@@ -14,6 +14,14 @@ export type AuthProfile = {
 };
 
 export type AuthStore = {
+  recordPolicyConsent(input: {
+    uid?: string;
+    email?: string;
+    termsVersion: string;
+    privacyVersion: string;
+    source: "email_signup" | "google_signup";
+    userAgent?: string;
+  }): Promise<void>;
   getProfile(uid: string): Promise<AuthProfile | null>;
   saveProfile(uid: string, input: { name: string; gender?: string; dob?: string }): Promise<AuthProfile>;
   saveFreelancerType(uid: string, freelancerType: FreelancerType): Promise<AuthProfile>;
@@ -204,6 +212,23 @@ function createWrite(env: Env, path: string, fields: Record<string, FirestoreVal
 
 export function createFirestoreAuthStore(env: Env): AuthStore {
   return {
+    async recordPolicyConsent(input) {
+      const acceptedAt = new Date().toISOString();
+      await commit(env, [
+        createWrite(env, `policyConsents/${crypto.randomUUID()}`, {
+          uid: stringValue(input.uid),
+          email: stringValue(input.email?.trim().toLowerCase()),
+          termsAccepted: { booleanValue: true },
+          privacyAccepted: { booleanValue: true },
+          termsVersion: { stringValue: input.termsVersion },
+          privacyVersion: { stringValue: input.privacyVersion },
+          source: { stringValue: input.source },
+          acceptedAt: { stringValue: acceptedAt },
+          userAgent: stringValue(input.userAgent)
+        })
+      ]);
+    },
+
     async getProfile(uid) {
       const cached = readCachedProfile(env, uid);
 

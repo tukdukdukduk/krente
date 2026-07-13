@@ -77,7 +77,7 @@ Useful commands:
 npm run dev:web
 npm run dev:worker
 npm run typecheck
-npm test
+npm run check:release
 npm run build
 ```
 
@@ -98,6 +98,8 @@ npx wrangler secret put FIREBASE_PRIVATE_KEY -c apps/worker/wrangler.toml
 npx wrangler secret put FIREBASE_WEB_API_KEY -c apps/worker/wrangler.toml
 npx wrangler secret put IMAGEKIT_PRIVATE_KEY -c apps/worker/wrangler.toml
 npx wrangler secret put ZEPTOMAIL_API_KEY -c apps/worker/wrangler.toml
+npx wrangler secret put CASHFREE_CLIENT_ID -c apps/worker/wrangler.toml
+npx wrangler secret put CASHFREE_CLIENT_SECRET -c apps/worker/wrangler.toml
 ```
 
 Use `auth@auth.centralee.com` as the verified Brevo sender for account and
@@ -113,6 +115,7 @@ security email only. Use ZeptoMail for workspace transactional email from
 - [Market and Customer Research](docs/research/market-and-customer-research.md)
 - [Customer Discovery Plan](docs/research/customer-discovery-plan.md)
 - [Architecture](docs/technical/architecture.md)
+- [Billing and Payment Operations](docs/technical/billing.md)
 - [API Plan](docs/technical/api.md)
 - [Data Model](docs/technical/data-model.md)
 - [Product Overview](docs/product/product-overview.md)

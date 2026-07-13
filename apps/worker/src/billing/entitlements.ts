@@ -39,7 +39,7 @@ function int(fields: Record<string, any> | undefined, k: string): number {
   return 0;
 }
 function bool(fields: Record<string, any> | undefined, k: string): boolean {
-  return fields?.[k]?.booleanValue === true;
+  return fields?.[k]?.booleanValue === true || fields?.[k]?.stringValue === "true";
 }
 
 function currentMonth() {
@@ -82,17 +82,20 @@ export async function getWorkspaceBillingContext(env: Env, workspaceId: string):
   // read billing record
   const billingDoc = await fsGet(env, `billingSubscriptions/${safeId(workspaceId)}`);
   const bf = billingDoc?.fields;
-  const status = (str(bf, "status") ?? "free") as BillingStatus | "free";
+  const storedStatus = (str(bf, "status") ?? "free") as BillingStatus | "free";
   const provider = str(bf, "provider") ?? null;
   const rawPlan = str(bf, "plan") ?? "free";
-  const plan: PlanId =
-    (status === "active" || status === "past_due") && rawPlan !== "free"
-      ? (rawPlan as PlanId)
-      : "free";
   const interval = str(bf, "interval") ?? null;
   const billingCountry = str(bf, "billingCountry") ?? null;
   const currentPeriodEnd = str(bf, "currentPeriodEnd") ?? null;
   const cancelAtPeriodEnd = bool(bf, "cancelAtPeriodEnd");
+  const status = cancelAtPeriodEnd && currentPeriodEnd && Date.parse(currentPeriodEnd) <= Date.now() && ["active", "past_due", "cancelled"].includes(storedStatus)
+    ? "expired"
+    : storedStatus;
+  const plan: PlanId =
+    (status === "active" || status === "past_due") && rawPlan !== "free"
+      ? (rawPlan as PlanId)
+      : "free";
   const pastDue = status === "past_due";
 
   // read this-month usage

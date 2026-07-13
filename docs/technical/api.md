@@ -29,6 +29,7 @@ from the web app.
 /v1/email
 /v1/uploads/imagekit-signature
 /v1/settings
+/v1/billing
 ```
 
 ## Initial MVP Endpoints
@@ -73,6 +74,24 @@ Behavior notes:
   the slot.
 - Email sends after persistence are best-effort so the stored meeting state
   remains authoritative even if the provider send fails.
+
+## Implemented Billing Endpoints
+
+- `POST /v1/billing/checkout`
+- `POST /v1/billing/verify-cashfree`
+- `POST /v1/billing/webhooks/cashfree`
+- `POST /v1/billing/webhooks/dodo`
+- `GET /v1/billing/context`
+- `GET /v1/billing/subscription`
+- `GET /v1/billing/transactions`
+- `POST /v1/billing/cancel`
+- `POST /v1/billing/resume`
+- `POST /v1/billing/change-plan`
+- `GET /v1/billing/founder-availability`
+- `GET /v1/public/billing/founder-availability`
+- `GET /v1/public/billing/pricing-context`
+
+Cashfree and Dodo webhook routes authenticate with provider signatures rather than Firebase. Every other billing mutation requires a Firebase bearer token. Browser return parameters never activate access by themselves; the Worker re-fetches the matching Cashfree order or subscription first.
 
 ## Request Flow
 

@@ -1,5 +1,5 @@
 import type { AuthSession } from "@centralee/shared";
-import { FormEvent, useState, useRef, useCallback } from "react";
+import { FormEvent, useState, useRef, useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
@@ -41,6 +41,26 @@ export function AccountPage() {
   const { context: billingCtx, refreshBilling } = useBilling();
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResuming, setIsResuming] = useState(false);
+  const cashfreeReturnHandled = useRef(false);
+
+  useEffect(() => {
+    if (!token || cashfreeReturnHandled.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("billing") !== "success" || params.get("provider") !== "cashfree") return;
+    cashfreeReturnHandled.current = true;
+    apiPost<{ verified: boolean; status: string }>("/v1/billing/verify-cashfree", {}, token)
+      .then((result) => {
+        setStatus(result.status === "active" ? "Payment confirmed. Your plan is active." : "Mandate received. Cashfree is waiting for bank confirmation.");
+        refreshBilling();
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Could not confirm the Cashfree checkout."))
+      .finally(() => {
+        params.delete("billing");
+        params.delete("provider");
+        const query = params.toString();
+        window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+      });
+  }, [token, refreshBilling]);
 
   const hasActiveBilling = billingCtx && ["active", "past_due"].includes(billingCtx.status);
   const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
@@ -336,7 +356,7 @@ export function AccountPage() {
                   <CreditCard className="h-5 w-5 text-blue-600" /> Centralee subscription
                 </h3>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  India billing uses Razorpay. All other countries use Dodo Payments.
+                  India billing uses Cashfree Payments. All other countries use Dodo Payments.
                 </p>
               </div>
 

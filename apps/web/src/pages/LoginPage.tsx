@@ -81,7 +81,7 @@ export function LoginPage() {
   const [isCheckingEmail, setIsCheckingEmail] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6>(1);
   const [conflictEmail, setConflictEmail] = useState("");
-  const [successIntent, setSuccessIntent] = useState<"login" | "password_help" | "signup" | null>(null);
+  const [successIntent, setSuccessIntent] = useState<"login" | "password_help" | null>(null);
   const [isResendSuccess, setIsResendSuccess] = useState(false);
   const maskTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -129,11 +129,11 @@ export function LoginPage() {
       "gmail.com", "google.com", "googlemail.com",
       "outlook.com", "hotmail.com", "live.com", "msn.com",
       "protonmail.com", "proton.me",
-      "yahoo.com", "icloud.com", "me.com", "mac.com"
+      "yahoo.com", "icloud.com", "me.com", "mac.com", "centralee.com"
     ];
 
     if (!domain || !allowed.includes(domain)) {
-      setMessage("Please use a supported personal email provider (Gmail, Outlook, ProtonMail, Yahoo, iCloud).");
+      setMessage("Please use a supported email provider (Gmail, Outlook, ProtonMail, Yahoo, iCloud, Centralee).");
       return;
     }
 
@@ -169,7 +169,7 @@ export function LoginPage() {
     }
   }
 
-  async function handleEmailLink(intent: "login" | "password_help" | "signup") {
+  async function handleEmailLink(intent: "login" | "password_help") {
     try {
       setMessage("");
       setIsSubmitting(true);
@@ -202,10 +202,6 @@ export function LoginPage() {
     password_help: {
       title: "Password reset link sent",
       description: "Use the secure reset link we sent to"
-    },
-    signup: {
-      title: "Signup link sent",
-      description: "Use the secure workspace link we sent to"
     }
   }[successIntent || "login"];
 
@@ -322,9 +318,8 @@ export function LoginPage() {
                       Edit
                     </button>
                   </div>
-                  <button className={authPrimaryActionClassName} disabled={isSubmitting} onClick={() => handleEmailLink("signup")} type="button">
-                    {isSubmitting ? <AuthSpinner /> : null}
-                    {isSubmitting ? "Sending…" : "Send signup link"}
+                  <button className={authPrimaryActionClassName} onClick={() => navigate("/signup")} type="button">
+                    Review policies and sign up
                   </button>
                 </>
               )}

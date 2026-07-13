@@ -32,8 +32,10 @@ export function Footer() {
             <a className="transition-colors hover:text-foreground" href="/about/">About</a>
             <a className="transition-colors hover:text-foreground" href="/founder/">Founder</a>
             <a className="transition-colors hover:text-foreground" href="/contact/">Contact</a>
-            <a className="transition-colors hover:text-foreground" href="/privacy">Privacy</a>
-            <a className="transition-colors hover:text-foreground" href="/terms">Terms</a>
+            <a className="transition-colors hover:text-foreground" href="/privacy/">Privacy Policy</a>
+            <a className="transition-colors hover:text-foreground" href="/terms/">Terms and Conditions</a>
+            <a className="transition-colors hover:text-foreground" href="/shipping/">Shipping Policy</a>
+            <a className="transition-colors hover:text-foreground" href="/cancellation-and-refunds/">Cancellation and Refunds</a>
             <a className="transition-colors hover:text-foreground" href="/security">Security</a>
             <a className="transition-colors hover:text-foreground" href="mailto:support@centralee.com">Contact</a>
           </nav>

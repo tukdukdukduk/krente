@@ -1,10 +1,11 @@
-import type { AuthEmailIntent } from "@centralee/shared";
+import { PRIVACY_VERSION, TERMS_VERSION, type AuthEmailIntent } from "@centralee/shared";
 import {
   GoogleAuthProvider,
   isSignInWithEmailLink,
   signInWithEmailAndPassword,
   signInWithEmailLink,
   signInWithPopup,
+  signOut,
   updatePassword,
   fetchSignInMethodsForEmail,
   linkWithPopup,
@@ -20,14 +21,40 @@ export function signInWithGoogle() {
   return signInWithPopup(firebaseAuth, new GoogleAuthProvider());
 }
 
+export async function signUpWithGoogleAndConsent() {
+  const credential = await signInWithGoogle();
+
+  try {
+    const token = await credential.user.getIdToken();
+    await apiPost<{ recorded: true }>("/v1/auth/policy-consent", {
+      termsAccepted: true,
+      privacyAccepted: true,
+      termsVersion: TERMS_VERSION,
+      privacyVersion: PRIVACY_VERSION
+    }, token);
+    return credential;
+  } catch (error) {
+    await signOut(firebaseAuth);
+    throw error;
+  }
+}
+
 export function signInWithPassword(email: string, password: string) {
   return signInWithEmailAndPassword(firebaseAuth, email, password);
 }
 
-export async function requestAuthEmailLink(rawEmail: string, intent: AuthEmailIntent) {
+export async function requestAuthEmailLink(rawEmail: string, intent: AuthEmailIntent, acceptedPolicies = false) {
   const email = rawEmail.trim();
   localStorage.setItem(storedEmailKey, email);
-  await apiPost<{ sent: true }>("/v1/auth/email-link", { email, intent });
+  const consent = intent === "signup" && acceptedPolicies
+    ? {
+        termsAccepted: true,
+        privacyAccepted: true,
+        termsVersion: TERMS_VERSION,
+        privacyVersion: PRIVACY_VERSION
+      }
+    : {};
+  await apiPost<{ sent: true }>("/v1/auth/email-link", { email, intent, ...consent });
 }
 
 export function completeEmailLinkSignIn(url: string) {

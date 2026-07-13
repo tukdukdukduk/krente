@@ -219,7 +219,7 @@ function FoundersBanner() {
   return (
     <a className="founders-banner" href={`${appLinks.app}pricing?plan=founder`}>
       <strong>Founders Edition is live</strong>
-      <span>{remaining === null ? "50 numbered seats" : `${remaining} of 50 seats remaining`} · Lifetime access for {founderPrice}{pricing?.currency === "USD" && " · 60% off"} — or a full refund if we don’t deliver.</span>
+      <span>{remaining === null ? "50 numbered seats" : `${remaining} of 50 seats remaining`} · Lifetime access for {founderPrice}{pricing?.currency === "USD" && " · 60% off"}.</span>
       <ArrowRight aria-hidden="true" />
     </a>
   );
@@ -524,7 +524,7 @@ function Pricing() {
             <li><Check />Custom branding, advanced reports, and 1,000 monthly client emails</li>
             <li><Check />Founder channel, priority setup, and a numbered permanent seat</li>
           </ul>
-          <small>One solo workspace. Fair-use email and storage limits apply. Team seats and future standalone products are separate. If we don’t deliver the product promised here, you’ll receive a full refund.</small>
+          <small>One solo workspace. Fair-use email and storage limits apply. Team seats and future standalone products are separate. One-time purchase; non-refundable.</small>
           {founderSeatsRemaining === 0
             ? <span className="founders-sold-out">Founder seats are fully claimed</span>
             : <a href={`${appLinks.app}pricing?plan=founder`}>Know more <ArrowRight /></a>}
@@ -557,7 +557,7 @@ function Pricing() {
             <p className="plan-descriptor">{plan.descriptor}</p>
             <div className="plan-price"><strong>{billingInterval === "annual" ? international ? plan.annualUsdPrice : plan.annualPrice : international ? plan.usdPrice : plan.price}</strong><span>/ month</span></div>
             {plan.name !== "Free" && !plan.upcoming && billingInterval === "annual" && <small className="plan-yearly-saving"><strong>Save 17%</strong><span>{international ? plan.annualUsdTotal : plan.annualTotal} billed yearly · two months free</span></small>}
-            {plan.name !== "Free" && !plan.upcoming && billingInterval === "monthly" && <small className="plan-monthly-note">Flexible monthly billing · cancel anytime</small>}
+            {plan.name !== "Free" && !plan.upcoming && billingInterval === "monthly" && <small className="plan-monthly-note">Cancel before renewal · keep access through the paid period</small>}
             <p className="plan-description">{plan.description}</p>
             <ul>
               {plan.features.map((feature) => <li key={feature}><Check />{feature}</li>)}
@@ -601,7 +601,7 @@ function Footer() {
     <footer className="site-footer">
       <a className="brand" href="#top"><Mark /><span>Centralee</span></a>
       <p>The operating system for independent work.</p>
-      <nav aria-label="Footer links"><a href="/product/">Product</a><a href={`${appLinks.app}pricing`}>Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+      <nav aria-label="Footer links"><a href="/product/">Product</a><a href={`${appLinks.app}pricing`}>Pricing</a><a href="/terms/">Terms</a><a href="/privacy/">Privacy</a><a href="/shipping/">Shipping</a><a href="/cancellation-and-refunds/">Cancellation &amp; refunds</a><a href="/contact/">Contact</a></nav>
       <span>© {new Date().getFullYear()} Centralee</span>
     </footer>
   );

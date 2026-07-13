@@ -75,9 +75,33 @@ export const usernameSchema = z
 export const authEmailIntentSchema = z.enum(["signup", "login", "password_help", "welcome"]);
 export type AuthEmailIntent = z.infer<typeof authEmailIntentSchema>;
 
+export const TERMS_VERSION = "2026-07-13";
+export const PRIVACY_VERSION = "2026-07-13";
+
+export const policyConsentSchema = z.object({
+  termsAccepted: z.literal(true),
+  privacyAccepted: z.literal(true),
+  termsVersion: z.literal(TERMS_VERSION),
+  privacyVersion: z.literal(PRIVACY_VERSION)
+});
+
 export const authEmailLinkRequestSchema = z.object({
   email: z.string().trim().email(),
-  intent: authEmailIntentSchema
+  intent: authEmailIntentSchema,
+  termsAccepted: z.literal(true).optional(),
+  privacyAccepted: z.literal(true).optional(),
+  termsVersion: z.literal(TERMS_VERSION).optional(),
+  privacyVersion: z.literal(PRIVACY_VERSION).optional()
+}).superRefine((value, context) => {
+  if (value.intent !== "signup") return;
+
+  const consent = policyConsentSchema.safeParse(value);
+  if (!consent.success) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Terms and Privacy Policy acceptance is required for signup."
+    });
+  }
 });
 
 export const onboardingProfileSchema = z.object({

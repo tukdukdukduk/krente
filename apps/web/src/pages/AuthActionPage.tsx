@@ -270,6 +270,10 @@ export function AuthActionPage() {
         navigate("/login");
         return;
       }
+      if (intent === "signup") {
+        navigate("/signup");
+        return;
+      }
 
       setIsResending(true);
       try {

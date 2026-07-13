@@ -1,6 +1,6 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { fetchAuthMethods, requestAuthEmailLink, signInWithGoogle } from "../auth/authActions";
+import { fetchAuthMethods, requestAuthEmailLink, signUpWithGoogleAndConsent } from "../auth/authActions";
 import { useAuth } from "../auth/AuthProvider";
 import {
   AuthLayout,
@@ -53,12 +53,18 @@ export function SignupPage() {
   const [conflictEmail, setConflictEmail] = useState("");
   const [successIntent, setSuccessIntent] = useState<"login" | "signup" | null>(null);
   const [isResendSuccess, setIsResendSuccess] = useState(false);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
 
   async function handleGoogle() {
+    if (!acceptedPolicies) {
+      setMessage("Accept the Terms and Conditions and Privacy Policy to create your account.");
+      return;
+    }
+
     try {
       setMessage("");
       setIsSubmitting(true);
-      await signInWithGoogle();
+      await signUpWithGoogleAndConsent();
       const session = await refreshSession();
       navigate(session?.nextRoute ?? "/onboarding/profile", { replace: true });
     } catch (error: any) {
@@ -75,6 +81,10 @@ export function SignupPage() {
 
   async function handleEmailSignup(event: FormEvent) {
     event.preventDefault();
+    if (!acceptedPolicies) {
+      setMessage("Accept the Terms and Conditions and Privacy Policy to create your account.");
+      return;
+    }
     if (!email || !email.includes("@")) return;
 
     const domain = email.split("@")[1]?.toLowerCase();
@@ -82,11 +92,11 @@ export function SignupPage() {
       "gmail.com", "google.com", "googlemail.com",
       "outlook.com", "hotmail.com", "live.com", "msn.com",
       "protonmail.com", "proton.me",
-      "yahoo.com", "icloud.com", "me.com", "mac.com"
+      "yahoo.com", "icloud.com", "me.com", "mac.com", "centralee.com"
     ];
 
     if (!domain || !allowed.includes(domain)) {
-      setMessage("Please use a supported personal email provider (Gmail, Outlook, ProtonMail, Yahoo, iCloud).");
+      setMessage("Please use a supported email provider (Gmail, Outlook, ProtonMail, Yahoo, iCloud, Centralee).");
       return;
     }
 
@@ -105,7 +115,7 @@ export function SignupPage() {
       } else {
         setEmailExists(false);
         setIsSubmitting(true);
-        await requestAuthEmailLink(email, "signup");
+        await requestAuthEmailLink(email, "signup", true);
         if (step === 2) {
           setIsResendSuccess(true);
           setTimeout(() => setIsResendSuccess(false), 3000);
@@ -167,7 +177,25 @@ export function SignupPage() {
         {step === 1 && !emailExists ? (
           <div className={authStateTransitionClassName}>
             <AuthHeading title="Create your workspace" description="Start with Google or use a supported personal email address." />
-            <button className={`${authSecondaryActionClassName} mt-7`} disabled={isSubmitting} onClick={handleGoogle} type="button">
+            <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm leading-5 text-muted-foreground">
+              <input
+                checked={acceptedPolicies}
+                className="mt-0.5 size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/20"
+                onChange={(event) => {
+                  setAcceptedPolicies(event.target.checked);
+                  setMessage("");
+                }}
+                required
+                type="checkbox"
+              />
+              <span>
+                I have read and agree to the{" "}
+                <a className="font-semibold text-foreground underline underline-offset-2" href="https://centralee.com/terms/" rel="noreferrer" target="_blank">Terms and Conditions</a>
+                {" "}and{" "}
+                <a className="font-semibold text-foreground underline underline-offset-2" href="https://centralee.com/privacy/" rel="noreferrer" target="_blank">Privacy Policy</a>.
+              </span>
+            </label>
+            <button className={`${authSecondaryActionClassName} mt-4`} disabled={isSubmitting || !acceptedPolicies} onClick={handleGoogle} type="button">
               {isSubmitting ? <AuthSpinner /> : <GoogleIcon />}
               {isSubmitting ? "Connecting…" : "Continue with Google"}
             </button>
@@ -196,7 +224,7 @@ export function SignupPage() {
                   value={email}
                 />
               </div>
-              <button className={authPrimaryActionClassName} disabled={isCheckingEmail || isSubmitting} type="submit">
+              <button className={authPrimaryActionClassName} disabled={isCheckingEmail || isSubmitting || !acceptedPolicies} type="submit">
                 {isCheckingEmail ? <AuthSpinner /> : null}
                 {isCheckingEmail ? "Checking account…" : isSubmitting ? "Sending…" : "Continue with email"}
               </button>

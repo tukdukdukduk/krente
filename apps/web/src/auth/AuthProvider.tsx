@@ -42,7 +42,7 @@ const AuthContext = createContext<AuthContextValue>({
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [bootstrapSnapshot] = useState(() => loadStoredSessionSnapshot());
-  const [isLoading, setIsLoading] = useState(() => bootstrapSnapshot === null);
+  const [isLoading, setIsLoading] = useState(true);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(bootstrapSnapshot?.token ?? null);
   const [session, setSession] = useState<AuthSession | null>(bootstrapSnapshot?.session ?? null);
@@ -66,9 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const idToken = await currentUser.getIdToken(forceRefresh);
-    setToken(idToken);
-
     const nextSession = await apiGet<AuthSession>("/v1/auth/session", idToken);
+    setToken(idToken);
     setSession(nextSession);
     saveStoredSessionSnapshot({
       token: idToken,
@@ -99,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      setIsLoading(true);
       // Enforce 10-day inactivity rule
       if (isSessionExpired()) {
         console.info("[auth] Session expired due to 10 days of inactivity — signing out.");

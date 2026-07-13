@@ -6,7 +6,7 @@ function context(plan: WorkspaceBillingContext["plan"], usage: Partial<Pick<Work
     workspaceId: "workspace_test",
     plan,
     status: plan === "free" ? "free" : "active",
-    provider: plan === "free" ? null : "razorpay",
+    provider: plan === "free" ? null : "cashfree",
     interval: plan === "founder" ? "lifetime" : plan === "free" ? null : "monthly",
     billingCountry: "IN",
     entitlements: planEntitlements[plan],

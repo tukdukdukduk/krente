@@ -41,7 +41,7 @@ export function canUse(plan: PlanId, feature: keyof PlanEntitlements) {
 // Shared billing context type (returned by GET /v1/billing/context)
 // ---------------------------------------------------------------------------
 
-export type BillingProvider = "razorpay" | "dodo";
+export type BillingProvider = "cashfree" | "dodo";
 export type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
 export type BillingInterval = "monthly" | "annual" | "lifetime";
 

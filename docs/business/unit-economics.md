@@ -59,7 +59,7 @@ Variable costs:
 
 Pass-through costs:
 
-- Stripe/Razorpay invoice payment processing fees
+- Cashfree/Dodo invoice payment processing fees
 - client payment method fees
 - bank transfer fees
 
