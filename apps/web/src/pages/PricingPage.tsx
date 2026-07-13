@@ -3,7 +3,7 @@ import { Check, CreditCard, ArrowLeft } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { useBilling } from "../billing/BillingProvider";
-import { checkoutPlans, formatPlanPrice, paidPlanIds, planPrice, type CheckoutPlanId } from "../billing/pricing";
+import { checkoutPlans, formatPlanPrice, originalPlanPrice, paidPlanIds, planDiscountPercent, planPrice, type CheckoutPlanId } from "../billing/pricing";
 import { apiPost } from "../lib/apiClient";
 import { Button } from "../components/ui/button";
 
@@ -25,6 +25,8 @@ export function PricingPage() {
   const price = planPrice(plan, country, interval);
   const effectiveMonthlyPrice = interval === "annual" && plan !== "founder" ? price / 12 : price;
   const selectedPlan = checkoutPlans[plan];
+  const originalPrice = originalPlanPrice(plan, country, interval);
+  const discountPercent = planDiscountPercent(plan, country, interval);
 
   useEffect(() => {
     const apiBase = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:8787" : "https://apifreelancer.centralee.com");
@@ -97,7 +99,7 @@ export function PricingPage() {
           <div className="w-full rounded-xl bg-[#0b3429] p-1.5 sm:w-[25rem]" role="tablist" aria-label="Billing interval">
             {(["monthly", "annual"] as const).map((value) => (
               <button key={value} type="button" role="tab" aria-selected={interval === value} onClick={() => setInterval(value)} className={`w-1/2 rounded-lg px-4 py-3 text-sm font-bold transition-colors ${interval === value ? "bg-[#fffef8] text-[#10231d]" : "text-[#c7ddd3] hover:bg-white/10"}`}>
-                {value === "monthly" ? "Monthly" : "Yearly · 2 months free"}
+                {value === "monthly" ? "Monthly" : "Yearly · 17% off"}
               </button>
             ))}
           </div>
@@ -114,6 +116,7 @@ export function PricingPage() {
                   const current = billingCtx?.plan === planId && activeBilling;
                   const total = planPrice(planId, country, interval);
                   const monthly = interval === "annual" ? total / 12 : total;
+                  const discount = planDiscountPercent(planId, country, interval);
                   return (
                     <button key={planId} type="button" onClick={() => setPlan(planId)} aria-pressed={selected} className={`group flex w-full items-center justify-between gap-4 px-5 py-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${selected ? "bg-primary/[0.07]" : "hover:bg-muted/45"}`}>
                       <span>
@@ -124,6 +127,7 @@ export function PricingPage() {
                       <span className="shrink-0 text-right">
                         <span className="block font-mono text-lg font-bold text-foreground">{formatPlanPrice(monthly, country, country === "IN" ? 0 : 2)}</span>
                         <span className="text-xs text-muted-foreground">per month</span>
+                        {discount > 0 && <span className="mt-1 block text-xs font-semibold text-primary">{discount}% off yearly</span>}
                       </span>
                     </button>
                   );
@@ -134,7 +138,7 @@ export function PricingPage() {
             <button type="button" onClick={() => setPlan("founder")} aria-pressed={plan === "founder"} className={`w-full rounded-xl border p-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${plan === "founder" ? "border-primary bg-primary/[0.07]" : "border-border bg-card hover:bg-muted/45"}`}>
               <span className="text-xs font-semibold text-primary">Founder Edition</span>
               <span className="mt-1 block text-base font-bold text-foreground">Pro for life</span>
-              <span className="mt-1 block text-xs leading-5 text-muted-foreground">One payment of {formatPlanPrice(planPrice("founder", country), country)}. No renewal.</span>
+              <span className="mt-1 block text-xs leading-5 text-muted-foreground">{country !== "IN" && <><s>{formatPlanPrice(originalPlanPrice("founder", country) ?? 0, country)}</s> · </>}One payment of {formatPlanPrice(planPrice("founder", country), country)}{country !== "IN" && " · 60% off"}. No renewal.</span>
             </button>
           </aside>
 
@@ -148,7 +152,7 @@ export function PricingPage() {
               <div className="shrink-0 sm:text-right">
                 <p className="font-mono text-3xl font-bold text-white">{formatPlanPrice(effectiveMonthlyPrice, country, country === "IN" ? 0 : 2)}</p>
                 <p className="mt-1 text-xs text-[#a8d9bf]">{plan === "founder" ? "one time" : "per month"}</p>
-                {plan !== "founder" && interval === "annual" && <p className="mt-2 text-xs font-semibold text-[#d8f06f]">{formatPlanPrice(price, country)} billed yearly</p>}
+                {discountPercent > 0 && originalPrice && <p className="mt-2 text-xs font-semibold text-[#d8f06f]"><s>{formatPlanPrice(originalPrice, country)}</s> · {formatPlanPrice(price, country)} now · {discountPercent}% off</p>}
               </div>
             </div>
 

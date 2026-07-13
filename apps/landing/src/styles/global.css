@@ -253,6 +253,8 @@ p { text-wrap: pretty; }
 .plan-price strong { font-size: clamp(2.5rem, 3.7vw, 4rem); line-height: .85; letter-spacing: -.055em; }
 .plan-price span { color: #617069; font-size: .62rem; }
 .is-featured .plan-price span { color: var(--mint); }
+.plan-yearly-saving { display: block; margin-top: .65rem; color: var(--forest-2); font-size: .62rem; font-weight: 750; }
+.is-featured .plan-yearly-saving { color: var(--lime); }
 .plan-description { min-height: 6.6rem; margin-top: 1.5rem; color: #51655d; font-size: .76rem; line-height: 1.55; }
 .is-featured .plan-description { color: rgba(255,255,255,.7); }
 .pricing-grid ul { margin: 0 0 2rem; padding: 1.3rem 0 0; display: grid; gap: .8rem; border-top: 1px solid rgba(16,35,29,.15); list-style: none; }

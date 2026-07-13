@@ -188,11 +188,11 @@ function Header() {
 function FoundersBanner() {
   const remaining = useFounderAvailability();
   const pricing = usePricingContext();
-  const founderPrice = pricing?.currency === "USD" ? "$100" : "₹8,000";
+  const founderPrice = pricing?.currency === "USD" ? "$88" : "₹8,000";
   return (
     <a className="founders-banner" href={`${appLinks.app}pricing?plan=founder`}>
       <strong>Founders Edition is live</strong>
-      <span>{remaining === null ? "50 numbered seats" : `${remaining} of 50 seats remaining`} · Lifetime access for {founderPrice} — or a full refund if we don’t deliver.</span>
+      <span>{remaining === null ? "50 numbered seats" : `${remaining} of 50 seats remaining`} · Lifetime access for {founderPrice}{pricing?.currency === "USD" && " · 60% off"} — or a full refund if we don’t deliver.</span>
       <ArrowRight aria-hidden="true" />
     </a>
   );
@@ -415,7 +415,7 @@ function Pricing() {
   const founderSeatsRemaining = useFounderAvailability();
   const pricing = usePricingContext();
   const international = pricing?.currency === "USD";
-  const founderPrice = international ? "$100" : "₹8,000";
+  const founderPrice = international ? "$88" : "₹8,000";
   return (
     <section id="pricing" className="pricing-section">
       <div className="founders-offer">
@@ -424,7 +424,7 @@ function Pricing() {
           <h2>Build Centralee with us. Keep it for life.</h2>
         </div>
         <div>
-          <p><strong>{founderPrice} once.</strong> Lifetime access for our first 50 founding members.</p>
+          <p>{international && <><s>$220</s> · </>}<strong>{founderPrice} once.</strong>{international && " 60% off."} Lifetime access for our first 50 founding members.</p>
           <ul className="founders-includes">
             <li><Check />Every Pro feature, now and as the solo product grows</li>
             <li><Check />All reminders, recurring invoices, and workflow automations</li>
@@ -459,6 +459,7 @@ function Pricing() {
             </div>
             <p className="plan-descriptor">{plan.descriptor}</p>
             <div className="plan-price"><strong>{international ? plan.usdPrice : plan.price}</strong><span>/ month</span></div>
+            {plan.name !== "Free" && !plan.upcoming && <small className="plan-yearly-saving">Save 17% with yearly billing</small>}
             <p className="plan-description">{plan.description}</p>
             <ul>
               {plan.features.map((feature) => <li key={feature}><Check />{feature}</li>)}

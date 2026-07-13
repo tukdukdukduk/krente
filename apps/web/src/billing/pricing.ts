@@ -2,6 +2,8 @@ export const paidPlanIds = ["basic", "operational", "pro"] as const;
 export type PaidPlanId = (typeof paidPlanIds)[number];
 export type CheckoutPlanId = PaidPlanId | "founder";
 
+export const annualDiscountPercent = 17;
+
 type PlanDetails = {
   label: string;
   indiaMonthlyPrice: number;
@@ -24,7 +26,7 @@ export const checkoutPlans: Record<CheckoutPlanId, PlanDetails> = {
     features: ["Unlimited active clients", "Unlimited proposals, contracts, and invoices", "Lead pipeline and CRM", "Digital signatures and client portals", "Meeting scheduling and reminders", "Proposal, contract, and invoice follow-ups", "Recurring invoice automation", "Standard and advanced workflow recipes", "Custom client-facing branding", "Advanced operating reports", "1,000 client emails each month", "Priority setup and support"]
   },
   founder: {
-    label: "Founder Edition", indiaMonthlyPrice: 8000, internationalMonthlyPrice: 100, summary: "Every Pro feature, for one lifetime payment.",
+    label: "Founder Edition", indiaMonthlyPrice: 8000, internationalMonthlyPrice: 88, summary: "Every Pro feature, for one lifetime payment.",
     features: ["Everything in Pro", "Lifetime access for one solo workspace", "A numbered founder seat", "Founder priority setup and support"]
   }
 };
@@ -32,6 +34,16 @@ export const checkoutPlans: Record<CheckoutPlanId, PlanDetails> = {
 export function planPrice(plan: CheckoutPlanId, country: string, interval: "monthly" | "annual" = "monthly") {
   const monthly = country === "IN" ? checkoutPlans[plan].indiaMonthlyPrice : checkoutPlans[plan].internationalMonthlyPrice;
   return interval === "annual" && plan !== "founder" ? monthly * 10 : monthly;
+}
+
+export function originalPlanPrice(plan: CheckoutPlanId, country: string, interval: "monthly" | "annual" = "monthly") {
+  if (plan === "founder" && country !== "IN") return 220;
+  return interval === "annual" && plan !== "founder" ? planPrice(plan, country, "monthly") * 12 : undefined;
+}
+
+export function planDiscountPercent(plan: CheckoutPlanId, country: string, interval: "monthly" | "annual" = "monthly") {
+  const original = originalPlanPrice(plan, country, interval);
+  return original ? Math.round((1 - planPrice(plan, country, interval) / original) * 100) : 0;
 }
 
 export function formatPlanPrice(amount: number, country: string, maximumFractionDigits = 0) {
