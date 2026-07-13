@@ -51,7 +51,11 @@ export function UpgradeDialog() {
   const requestedLabel = upgradeTarget?.featureLabel ?? upgradeTarget?.resourceLabel ?? "this feature";
 
   async function checkout(plan: CheckoutPlanId) {
-    if (!token || !country) return;
+    if (!token) {
+      window.location.assign(`/signup?plan=${plan}`);
+      return;
+    }
+    if (!country) return;
     setError("");
     setMessage("");
     setSubmittingPlan(plan);
