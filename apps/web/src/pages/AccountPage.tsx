@@ -50,7 +50,7 @@ export function AccountPage() {
   const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
 
   useEffect(() => {
-    const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8787";
+    const apiBase = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:8787" : "https://apifreelancer.centralee.com");
     fetch(`${apiBase}/v1/public/billing/pricing-context`)
       .then((response) => response.ok ? response.json() : Promise.reject())
       .then((value: { country?: string }) => value.country?.length === 2 && setBillingCountry(value.country))
