@@ -201,7 +201,7 @@ function Header() {
       <nav className={open ? "nav-links is-open" : "nav-links"} aria-label="Primary navigation">
         <a href="#system" onClick={() => setOpen(false)}>The system</a>
         <a href="#flow" onClick={() => setOpen(false)}>The flow</a>
-        <a href={`${appLinks.app}pricing`} onClick={() => setOpen(false)}>Pricing</a>
+        <a href="https://centralee.com/#pricing" onClick={() => setOpen(false)}>Pricing</a>
         <a href={appLinks.login}>Log in</a>
         <a className="nav-cta" href={appLinks.signup}>Enter Centralee <ArrowRight /></a>
       </nav>
@@ -510,7 +510,7 @@ function Pricing() {
   const [billingInterval, setBillingInterval] = useState<"monthly" | "annual">("annual");
   const founderPrice = international ? "$88" : "₹8,000";
   return (
-    <section id="pricing" className="pricing-section">
+    <section className="pricing-section">
       <div className="founders-offer">
         <div>
           <span>Founders Edition · {founderSeatsRemaining === null ? "50 seats only" : `${founderSeatsRemaining} seats remaining`}</span>
@@ -531,7 +531,7 @@ function Pricing() {
         </div>
       </div>
 
-      <header className="pricing-heading">
+      <header id="pricing" className="pricing-heading">
         <div>
           <span>Five ways to begin</span>
           <h2>Pay for the<br />operation you run.</h2>
