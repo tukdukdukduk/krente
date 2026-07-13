@@ -445,7 +445,7 @@ function Pricing() {
         </div>
         <div>
           <p>Start with the connected core. Move up when client volume, repeatable workflows, or a team make the system more valuable.</p>
-          <small>{international ? "International pricing in USD" : "Founding monthly pricing for India"} · taxes may apply · plan limits will be refined with early customers.</small>
+          <small>{international ? "International pricing in USD · taxes included" : "Founding monthly pricing for India · taxes may apply"} · plan limits will be refined with early customers.</small>
         </div>
       </header>
 

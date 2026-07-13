@@ -85,7 +85,7 @@ export function PricingPage() {
       <div className="mx-auto max-w-6xl">
         <div className="flex items-center justify-between gap-4">
           <Link to={token ? "/settings/account" : "/login"} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />{token ? "Back to account" : "Log in"}</Link>
-          <p className="text-xs text-muted-foreground">Prices shown in {country === "IN" ? "INR" : "USD"}</p>
+          <p className="text-xs text-muted-foreground">Prices shown in {country === "IN" ? "INR" : "USD"}{country !== "IN" && " · Taxes included"}</p>
         </div>
 
         <header className="mt-8 grid gap-7 border-b border-border pb-8 lg:grid-cols-[1fr_auto] lg:items-end">
@@ -162,7 +162,7 @@ export function PricingPage() {
             <div className="mt-auto flex flex-col gap-4 border-t border-[#315248] pt-6 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-sm font-bold text-white">{plan === "founder" ? `${formatPlanPrice(price, country)} once` : interval === "annual" ? `${formatPlanPrice(price, country)} per year` : `${formatPlanPrice(price, country)} per month`}</p>
-                <p className="mt-1 text-xs text-[#a8d9bf]">{plan === "founder" ? "Lifetime access for one solo workspace." : interval === "annual" ? "Two months free, billed once yearly." : "Change or cancel from your account."}</p>
+                <p className="mt-1 text-xs text-[#a8d9bf]">{plan === "founder" ? "Lifetime access for one solo workspace." : interval === "annual" ? "Two months free, billed once yearly." : "Change or cancel from your account."}{country !== "IN" && " Taxes included."}</p>
               </div>
               {token ? <Button type="button" className="shrink-0" disabled={isSubmitting || country === "OTHER" || (activeBilling && billingCtx?.plan === plan)} onClick={startCheckout} isLoading={isSubmitting}>{!isSubmitting && <CreditCard className="h-4 w-4" />}{activeBilling && plan !== "founder" ? "Change plan" : plan === "founder" ? "Choose Founder" : `Choose ${selectedPlan.label}`}</Button> : <Button asChild className="shrink-0"><Link to={`/signup?plan=${plan}`}>Create a workspace</Link></Button>}
             </div>
