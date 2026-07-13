@@ -1,5 +1,6 @@
 import type { AuthSession } from "@centralee/shared";
-import { FormEvent, useState, useRef, useCallback, useEffect } from "react";
+import { FormEvent, useState, useRef, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
@@ -21,13 +22,6 @@ const genderOptions = [
   { value: "prefer_not_to_say", label: "Rather not say" },
 ];
 
-const checkoutPlans = {
-  basic: { label: "Basic", indiaPrice: "₹499", internationalPrice: "$7", summary: "For a tidy client pipeline", features: "10 clients · 50 client emails" },
-  operational: { label: "Operational", indiaPrice: "₹999", internationalPrice: "$15", summary: "For a business in motion", features: "Unlimited clients · automations · 250 emails" },
-  pro: { label: "Pro", indiaPrice: "₹1,999", internationalPrice: "$29", summary: "For a polished client experience", features: "Custom branding · advanced reports · 1,000 emails" },
-  founder: { label: "Founder Edition", indiaPrice: "₹8,000", internationalPrice: "$100", summary: "Everything in Pro, for life", features: "One payment · lifetime access" }
-} as const;
-
 export function AccountPage() {
   const { session, token, refreshSession, firebaseUser } = useAuth();
   
@@ -45,81 +39,11 @@ export function AccountPage() {
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const { context: billingCtx, refreshBilling } = useBilling();
-  const [billingCountry, setBillingCountry] = useState("IN");
-  const [billingPlan, setBillingPlan] = useState<"basic" | "operational" | "pro" | "founder">("operational");
-  const [billingInterval, setBillingInterval] = useState<"monthly" | "annual">("monthly");
-  const [isStartingCheckout, setIsStartingCheckout] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResuming, setIsResuming] = useState(false);
-  const [isChangingPlan, setIsChangingPlan] = useState(false);
 
   const hasActiveBilling = billingCtx && ["active", "past_due"].includes(billingCtx.status);
-  const selectedCheckoutPlan = checkoutPlans[billingPlan];
-  const selectedPlanPrice = billingCountry === "IN" ? selectedCheckoutPlan.indiaPrice : selectedCheckoutPlan.internationalPrice;
-  const checkoutProvider = billingCountry === "IN" ? "Razorpay" : "Dodo Payments";
   const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
-
-  useEffect(() => {
-    const apiBase = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:8787" : "https://apifreelancer.centralee.com");
-    fetch(`${apiBase}/v1/public/billing/pricing-context`)
-      .then((response) => response.ok ? response.json() : Promise.reject())
-      .then((value: { country?: string }) => value.country?.length === 2 && setBillingCountry(value.country))
-      .catch(() => undefined);
-  }, []);
-
-  async function startCheckout() {
-    if (!token) return;
-    setError("");
-    setIsStartingCheckout(true);
-    try {
-      const result = await apiPost<
-        | { provider: "dodo"; checkoutUrl: string }
-        | { provider: "razorpay"; checkout: { keyId: string; name: string; subscriptionId?: string; orderId?: string; amount?: number; currency?: string } }
-      >("/v1/billing/checkout", { billingCountry, plan: billingPlan, interval: billingInterval }, token);
-      if (result.provider === "dodo") {
-        window.location.assign(result.checkoutUrl);
-        return;
-      }
-      if (!(window as any).Razorpay) {
-        await new Promise<void>((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src = "https://checkout.razorpay.com/v1/checkout.js";
-          script.onload = () => resolve();
-          script.onerror = () => reject(new Error("Could not load Razorpay checkout."));
-          document.head.appendChild(script);
-        });
-      }
-      new (window as any).Razorpay({
-        key: result.checkout.keyId,
-        ...(result.checkout.subscriptionId ? { subscription_id: result.checkout.subscriptionId } : {}),
-        ...(result.checkout.orderId ? { order_id: result.checkout.orderId, amount: result.checkout.amount, currency: result.checkout.currency } : {}),
-        name: result.checkout.name,
-        description: billingPlan === "founder" ? "Founders Edition · lifetime" : `${billingPlan} · ${billingInterval}`,
-        prefill: { email: firebaseUser?.email ?? session?.user?.email },
-        theme: { color: "#2563eb" },
-        handler: () => setStatus("Payment received. Your subscription will activate after verification.")
-      }).open();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start checkout.");
-    } finally {
-      setIsStartingCheckout(false);
-    }
-  }
-
-  async function changePlan(plan: "basic" | "operational" | "pro") {
-    if (!token || !billingCtx) return;
-    setError("");
-    setIsChangingPlan(true);
-    try {
-      const result = await apiPost<{ scheduled: boolean }>("/v1/billing/change-plan", { plan, interval: billingInterval }, token);
-      setStatus(result.scheduled ? "Your plan change is scheduled for the next billing cycle." : "Your upgrade is processing. Access updates after provider confirmation.");
-      await refreshBilling();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not change the subscription plan.");
-    } finally {
-      setIsChangingPlan(false);
-    }
-  }
 
   const providers = firebaseUser?.providerData.map(p => p.providerId) || [];
   const googleProvider = firebaseUser?.providerData.find(p => p.providerId === "google.com");
@@ -448,40 +372,13 @@ export function AccountPage() {
                     <UsageMeter label="Client emails" used={billingCtx!.usage.clientEmails} limit={billingCtx!.limits.monthlyClientEmails === 0 ? 0 : billingCtx!.limits.monthlyClientEmails} resetsAt={nextMonthStart()} />
                   </div>
 
-                  {billingCtx!.plan !== "founder" && billingCtx!.plan !== "pro" && (
-                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
-                      <div className="flex flex-wrap items-end justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-bold text-foreground">Upgrade your subscription</p>
-                          <p className="mt-1 text-xs text-muted-foreground">Unlock higher limits and more automation without creating a second subscription.</p>
-                        </div>
-                        <label className="text-xs font-semibold text-foreground">
-                          Billing interval
-                          <select value={billingInterval} onChange={(event) => setBillingInterval(event.target.value as "monthly" | "annual")} className="ml-2 rounded-lg border border-input bg-background px-2 py-1.5 text-xs">
-                            <option value="monthly">Monthly</option>
-                            <option value="annual">Annual</option>
-                          </select>
-                        </label>
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {(["operational", "pro"] as const)
-                          .filter((plan) => billingCtx!.plan === "basic" || plan === "pro")
-                          .map((plan) => {
-                            const india = billingCtx!.billingCountry === "IN";
-                            const price = plan === "operational" ? (india ? "₹999" : "$15") : (india ? "₹1,999" : "$29");
-                            return (
-                              <div key={plan} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3">
-                                <div>
-                                  <p className="text-sm font-bold capitalize text-foreground">{plan}</p>
-                                  <p className="text-xs text-muted-foreground">{price}/month · {plan === "pro" ? "branding, advanced reports, 1,000 emails" : "automations, meetings, 250 emails"}</p>
-                                </div>
-                                <Button type="button" size="sm" disabled={isChangingPlan} onClick={() => changePlan(plan)}>Upgrade</Button>
-                              </div>
-                            );
-                          })}
-                      </div>
+                  <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm font-bold text-foreground">Explore plans and upgrades</p>
+                      <p className="mt-1 text-xs text-muted-foreground">Compare every limit, automation, and client-facing feature before changing your subscription.</p>
                     </div>
-                  )}
+                    <Button asChild type="button" className="shrink-0"><Link to="/pricing">View plans</Link></Button>
+                  </div>
 
                   {/* Cancel / Resume */}
                   {billingCtx!.plan !== "founder" && (
@@ -503,70 +400,12 @@ export function AccountPage() {
                   )}
                 </div>
               ) : (
-                <div className="space-y-5">
-                  <div className="flex flex-col gap-3 border-y border-border/60 py-3 sm:flex-row sm:items-center sm:justify-between">
-                    <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                      Paying from
-                      <select value={billingCountry} onChange={(event) => setBillingCountry(event.target.value)} className="min-w-36 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs font-medium">
-                        <option value="IN">India</option>
-                        <option value="US">United States</option>
-                        <option value="GB">United Kingdom</option>
-                        <option value="CA">Canada</option>
-                        <option value="AU">Australia</option>
-                        <option value="DE">Germany</option>
-                        <option value="SG">Singapore</option>
-                        {!['IN', 'US', 'GB', 'CA', 'AU', 'DE', 'SG', 'OTHER'].includes(billingCountry) && <option value={billingCountry}>Detected country ({billingCountry})</option>}
-                        <option value="OTHER">Other country</option>
-                      </select>
-                    </label>
-                    <p className="text-xs text-muted-foreground">Secure checkout with {checkoutProvider}</p>
-                  </div>
-
+                <div className="flex flex-col gap-4 rounded-xl bg-muted/30 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <div className="mb-3 flex items-baseline justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-bold text-foreground">Choose your plan</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">Upgrade the parts of Centralee that save you time.</p>
-                      </div>
-                      <p className="shrink-0 font-mono text-sm font-bold text-foreground">{selectedPlanPrice}{billingPlan === "founder" ? " once" : "/mo"}</p>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Subscription plan">
-                      {(Object.entries(checkoutPlans) as Array<[typeof billingPlan, typeof checkoutPlans[typeof billingPlan]]>).map(([plan, details]) => (
-                        <label key={plan} className="block cursor-pointer">
-                          <input className="peer sr-only" type="radio" name="billing-plan" value={plan} checked={billingPlan === plan} onChange={() => setBillingPlan(plan)} />
-                          <span className="flex min-h-32 flex-col rounded-xl border border-border bg-background p-4 transition-[background-color,border-color,box-shadow] duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-checked:border-primary peer-checked:bg-primary/[0.06]">
-                            <span className="flex items-start justify-between gap-3">
-                              <span className="text-sm font-bold text-foreground">{details.label}</span>
-                              <span className="font-mono text-sm font-bold text-foreground">{billingCountry === "IN" ? details.indiaPrice : details.internationalPrice}</span>
-                            </span>
-                            <span className="mt-2 text-xs font-medium text-foreground">{details.summary}</span>
-                            <span className="mt-1 text-xs leading-5 text-muted-foreground">{details.features}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
+                    <div className="flex items-center gap-2"><PlanBadge plan="free" size="sm" /><p className="text-sm font-bold text-foreground">You’re on the Free plan</p></div>
+                    <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Start with the connected core, then choose a plan when you need more clients, client emails, automations, or a fully branded experience.</p>
                   </div>
-
-                  <div className="flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                    {billingPlan === "founder" ? (
-                      <p className="text-xs text-muted-foreground">Founder Edition is a one-time purchase with no renewal.</p>
-                    ) : (
-                      <div className="flex items-center gap-2" role="radiogroup" aria-label="Billing interval">
-                        <span className="text-xs font-semibold text-foreground">Billing</span>
-                        {(["monthly", "annual"] as const).map((interval) => (
-                          <label key={interval} className="cursor-pointer">
-                            <input className="peer sr-only" type="radio" name="billing-interval" value={interval} checked={billingInterval === interval} onChange={() => setBillingInterval(interval)} />
-                            <span className="block rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold capitalize text-muted-foreground transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-checked:border-primary peer-checked:bg-primary peer-checked:text-primary-foreground">{interval}</span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                    <Button type="button" onClick={startCheckout} disabled={isStartingCheckout || billingCountry === "OTHER"} isLoading={isStartingCheckout}>
-                      {!isStartingCheckout && <CreditCard className="h-4 w-4" />}
-                      {billingPlan === "founder" ? `Get Founder Edition · ${selectedPlanPrice}` : `Continue to checkout · ${selectedPlanPrice}/mo`}
-                    </Button>
-                  </div>
-                  {billingCountry === "OTHER" && <p className="text-xs text-amber-700">Choose your exact billing country before checkout.</p>}
+                  <Button asChild className="shrink-0"><Link to="/pricing">View plans and upgrade</Link></Button>
                 </div>
               )}
             </div>

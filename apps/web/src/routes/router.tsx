@@ -16,6 +16,7 @@ const ProfileOnboardingPage = lazy(() => import("../pages/onboarding/ProfileOnbo
 const FreelancerTypePage = lazy(() => import("../pages/onboarding/FreelancerTypePage").then((module) => ({ default: module.FreelancerTypePage })));
 const UsernamePage = lazy(() => import("../pages/onboarding/UsernamePage").then((module) => ({ default: module.UsernamePage })));
 const AvatarPage = lazy(() => import("../pages/onboarding/AvatarPage").then((module) => ({ default: module.AvatarPage })));
+const PricingPage = lazy(() => import("../pages/PricingPage").then((module) => ({ default: module.PricingPage })));
 
 function RouteFallback() {
   return (
@@ -78,6 +79,7 @@ export const router = createBrowserRouter([
       { path: "/projects/:username/:projectSlug", element: withSuspense(<PublicProjectPortalPage />) },
       { path: "/proposals/:username/:proposalId/:publicToken", element: withSuspense(<PublicProposalPage />) },
       { path: "/contracts/sign/:signingToken", element: withSuspense(<PublicContractSigningPage />) },
+      { path: "/pricing", element: withSuspense(<PricingPage />) },
 
       // Onboarding — always accessible (auth check lives in the API)
       { path: "/onboarding/profile", element: withSuspense(<ProfileOnboardingPage />) },

@@ -174,7 +174,7 @@ function Header() {
       <nav className={open ? "nav-links is-open" : "nav-links"} aria-label="Primary navigation">
         <a href="#system" onClick={() => setOpen(false)}>The system</a>
         <a href="#flow" onClick={() => setOpen(false)}>The flow</a>
-        <a href="#pricing" onClick={() => setOpen(false)}>Pricing</a>
+        <a href={`${appLinks.app}pricing`} onClick={() => setOpen(false)}>Pricing</a>
         <a href={appLinks.login}>Log in</a>
         <a className="nav-cta" href={appLinks.signup}>Enter Centralee <ArrowRight /></a>
       </nav>
@@ -190,7 +190,7 @@ function FoundersBanner() {
   const pricing = usePricingContext();
   const founderPrice = pricing?.currency === "USD" ? "$100" : "₹8,000";
   return (
-    <a className="founders-banner" href="#pricing">
+    <a className="founders-banner" href={`${appLinks.app}pricing?plan=founder`}>
       <strong>Founders Edition is live</strong>
       <span>{remaining === null ? "50 numbered seats" : `${remaining} of 50 seats remaining`} · Lifetime access for {founderPrice} — or a full refund if we don’t deliver.</span>
       <ArrowRight aria-hidden="true" />
@@ -434,7 +434,7 @@ function Pricing() {
           <small>One solo workspace. Fair-use email and storage limits apply. Team seats and future standalone products are separate. If we don’t deliver the product promised here, you’ll receive a full refund.</small>
           {founderSeatsRemaining === 0
             ? <span className="founders-sold-out">Founder seats are fully claimed</span>
-            : <a href={`${appLinks.signup}?plan=founder`}>Claim a founder seat <ArrowRight /></a>}
+            : <a href={`${appLinks.app}pricing?plan=founder`}>Know more <ArrowRight /></a>}
         </div>
       </div>
 
@@ -463,7 +463,7 @@ function Pricing() {
             <ul>
               {plan.features.map((feature) => <li key={feature}><Check />{feature}</li>)}
             </ul>
-            <a href={appLinks.signup}>{plan.action}<ArrowRight /></a>
+            <a href={`${appLinks.app}pricing?plan=${plan.name.toLowerCase()}`}>Know more <ArrowRight /></a>
           </article>
         ))}
       </div>
@@ -502,7 +502,7 @@ function Footer() {
     <footer className="site-footer">
       <a className="brand" href="#top"><Mark /><span>Centralee</span></a>
       <p>The operating system for independent work.</p>
-      <nav aria-label="Footer links"><a href="/product/">Product</a><a href="/pricing/">Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
+      <nav aria-label="Footer links"><a href="/product/">Product</a><a href={`${appLinks.app}pricing`}>Pricing</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
       <span>© {new Date().getFullYear()} Centralee</span>
     </footer>
   );

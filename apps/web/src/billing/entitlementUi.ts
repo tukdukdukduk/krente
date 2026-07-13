@@ -40,8 +40,8 @@ export function featureLabel(feature: keyof BillingContextResponse["entitlements
 }
 
 export function upgradeUrl(feature?: string, resource?: string): string {
-  const params = new URLSearchParams({ section: "billing" });
+  const params = new URLSearchParams();
   if (feature) params.set("feature", feature);
   if (resource) params.set("resource", resource);
-  return `/settings/account?${params.toString()}`;
+  return `/pricing${params.size ? `?${params.toString()}` : ""}`;
 }
