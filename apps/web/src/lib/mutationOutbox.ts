@@ -2,6 +2,10 @@ import { getIdbItem, setIdbItem } from "./idbStorage";
 
 const OUTBOX_KEY = "centralee.mutation-outbox.v1";
 
+export function isReplayableMutation(path: string) {
+  return !path.startsWith("/v1/billing/");
+}
+
 export type MutationOutboxRecord = {
   id: string;
   method: "POST" | "PATCH" | "DELETE";

@@ -5,6 +5,7 @@ import { clearWorkspaceSnapshots } from "./workspaceSnapshots";
 import {
   completeQueuedMutation,
   incrementQueuedMutation,
+  isReplayableMutation,
   listQueuedMutations,
   queueMutation,
   type MutationOutboxRecord
@@ -173,7 +174,8 @@ async function performPost<T>(path: string, body: unknown, token?: string): Prom
   const requestKey = idempotencyKey();
   let activeToken = await getValidToken(token);
   const record = outboxRecord("POST", path, body, requestKey, Boolean(activeToken));
-  const queued = queueMutation(record);
+  const replayable = isReplayableMutation(path);
+  const queued = replayable ? queueMutation(record) : Promise.resolve();
   const initialRequest = fetch(`${apiBaseUrl}${path}`, {
     method: "POST",
     headers: {
@@ -205,7 +207,7 @@ async function performPost<T>(path: string, body: unknown, token?: string): Prom
     }
   }
 
-  return finalizeMutation<T>(response, record, activeToken);
+  return replayable ? finalizeMutation<T>(response, record, activeToken) : parseResponse<T>(response);
 }
 
 export function apiPost<T>(path: string, body: unknown, token?: string): Promise<T> {
@@ -299,6 +301,10 @@ export async function replayMutationOutbox(token?: string) {
   let syncedAny = false;
   try {
     for (const record of await listQueuedMutations()) {
+      if (!isReplayableMutation(record.path)) {
+        await completeQueuedMutation(record.id);
+        continue;
+      }
       let activeToken = record.authenticated ? await getValidToken(token) : undefined;
       if (record.authenticated && !activeToken) continue;
       try {
