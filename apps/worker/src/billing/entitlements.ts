@@ -59,6 +59,16 @@ function upgradePath(feature: string) {
 
 export type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
 
+export function billingStatusAtPeriodEnd(status: BillingStatus, plan: PlanId, currentPeriodEnd?: string | null): BillingStatus {
+  if (
+    plan !== "founder" &&
+    (status === "active" || status === "past_due") &&
+    currentPeriodEnd &&
+    Date.parse(currentPeriodEnd) <= Date.now()
+  ) return "expired";
+  return status;
+}
+
 export interface WorkspaceBillingContext {
   workspaceId: string;
   plan: PlanId;
@@ -82,16 +92,17 @@ export async function getWorkspaceBillingContext(env: Env, workspaceId: string):
   // read billing record
   const billingDoc = await fsGet(env, `billingSubscriptions/${safeId(workspaceId)}`);
   const bf = billingDoc?.fields;
-  const status = (str(bf, "status") ?? "free") as BillingStatus | "free";
+  const storedStatus = (str(bf, "status") ?? "free") as BillingStatus | "free";
   const provider = str(bf, "provider") ?? null;
   const rawPlan = str(bf, "plan") ?? "free";
+  const currentPeriodEnd = str(bf, "currentPeriodEnd") ?? null;
+  const status = storedStatus === "free" ? "free" : billingStatusAtPeriodEnd(storedStatus, rawPlan as PlanId, currentPeriodEnd);
   const plan: PlanId =
     (status === "active" || status === "past_due") && rawPlan !== "free"
       ? (rawPlan as PlanId)
       : "free";
   const interval = str(bf, "interval") ?? null;
   const billingCountry = str(bf, "billingCountry") ?? null;
-  const currentPeriodEnd = str(bf, "currentPeriodEnd") ?? null;
   const cancelAtPeriodEnd = bool(bf, "cancelAtPeriodEnd");
   const pastDue = status === "past_due";
 

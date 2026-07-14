@@ -1,5 +1,5 @@
 import { planEntitlements } from "@centralee/shared";
-import { checkActiveClientQuota, checkDocumentQuota, checkEmailQuota, checkEntitlement, type WorkspaceBillingContext } from "./entitlements";
+import { billingStatusAtPeriodEnd, checkActiveClientQuota, checkDocumentQuota, checkEmailQuota, checkEntitlement, type WorkspaceBillingContext } from "./entitlements";
 
 function context(plan: WorkspaceBillingContext["plan"], usage: Partial<Pick<WorkspaceBillingContext, "usedEmails" | "usedDocuments" | "activeClients">> = {}): WorkspaceBillingContext {
   return {
@@ -35,4 +35,6 @@ export function runEntitlementChecks() {
   equal(checkEntitlement(context("free"), "clientManagement", "CRM")?.status, 403, "Free CRM is unavailable");
   equal(checkEntitlement(context("basic"), "clientManagement", "CRM"), undefined, "Basic CRM is available");
   equal(JSON.stringify(planEntitlements.founder), JSON.stringify(planEntitlements.pro), "Founder matches Pro entitlements");
+  equal(billingStatusAtPeriodEnd("active", "basic", "2000-01-01T00:00:00.000Z"), "expired", "Ended one-time access expires");
+  equal(billingStatusAtPeriodEnd("active", "founder", "2000-01-01T00:00:00.000Z"), "active", "Founder access never expires");
 }

@@ -62,6 +62,10 @@ export function UpgradeDialog() {
     try {
       const activeBilling = Boolean(context && ["active", "past_due"].includes(context.status));
       if (activeBilling) {
+        if (context?.provider === "razorpay") {
+          setError(`Your one-time Razorpay access stays active until ${context.currentPeriodEnd ? new Date(context.currentPeriodEnd).toLocaleDateString() : "the end of this period"}.`);
+          return;
+        }
         const result = await apiPost<{ scheduled: boolean }>("/v1/billing/change-plan", { plan, interval }, token);
         setMessage(result.scheduled ? "Your plan change is scheduled." : "Your upgrade is processing now.");
         refreshBilling();

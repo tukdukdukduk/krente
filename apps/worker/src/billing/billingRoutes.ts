@@ -4,7 +4,7 @@ import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
 import { verifyFirebaseToken } from "../auth/firebaseIdentity";
 import { errorResponse, jsonResponse } from "../responses";
-import { getWorkspaceBillingContext, toBillingContextResponse, getFounderSeatsRemaining } from "./entitlements";
+import { billingStatusAtPeriodEnd, getWorkspaceBillingContext, toBillingContextResponse, getFounderSeatsRemaining } from "./entitlements";
 import { getCommercialSettings } from "./commercialSettings";
 
 const checkoutSchema = z.object({
@@ -15,10 +15,9 @@ const checkoutSchema = z.object({
 
 const razorpayVerificationSchema = z.object({
   razorpay_payment_id: z.string().min(1),
-  razorpay_signature: z.string().min(1),
-  razorpay_subscription_id: z.string().min(1).optional(),
-  razorpay_order_id: z.string().min(1).optional()
-}).refine((value) => Boolean(value.razorpay_subscription_id) !== Boolean(value.razorpay_order_id));
+  razorpay_order_id: z.string().min(1),
+  razorpay_signature: z.string().min(1)
+});
 
 const razorpayTestOrderSchema = z.object({
   amount: z.number().int().min(100),
@@ -63,6 +62,13 @@ function safeId(value: string) {
   return value.replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
+function periodEnd(interval: BillingRecord["interval"]) {
+  if (interval === "lifetime") return undefined;
+  const end = new Date();
+  end.setUTCMonth(end.getUTCMonth() + (interval === "annual" ? 12 : 1));
+  return end.toISOString();
+}
+
 function documentUrl(env: Env, workspaceId: string) {
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingSubscriptions/${safeId(workspaceId)}`;
 }
@@ -95,6 +101,7 @@ export async function readBilling(env: Env, workspaceId: string): Promise<Billin
   const interval = stringField(fields, "interval") as BillingRecord["interval"] | undefined;
   const status = stringField(fields, "status") as BillingStatus | undefined;
   if (!provider || !plan || !interval || !status) return null;
+  const currentPeriodEnd = stringField(fields, "currentPeriodEnd");
   return {
     workspaceId,
     userId: stringField(fields, "userId") ?? "",
@@ -102,10 +109,10 @@ export async function readBilling(env: Env, workspaceId: string): Promise<Billin
     plan,
     interval,
     billingCountry: stringField(fields, "billingCountry") ?? "",
-    status,
+    status: billingStatusAtPeriodEnd(status, plan, currentPeriodEnd),
     providerSubscriptionId: stringField(fields, "providerSubscriptionId"),
     providerCustomerId: stringField(fields, "providerCustomerId"),
-    currentPeriodEnd: stringField(fields, "currentPeriodEnd"),
+    currentPeriodEnd,
     cancelAtPeriodEnd: booleanField(fields, "cancelAtPeriodEnd"),
     updatedAt: stringField(fields, "updatedAt") ?? ""
   };
@@ -235,17 +242,9 @@ function planKey(plan: string, interval: string) {
   return `${plan.toUpperCase()}_${interval.toUpperCase()}` as "BASIC_MONTHLY" | "BASIC_ANNUAL" | "OPERATIONAL_MONTHLY" | "OPERATIONAL_ANNUAL" | "PRO_MONTHLY" | "PRO_ANNUAL";
 }
 
-function configuredPlan(env: Env, provider: BillingProvider, plan: string, interval: string) {
+function configuredDodoPlan(env: Env, plan: string, interval: string) {
   const key = planKey(plan, interval);
-  const razorpayPlans = {
-    BASIC_MONTHLY: env.RAZORPAY_BASIC_MONTHLY_PLAN_ID,
-    BASIC_ANNUAL: env.RAZORPAY_BASIC_ANNUAL_PLAN_ID,
-    OPERATIONAL_MONTHLY: env.RAZORPAY_OPERATIONAL_MONTHLY_PLAN_ID,
-    OPERATIONAL_ANNUAL: env.RAZORPAY_OPERATIONAL_ANNUAL_PLAN_ID,
-    PRO_MONTHLY: env.RAZORPAY_PRO_MONTHLY_PLAN_ID,
-    PRO_ANNUAL: env.RAZORPAY_PRO_ANNUAL_PLAN_ID
-  };
-  const dodoProducts = {
+  const products = {
     BASIC_MONTHLY: env.DODO_BASIC_MONTHLY_PRODUCT_ID,
     BASIC_ANNUAL: env.DODO_BASIC_ANNUAL_PRODUCT_ID,
     OPERATIONAL_MONTHLY: env.DODO_OPERATIONAL_MONTHLY_PRODUCT_ID,
@@ -253,57 +252,47 @@ function configuredPlan(env: Env, provider: BillingProvider, plan: string, inter
     PRO_MONTHLY: env.DODO_PRO_MONTHLY_PRODUCT_ID,
     PRO_ANNUAL: env.DODO_PRO_ANNUAL_PRODUCT_ID
   };
-  const value = provider === "razorpay" ? razorpayPlans[key] : dodoProducts[key];
-  if (!value) throw new Error(`${provider} ${plan} ${interval} product is not configured.`);
+  const value = products[key];
+  if (!value) throw new Error(`Dodo ${plan} ${interval} product is not configured.`);
   return value;
 }
 
-function planFromProviderProduct(env: Env, provider: BillingProvider, productId: string | undefined) {
+function dodoPlanFromProduct(env: Env, productId: string | undefined) {
   if (!productId) return undefined;
-  const plans: Array<[BillingRecord["plan"], BillingRecord["interval"], string | undefined]> = provider === "razorpay"
-    ? [
-        ["basic", "monthly", env.RAZORPAY_BASIC_MONTHLY_PLAN_ID], ["basic", "annual", env.RAZORPAY_BASIC_ANNUAL_PLAN_ID],
-        ["operational", "monthly", env.RAZORPAY_OPERATIONAL_MONTHLY_PLAN_ID], ["operational", "annual", env.RAZORPAY_OPERATIONAL_ANNUAL_PLAN_ID],
-        ["pro", "monthly", env.RAZORPAY_PRO_MONTHLY_PLAN_ID], ["pro", "annual", env.RAZORPAY_PRO_ANNUAL_PLAN_ID]
-      ]
-    : [
-        ["basic", "monthly", env.DODO_BASIC_MONTHLY_PRODUCT_ID], ["basic", "annual", env.DODO_BASIC_ANNUAL_PRODUCT_ID],
-        ["operational", "monthly", env.DODO_OPERATIONAL_MONTHLY_PRODUCT_ID], ["operational", "annual", env.DODO_OPERATIONAL_ANNUAL_PRODUCT_ID],
-        ["pro", "monthly", env.DODO_PRO_MONTHLY_PRODUCT_ID], ["pro", "annual", env.DODO_PRO_ANNUAL_PRODUCT_ID]
-      ];
+  const plans: Array<[BillingRecord["plan"], BillingRecord["interval"], string | undefined]> = [
+    ["basic", "monthly", env.DODO_BASIC_MONTHLY_PRODUCT_ID], ["basic", "annual", env.DODO_BASIC_ANNUAL_PRODUCT_ID],
+    ["operational", "monthly", env.DODO_OPERATIONAL_MONTHLY_PRODUCT_ID], ["operational", "annual", env.DODO_OPERATIONAL_ANNUAL_PRODUCT_ID],
+    ["pro", "monthly", env.DODO_PRO_MONTHLY_PRODUCT_ID], ["pro", "annual", env.DODO_PRO_ANNUAL_PRODUCT_ID]
+  ];
   const match = plans.find((entry) => entry[2] === productId);
   return match ? { plan: match[0], interval: match[1] } : undefined;
 }
 
 async function createRazorpayCheckout(env: Env, record: BillingRecord) {
   if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET) throw new Error("Razorpay is not fully configured.");
-  const isFounder = record.plan === "founder";
-  const response = await fetch(`https://api.razorpay.com/v1/${isFounder ? "orders" : "subscriptions"}`, {
+  const settings = await getCommercialSettings(env);
+  const monthlyAmount = record.plan === "founder"
+    ? settings.founderDisplayPriceInr
+    : { basic: settings.indiaBasicMonthly, operational: settings.indiaOperationalMonthly, pro: settings.indiaProMonthly }[record.plan];
+  const amount = Math.round(monthlyAmount * (record.interval === "annual" ? 10 : 1) * 100);
+  const response = await fetch("https://api.razorpay.com/v1/orders", {
     method: "POST",
     headers: {
       authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`,
       "content-type": "application/json"
     },
-    body: JSON.stringify(isFounder ? {
-      amount: 800000,
+    body: JSON.stringify({
+      amount,
       currency: "INR",
-      receipt: `founder_${Date.now().toString(36)}_${record.workspaceId}`.slice(0, 40),
-      notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: "founder", interval: "lifetime" }
-    } : {
-      plan_id: configuredPlan(env, "razorpay", record.plan, record.interval),
-      total_count: record.interval === "monthly" ? 360 : 30,
-      quantity: 1,
-      customer_notify: true,
+      receipt: `ctr_${record.plan}_${Date.now().toString(36)}_${record.workspaceId}`.slice(0, 40),
       notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: record.plan, interval: record.interval }
     })
   });
   const body = await response.json() as { id?: string; error?: { description?: string } };
-  if (!response.ok || !body.id) throw new Error(body.error?.description ?? "Razorpay could not create the subscription.");
+  if (!response.ok || !body.id) throw new Error(body.error?.description ?? "Razorpay could not create the order.");
   return {
     provider: "razorpay" as const,
-    checkout: isFounder
-      ? { keyId: env.RAZORPAY_KEY_ID, orderId: body.id, amount: 800000, currency: "INR", name: "Centralee Founders Edition" }
-      : { keyId: env.RAZORPAY_KEY_ID, subscriptionId: body.id, name: "Centralee" }
+    checkout: { keyId: env.RAZORPAY_KEY_ID, orderId: body.id, amount, currency: "INR", name: record.plan === "founder" ? "Centralee Founders Edition" : "Centralee" }
   };
 }
 
@@ -362,7 +351,7 @@ async function createDodoCheckout(env: Env, record: BillingRecord, email?: strin
     method: "POST",
     headers: { authorization: `Bearer ${env.DODO_PAYMENTS_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
-      product_cart: [{ product_id: record.plan === "founder" ? env.DODO_FOUNDER_PRODUCT_ID : configuredPlan(env, "dodo", record.plan, record.interval), quantity: 1 }],
+      product_cart: [{ product_id: record.plan === "founder" ? env.DODO_FOUNDER_PRODUCT_ID : configuredDodoPlan(env, record.plan, record.interval), quantity: 1 }],
       ...(email ? { customer: { email } } : {}),
       return_url: `${env.PUBLIC_APP_URL}/settings/account?billing=success`,
       cancel_url: `${env.PUBLIC_APP_URL}/settings/account?billing=cancelled`,
@@ -426,7 +415,7 @@ function webhookRecord(env: Env, provider: BillingProvider, body: any): Partial<
   if (provider === "razorpay") {
     const subscription = body?.payload?.subscription?.entity;
     const order = body?.payload?.order?.entity;
-    if (!subscription && order?.notes?.plan === "founder" && ["order.paid", "payment.captured"].includes(body?.event)) {
+    if (!subscription && order?.notes?.workspace_id && body?.event === "order.paid") {
       return {
         workspaceId: order.notes.workspace_id,
         providerSubscriptionId: order.id,
@@ -434,20 +423,18 @@ function webhookRecord(env: Env, provider: BillingProvider, body: any): Partial<
       };
     }
     const status: Record<string, BillingStatus> = { authenticated: "active", active: "active", pending: "past_due", halted: "past_due", cancelled: "cancelled", completed: "expired", expired: "expired" };
-    const changedPlan = planFromProviderProduct(env, "razorpay", subscription?.plan_id);
     return {
       workspaceId: subscription?.notes?.workspace_id,
       providerSubscriptionId: subscription?.id,
       providerCustomerId: subscription?.customer_id,
       status: status[subscription?.status] ?? "pending",
-      currentPeriodEnd: subscription?.current_end ? new Date(subscription.current_end * 1000).toISOString() : undefined,
-      ...changedPlan
+      currentPeriodEnd: subscription?.current_end ? new Date(subscription.current_end * 1000).toISOString() : undefined
     };
   }
   const object = body?.data?.object ?? body?.data ?? {};
   const event = String(body?.type ?? "");
   const status: BillingStatus = event.includes("cancel") ? "cancelled" : event.includes("expired") ? "expired" : event.includes("hold") || event.includes("failed") ? "past_due" : event.includes("active") || event.includes("renewed") || event.includes("success") || event.includes("succeeded") ? "active" : "pending";
-  const changedPlan = planFromProviderProduct(env, "dodo", object?.product_id ?? object?.product?.product_id);
+  const changedPlan = dodoPlanFromProduct(env, object?.product_id ?? object?.product?.product_id);
   return {
     workspaceId: object?.metadata?.workspace_id,
     providerSubscriptionId: object?.subscription_id ?? object?.id,
@@ -551,8 +538,7 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
     const parsed = razorpayVerificationSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return errorResponse("validation_error", "Invalid Razorpay checkout response.", 400);
     const billing = await readBilling(env, workspaceId);
-    const providerId = parsed.data.razorpay_subscription_id ?? parsed.data.razorpay_order_id;
-    if (!billing || billing.provider !== "razorpay" || !billing.providerSubscriptionId || billing.providerSubscriptionId !== providerId) {
+    if (!billing || billing.provider !== "razorpay" || !billing.providerSubscriptionId || billing.providerSubscriptionId !== parsed.data.razorpay_order_id) {
       return errorResponse("validation_error", "This Razorpay payment does not match the current checkout.", 400);
     }
     const verified = await verifyRazorpayCheckoutSignature(
@@ -560,7 +546,7 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       billing.providerSubscriptionId,
       parsed.data.razorpay_payment_id,
       parsed.data.razorpay_signature,
-      parsed.data.razorpay_subscription_id ? "subscription" : "order"
+      "order"
     );
     if (!verified) {
       return errorResponse("invalid_authorization", "Invalid Razorpay payment signature.", 401);
@@ -577,12 +563,7 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
     if (!billing.providerSubscriptionId) return errorResponse("provider_error", "The provider subscription is missing.", 502);
     let providerResponse: Response;
     if (billing.provider === "razorpay") {
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
-      providerResponse = await fetch(`https://api.razorpay.com/v1/subscriptions/${billing.providerSubscriptionId}/cancel`, {
-        method: "POST",
-        headers: { authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`, "content-type": "application/json" },
-        body: JSON.stringify({ cancel_at_cycle_end: true })
-      });
+      return errorResponse("validation_error", "Razorpay orders are one-time purchases and do not need cancellation.", 400);
     } else {
       if (!env.DODO_PAYMENTS_API_KEY) return errorResponse("provider_error", "Dodo Payments is not configured.", 503);
       providerResponse = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/subscriptions/${billing.providerSubscriptionId}`, {
@@ -602,7 +583,7 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       return errorResponse("validation_error", "No pending cancellation to resume.", 400);
     }
     if (billing.provider === "razorpay") {
-      return errorResponse("validation_error", "Razorpay cancellations cannot be reversed. Choose a new plan after the current period ends.", 400);
+      return errorResponse("validation_error", "Razorpay orders are one-time purchases and cannot be resumed.", 400);
     }
     if (!billing.providerSubscriptionId) return errorResponse("provider_error", "The provider subscription is missing.", 502);
     let providerResponse: Response;
@@ -632,23 +613,17 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
     if (!billing.providerSubscriptionId) return errorResponse("provider_error", "The provider subscription is missing.", 502);
     if (!['monthly', 'annual'].includes(newInterval)) return errorResponse("validation_error", "Choose monthly or annual billing.", 400);
     if (billing.plan === newPlan && billing.interval === newInterval) return errorResponse("validation_error", "That is already your current plan.", 400);
-    const productId = configuredPlan(env, billing.provider, newPlan, newInterval);
     const rank = { basic: 1, operational: 2, pro: 3 } as const;
     const upgrade = rank[newPlan as keyof typeof rank] > rank[billing.plan as keyof typeof rank] || (billing.interval === "monthly" && newInterval === "annual");
     let response: Response;
     if (billing.provider === "razorpay") {
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
-      response = await fetch(`https://api.razorpay.com/v1/subscriptions/${billing.providerSubscriptionId}`, {
-        method: "PATCH",
-        headers: { authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`, "content-type": "application/json" },
-        body: JSON.stringify({ plan_id: productId, schedule_change_at: upgrade ? "now" : "cycle_end", customer_notify: true })
-      });
+      return errorResponse("validation_error", "Razorpay plans are one-time purchases. Select a new plan after this access period ends.", 400);
     } else {
       if (!env.DODO_PAYMENTS_API_KEY) return errorResponse("provider_error", "Dodo Payments is not configured.", 503);
       response = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/subscriptions/${billing.providerSubscriptionId}/change-plan`, {
         method: "POST",
         headers: { authorization: `Bearer ${env.DODO_PAYMENTS_API_KEY}`, "content-type": "application/json" },
-        body: JSON.stringify({ product_id: productId, quantity: 1, proration_billing_mode: upgrade ? "prorated_immediately" : "prorated_next_billing", metadata: { workspace_id: workspaceId, plan: newPlan, interval: newInterval } })
+        body: JSON.stringify({ product_id: configuredDodoPlan(env, newPlan, newInterval), quantity: 1, proration_billing_mode: upgrade ? "prorated_immediately" : "prorated_next_billing", metadata: { workspace_id: workspaceId, plan: newPlan, interval: newInterval } })
       });
     }
     if (!response.ok) {
@@ -683,7 +658,7 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       return errorResponse("validation_error", "This workspace already has a subscription.", 409);
     }
     const interval = parsed.data.plan === "founder" ? "lifetime" : parsed.data.interval;
-    const record: BillingRecord = { workspaceId, userId: user.uid, provider, ...parsed.data, interval, status: "pending", updatedAt: new Date().toISOString() };
+    const record: BillingRecord = { workspaceId, userId: user.uid, provider, ...parsed.data, interval, status: "pending", currentPeriodEnd: periodEnd(interval), updatedAt: new Date().toISOString() };
     let checkout;
     try {
       checkout = provider === "razorpay" ? await createRazorpayCheckout(env, record) : await createDodoCheckout(env, record, user.email);
@@ -691,9 +666,7 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       console.error("[billing/checkout] provider error:", error instanceof Error ? error.message : error);
       return errorResponse("provider_error", "The payment provider could not start checkout. Try again.", 502);
     }
-    const providerSubscriptionId = checkout.provider === "razorpay"
-      ? ("subscriptionId" in checkout.checkout ? checkout.checkout.subscriptionId : checkout.checkout.orderId)
-      : undefined;
+    const providerSubscriptionId = checkout.provider === "razorpay" ? checkout.checkout.orderId : undefined;
     await saveBilling(env, { ...record, providerSubscriptionId });
     return jsonResponse(checkout);
   }
