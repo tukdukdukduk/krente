@@ -45,6 +45,7 @@ remove_noise.cjs
 .env.*
 !.env.example
 .env.deploy
+apps/worker/.dev.vars
 
 # Logs
 *.log

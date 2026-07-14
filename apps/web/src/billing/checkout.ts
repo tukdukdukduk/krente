@@ -15,9 +15,11 @@ type RazorpayResponse = {
 
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void; on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void };
   }
 }
+
+type RazorpayTestOrder = { order_id: string; amount: number; currency: string; keyId: string };
 
 async function loadRazorpay() {
   if (window.Razorpay) return;
@@ -66,4 +68,35 @@ export async function launchCheckout(options: {
       await options.onRazorpaySuccess?.();
     }
   }).open();
+}
+
+export async function launchRazorpayTestCheckout(options: {
+  onSuccess: () => void;
+  onError: (message: string) => void;
+  onDismiss: () => void;
+}) {
+  const order = await apiPost<RazorpayTestOrder>("/v1/billing/razorpay-test-order", { amount: 100, currency: "INR" });
+  await loadRazorpay();
+  const Razorpay = window.Razorpay;
+  if (!Razorpay) throw new Error("Could not open Razorpay checkout.");
+  const checkout = new Razorpay({
+    key: order.keyId,
+    order_id: order.order_id,
+    amount: order.amount,
+    currency: order.currency,
+    name: "Centralee",
+    description: "Razorpay test payment · ₹1",
+    theme: { color: "#15513f" },
+    modal: { ondismiss: options.onDismiss },
+    handler: async (response: RazorpayResponse) => {
+      try {
+        await apiPost("/v1/billing/razorpay-test-order/verify", response);
+        options.onSuccess();
+      } catch (error) {
+        options.onError(error instanceof Error ? error.message : "Could not verify the test payment.");
+      }
+    }
+  });
+  checkout.on("payment.failed", (response) => options.onError(response.error?.description ?? "Payment failed."));
+  checkout.open();
 }

@@ -20,6 +20,19 @@ const razorpayVerificationSchema = z.object({
   razorpay_order_id: z.string().min(1).optional()
 }).refine((value) => Boolean(value.razorpay_subscription_id) !== Boolean(value.razorpay_order_id));
 
+const razorpayTestOrderSchema = z.object({
+  amount: z.number().int().min(100),
+  currency: z.literal("INR")
+});
+
+const razorpayTestPaymentSchema = z.object({
+  razorpay_payment_id: z.string().min(1),
+  razorpay_order_id: z.string().min(1),
+  razorpay_signature: z.string().min(1)
+});
+
+const razorpayTestOrders = new Map<string, number>();
+
 type BillingProvider = "razorpay" | "dodo";
 const checkoutEnabled = true;
 const razorpayCheckoutEnabled = true;
@@ -294,6 +307,55 @@ async function createRazorpayCheckout(env: Env, record: BillingRecord) {
   };
 }
 
+function razorpayTestCheckoutEnabled(env: Env) {
+  return env.RAZORPAY_TEST_CHECKOUT_ENABLED === "true";
+}
+
+async function createRazorpayTestOrder(request: Request, env: Env) {
+  if (!razorpayTestCheckoutEnabled(env)) return errorResponse("not_found", "Billing route not found.", 404);
+  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
+  const parsed = razorpayTestOrderSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return errorResponse("validation_error", "Use an INR amount of at least 100 paise.", 400);
+  const response = await fetch("https://api.razorpay.com/v1/orders", {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({
+      amount: parsed.data.amount,
+      currency: parsed.data.currency,
+      receipt: `test_${Date.now().toString(36)}_${crypto.randomUUID().slice(0, 8)}`
+    })
+  });
+  const body = await response.json().catch(() => null) as { id?: string; amount?: number; currency?: string; error?: { description?: string } } | null;
+  if (!response.ok || !body?.id || !body.amount || !body.currency) {
+    return errorResponse("provider_error", body?.error?.description ?? "Razorpay could not create the test order.", response.status === 401 ? 401 : 500);
+  }
+  for (const [orderId, expiresAt] of razorpayTestOrders) if (expiresAt < Date.now()) razorpayTestOrders.delete(orderId);
+  razorpayTestOrders.set(body.id, Date.now() + 10 * 60 * 1000);
+  return jsonResponse({ order_id: body.id, amount: body.amount, currency: body.currency, keyId: env.RAZORPAY_KEY_ID });
+}
+
+async function verifyRazorpayTestOrder(request: Request, env: Env) {
+  if (!razorpayTestCheckoutEnabled(env)) return errorResponse("not_found", "Billing route not found.", 404);
+  if (!env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
+  const parsed = razorpayTestPaymentSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return errorResponse("validation_error", "Invalid Razorpay payment response.", 400);
+  const expiresAt = razorpayTestOrders.get(parsed.data.razorpay_order_id);
+  if (!expiresAt || expiresAt < Date.now()) return errorResponse("validation_error", "The test order is missing or expired.", 400);
+  const verified = await verifyRazorpayCheckoutSignature(
+    env.RAZORPAY_KEY_SECRET,
+    parsed.data.razorpay_order_id,
+    parsed.data.razorpay_payment_id,
+    parsed.data.razorpay_signature,
+    "order"
+  );
+  if (!verified) return errorResponse("invalid_authorization", "Invalid Razorpay payment signature.", 400);
+  razorpayTestOrders.delete(parsed.data.razorpay_order_id);
+  return jsonResponse({ verified: true });
+}
+
 async function createDodoCheckout(env: Env, record: BillingRecord, email?: string) {
   if (!env.DODO_PAYMENTS_API_KEY) throw new Error("Dodo Payments is not configured.");
   const response = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/checkouts`, {
@@ -444,6 +506,8 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
   const url = new URL(request.url);
   if (url.pathname === "/v1/billing/webhooks/razorpay" && request.method === "POST") return handleWebhook(request, env, "razorpay");
   if (url.pathname === "/v1/billing/webhooks/dodo" && request.method === "POST") return handleWebhook(request, env, "dodo");
+  if (url.pathname === "/v1/billing/razorpay-test-order" && request.method === "POST") return createRazorpayTestOrder(request, env);
+  if (url.pathname === "/v1/billing/razorpay-test-order/verify" && request.method === "POST") return verifyRazorpayTestOrder(request, env);
 
   const token = bearerToken(request);
   if (!token) return errorResponse("missing_authorization", "Sign in to manage billing.", 401);
