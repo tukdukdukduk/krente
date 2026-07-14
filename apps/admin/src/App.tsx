@@ -205,7 +205,7 @@ function DocumentsView({ rows, type, setType }: { rows: Row[]; type: string; set
 }
 
 function BillingView({ rows }: { rows: Row[] }) {
-  return <><PageHeader eyebrow="Revenue operations" title="Billing transactions." description="A single ledger for payments and subscription events received from Cashfree and Dodo Payments." />
+  return <><PageHeader eyebrow="Revenue operations" title="Billing transactions." description="A single ledger for payments and subscription events received from Razorpay and Dodo Payments." />
     <section className="panel table-panel"><table><thead><tr><th>Transaction</th><th>Workspace</th><th>Provider</th><th>Plan</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody>{rows.map((row) => <tr key={String(row.id)}><td className="mono">{String(row.providerPaymentId ?? row.id)}</td><td className="strong-cell">{String(row.workspaceId ?? "—")}</td><td>{titleCase(row.provider)}</td><td>{titleCase(row.plan)}</td><td>{money(Number(row.amountMinor ?? 0) / 100, String(row.currency ?? "INR"))}</td><td><Status value={row.status} /></td><td>{date(row.paidAt ?? row.createdAt)}</td></tr>)}</tbody></table>{!rows.length && <Empty>Payment events will appear here after provider confirmation.</Empty>}</section></>;
 }
 
@@ -232,7 +232,7 @@ function SettingsView({ initial, refresh }: { initial: CommercialSettings; refre
     finally { setBusy(false); }
   }
   return <><PageHeader eyebrow="Commercial control" title="Pricing and availability." description="Control public display pricing, annual savings, Founder availability, and operational notices from one audited source." action={<button className="primary" onClick={save} disabled={busy}>{busy ? "Publishing…" : "Publish changes"}</button>} />
-    <div className="notice"><ShieldCheck size={18} /><div><strong>Provider prices stay protected.</strong><p>These values drive Centralee’s public pricing and Founder availability. Cashfree plans are provisioned from the published India prices; Dodo product amounts must be changed in its provider dashboard before publishing a matching international display price.</p></div></div>
+    <div className="notice"><ShieldCheck size={18} /><div><strong>Provider prices stay protected.</strong><p>These values drive Centralee’s public pricing and Founder availability. Razorpay and Dodo product amounts must be changed in their provider dashboards before publishing a matching display price.</p></div></div>
     {saved && <div className="success-line"><CheckCircle2 size={17} /> Commercial settings published and audited.</div>}{error && <p className="form-error">{error}</p>}
     <section className="settings-grid">
       <article className="panel form-panel"><div className="panel-head"><div><p className="eyebrow">India</p><h2>INR pricing</h2></div></div><div className="field-grid">{priceFields.filter((item) => item.currency === "INR").map((item) => <label key={item.key}>{item.label}<div className="affixed"><span>₹</span><input type="number" min="0" value={Number(settings[item.key])} onChange={(e) => update(item.key, e.target.value)} /></div></label>)}</div></article>

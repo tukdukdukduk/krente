@@ -14,7 +14,6 @@ This folder holds the durable project context for Centralee Freelancer.
 - [API Plan](technical/api.md)
 - [Data Model](technical/data-model.md)
 - [Email System](technical/email-system.md)
-- [Billing and Payment Operations](technical/billing.md)
 
 ## Product
 

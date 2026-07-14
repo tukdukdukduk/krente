@@ -82,20 +82,17 @@ export async function getWorkspaceBillingContext(env: Env, workspaceId: string):
   // read billing record
   const billingDoc = await fsGet(env, `billingSubscriptions/${safeId(workspaceId)}`);
   const bf = billingDoc?.fields;
-  const storedStatus = (str(bf, "status") ?? "free") as BillingStatus | "free";
+  const status = (str(bf, "status") ?? "free") as BillingStatus | "free";
   const provider = str(bf, "provider") ?? null;
   const rawPlan = str(bf, "plan") ?? "free";
-  const interval = str(bf, "interval") ?? null;
-  const billingCountry = str(bf, "billingCountry") ?? null;
-  const currentPeriodEnd = str(bf, "currentPeriodEnd") ?? null;
-  const cancelAtPeriodEnd = bool(bf, "cancelAtPeriodEnd");
-  const status = cancelAtPeriodEnd && currentPeriodEnd && Date.parse(currentPeriodEnd) <= Date.now() && ["active", "past_due", "cancelled"].includes(storedStatus)
-    ? "expired"
-    : storedStatus;
   const plan: PlanId =
     (status === "active" || status === "past_due") && rawPlan !== "free"
       ? (rawPlan as PlanId)
       : "free";
+  const interval = str(bf, "interval") ?? null;
+  const billingCountry = str(bf, "billingCountry") ?? null;
+  const currentPeriodEnd = str(bf, "currentPeriodEnd") ?? null;
+  const cancelAtPeriodEnd = bool(bf, "cancelAtPeriodEnd");
   const pastDue = status === "past_due";
 
   // read this-month usage

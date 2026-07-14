@@ -60,17 +60,6 @@ Current workflow also depends on:
   and `email`
 - workspace settings for meeting availability
 
-## Billing
-
-Billing state is stored separately from workspace business records:
-
-- `billingSubscriptions/{workspaceId}` stores the current provider, plan, interval, provider references, lifecycle status, renewal boundary, and cancellation flag.
-- `billingProviderReferences/{provider_providerId}` maps webhook provider IDs back to a workspace without trusting browser metadata.
-- `billingWebhookEvents/{provider_eventId}` is the idempotency ledger written before entitlement mutations.
-- `billingTransactions/{provider_paymentId}` is the normalized paid-transaction ledger with minor-unit amounts.
-- `billingUsage/{workspaceId_month}` tracks monthly plan quotas.
-- `founderSeats/{workspaceId}` and `billingCounters/founderEdition` allocate the fixed Founder Edition inventory transactionally.
-
 ## Clients
 
 Client records are the core CRM entity.
