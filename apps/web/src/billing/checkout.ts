@@ -4,11 +4,12 @@ import { apiPost } from "../lib/apiClient";
 
 type CheckoutResult =
   | { provider: "dodo"; checkoutUrl: string }
-  | { provider: "razorpay"; checkout: { keyId: string; name: string; orderId: string; amount: number; currency: string } };
+  | { provider: "razorpay"; checkout: { keyId: string; name: string; subscriptionId?: string; orderId?: string; amount?: number; currency?: string } };
 
 type RazorpayResponse = {
   razorpay_payment_id: string;
-  razorpay_order_id: string;
+  razorpay_subscription_id?: string;
+  razorpay_order_id?: string;
   razorpay_signature: string;
 };
 
@@ -39,6 +40,7 @@ export async function launchCheckout(options: {
   plan: CheckoutPlanId;
   interval: "monthly" | "annual";
   onRazorpaySuccess?: () => void | Promise<void>;
+  onRazorpayError?: (message: string) => void;
 }) {
   const result = await apiPost<CheckoutResult>("/v1/billing/checkout", {
     billingCountry: options.country,
@@ -54,20 +56,28 @@ export async function launchCheckout(options: {
   await loadRazorpay();
   const Razorpay = window.Razorpay;
   if (!Razorpay) throw new Error("Could not open Razorpay checkout.");
-  new Razorpay({
+  let completed = false;
+  const checkout = new Razorpay({
     key: result.checkout.keyId,
-    order_id: result.checkout.orderId,
-    amount: result.checkout.amount,
-    currency: result.checkout.currency,
+    ...(result.checkout.subscriptionId ? { subscription_id: result.checkout.subscriptionId } : {}),
+    ...(result.checkout.orderId ? { order_id: result.checkout.orderId, amount: result.checkout.amount, currency: result.checkout.currency } : {}),
     name: result.checkout.name,
     description: options.plan === "founder" ? "Founder Edition · lifetime" : `${checkoutPlans[options.plan].label} · ${options.interval}`,
     prefill: { email: options.email ?? undefined },
     theme: { color: "#15513f" },
+    modal: { ondismiss: () => { if (!completed) options.onRazorpayError?.("Checkout cancelled."); } },
     handler: async (response: RazorpayResponse) => {
-      await apiPost("/v1/billing/verify-razorpay", response, options.token);
-      await options.onRazorpaySuccess?.();
+      try {
+        await apiPost("/v1/billing/verify-razorpay", response, options.token);
+        completed = true;
+        await options.onRazorpaySuccess?.();
+      } catch (error) {
+        options.onRazorpayError?.(error instanceof Error ? error.message : "Could not verify the payment.");
+      }
     }
-  }).open();
+  });
+  checkout.on("payment.failed", (response) => options.onRazorpayError?.(response.error?.description ?? "Payment failed."));
+  checkout.open();
 }
 
 export async function launchRazorpayTestCheckout(options: {

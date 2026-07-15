@@ -80,7 +80,8 @@ export function UpgradeDialog() {
         onRazorpaySuccess: () => {
           setMessage("Payment received. Your plan will activate after confirmation.");
           refreshBilling();
-        }
+        },
+        onRazorpayError: setError
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not open checkout.");

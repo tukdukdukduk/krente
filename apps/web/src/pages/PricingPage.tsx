@@ -49,7 +49,7 @@ export function PricingPage() {
         refreshBilling();
         return;
       }
-      await launchCheckout({ token, country, plan: nextPlan, interval, email: firebaseUser?.email ?? session?.user?.email, onRazorpaySuccess: refreshBilling });
+      await launchCheckout({ token, country, plan: nextPlan, interval, email: firebaseUser?.email ?? session?.user?.email, onRazorpaySuccess: refreshBilling, onRazorpayError: setError });
     } catch (err) { setError(err instanceof Error ? err.message : "Could not open checkout."); } finally { setSubmitting(false); }
   }
 
