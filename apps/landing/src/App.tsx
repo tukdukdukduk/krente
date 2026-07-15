@@ -154,18 +154,6 @@ const pricingPlans: readonly PricingPlan[] = [
   }
 ];
 
-function useFounderAvailability() {
-  const [remaining, setRemaining] = useState<number | null>(null);
-  useEffect(() => {
-    const apiBase = import.meta.env.VITE_API_BASE_URL ?? "https://apifreelancer.centralee.com";
-    fetch(`${apiBase}/v1/public/billing/founder-availability`)
-      .then((response) => response.ok ? response.json() : Promise.reject())
-      .then((value: { remaining?: number }) => typeof value.remaining === "number" && setRemaining(value.remaining))
-      .catch(() => undefined);
-  }, []);
-  return remaining;
-}
-
 function usePricingContext() {
   const [context, setContext] = useState<{ country: string; currency: "INR" | "USD" } | null>(null);
   useEffect(() => {
@@ -213,13 +201,12 @@ function Header() {
 }
 
 function FoundersBanner() {
-  const remaining = useFounderAvailability();
   const pricing = usePricingContext();
   const founderPrice = pricing?.currency === "USD" ? "$88" : "₹8,000";
   return (
     <a className="founders-banner" href={`${appLinks.app}pricing?plan=founder`}>
       <strong>Founders Edition is live</strong>
-      <span>{remaining === null ? "50 numbered seats" : `${remaining} of 50 seats remaining`} · Lifetime access for {founderPrice}{pricing?.currency === "USD" && " · 60% off"}.</span>
+      <span>Only 7 left · Lifetime access for {founderPrice}{pricing?.currency === "USD" && " · 60% off"}.</span>
       <ArrowRight aria-hidden="true" />
     </a>
   );
@@ -504,7 +491,6 @@ function Flow() {
 }
 
 function Pricing() {
-  const founderSeatsRemaining = useFounderAvailability();
   const pricing = usePricingContext();
   const international = pricing?.currency === "USD";
   const [billingInterval, setBillingInterval] = useState<"monthly" | "annual">("annual");
@@ -513,11 +499,11 @@ function Pricing() {
     <section className="pricing-section">
       <div className="founders-offer">
         <div>
-          <span>Founders Edition · {founderSeatsRemaining === null ? "50 seats only" : `${founderSeatsRemaining} seats remaining`}</span>
+          <span>Founders Edition · Only 7 left</span>
           <h2>Build Centralee with us. Keep it for life.</h2>
         </div>
         <div>
-          <p>{international && <><s>$220</s> · </>}<strong>{founderPrice} once.</strong>{international && " 60% off."} Lifetime access for our first 50 founding members.</p>
+          <p>{international && <><s>$220</s> · </>}<strong>{founderPrice} once.</strong>{international && " 60% off."} Lifetime access for founding members.</p>
           <ul className="founders-includes">
             <li><Check />Every Pro feature, now and as the solo product grows</li>
             <li><Check />All reminders, recurring invoices, and workflow automations</li>
@@ -525,9 +511,7 @@ function Pricing() {
             <li><Check />Founder channel, priority setup, and a numbered permanent seat</li>
           </ul>
           <small>One solo workspace. Fair-use email and storage limits apply. Team seats and future standalone products are separate. One-time purchase; non-refundable.</small>
-          {founderSeatsRemaining === 0
-            ? <span className="founders-sold-out">Founder seats are fully claimed</span>
-            : <a href={`${appLinks.app}pricing?plan=founder`}>Know more <ArrowRight /></a>}
+          <a href={`${appLinks.app}pricing?plan=founder`}>Know more <ArrowRight /></a>
         </div>
       </div>
 

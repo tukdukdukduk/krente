@@ -2,16 +2,20 @@ import { useState } from "react";
 import { CheckCircle2, CreditCard, XCircle } from "lucide-react";
 import { launchRazorpayTestCheckout } from "../billing/checkout";
 import { Button } from "../components/ui/button";
+import { useAuth } from "../auth/AuthProvider";
 
 export function RazorpayTestPage() {
+  const { token } = useAuth();
   const [status, setStatus] = useState<"idle" | "opening" | "verified">("idle");
   const [error, setError] = useState("");
 
   async function start() {
+    if (!token) { setError("Sign in before running the Razorpay test."); return; }
     setError("");
     setStatus("opening");
     try {
       await launchRazorpayTestCheckout({
+        token,
         onSuccess: () => setStatus("verified"),
         onError: (message) => { setError(message); setStatus("idle"); },
         onDismiss: () => setStatus("idle")

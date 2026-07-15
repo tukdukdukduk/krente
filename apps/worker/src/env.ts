@@ -17,6 +17,7 @@ export interface Env {
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
   RAZORPAY_WEBHOOK_SECRET?: string;
+  RAZORPAY_MODE?: "test" | "live";
   RAZORPAY_BASIC_MONTHLY_PLAN_ID?: string;
   RAZORPAY_BASIC_ANNUAL_PLAN_ID?: string;
   RAZORPAY_OPERATIONAL_MONTHLY_PLAN_ID?: string;
@@ -34,5 +35,4 @@ export interface Env {
   DODO_PRO_ANNUAL_PRODUCT_ID?: string;
   DODO_FOUNDER_PRODUCT_ID?: string;
   DODO_API_BASE_URL?: string;
-  FOUNDER_RESERVATION_TTL_MINUTES?: string;
 }

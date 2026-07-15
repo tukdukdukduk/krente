@@ -2,7 +2,6 @@ import type { Env } from "../env";
 import { getAdminDocument } from "../admin/adminStore";
 
 export const defaultCommercialSettings = {
-  founderSeatLimit: 50,
   founderDisplayPriceInr: 8000,
   founderDisplayPriceUsd: 88,
   founderOriginalPriceUsd: 220,

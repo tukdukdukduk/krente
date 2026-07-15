@@ -26,7 +26,7 @@ export const checkoutPlans: Record<CheckoutPlanId, PlanDetails> = {
     features: ["Unlimited active clients", "Unlimited proposals, contracts, and invoices", "Lead pipeline and CRM", "Digital signatures and client portals", "Meeting scheduling and reminders", "Proposal, contract, and invoice follow-ups", "Recurring invoice automation", "Standard and advanced workflow recipes", "Custom client-facing branding", "Advanced operating reports", "1,000 client emails each month", "Priority setup and support"]
   },
   founder: {
-    label: "Founder Edition", indiaMonthlyPrice: 8000, internationalMonthlyPrice: 88, summary: "Every Pro feature, for one lifetime payment.",
+    label: "Founder Edition", indiaMonthlyPrice: 8000, internationalMonthlyPrice: 88, summary: "Only 7 left. Every Pro feature, for one lifetime payment.",
     features: ["Everything in Pro", "Lifetime access for one solo workspace", "A numbered founder seat", "Founder priority setup and support"]
   }
 };

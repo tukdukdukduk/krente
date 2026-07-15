@@ -1,9 +1,6 @@
 export const planIds = ["free", "basic", "operational", "pro", "founder", "agency"] as const;
 export type PlanId = (typeof planIds)[number];
 
-/** Maximum number of Founder Edition seats that can ever be sold. */
-export const FOUNDER_MAX_SEATS = 50;
-
 export type PlanEntitlements = {
   /** CRM, leads, pipeline, and client records (Basic+). */
   clientManagement: boolean;

@@ -9,8 +9,7 @@ import {
   authEmailLinkRequestSchema,
   PRIVACY_VERSION,
   TERMS_VERSION,
-  planEntitlements,
-  FOUNDER_MAX_SEATS
+  planEntitlements
 } from "../packages/shared/src/index.ts";
 import {
   commercialLineTotal,
@@ -28,7 +27,7 @@ import { runEntitlementChecks } from "../apps/worker/src/billing/entitlements.te
 import { isReplayableMutation } from "../apps/web/src/lib/mutationOutbox.ts";
 import { isAdminUid } from "../apps/worker/src/admin/adminRoutes.ts";
 import { defaultCommercialSettings } from "../apps/worker/src/billing/commercialSettings.ts";
-import { verifyRazorpayCheckoutSignature } from "../apps/worker/src/billing/billingRoutes.ts";
+import { hasCapturedRazorpayPayment, isFullyRefundedRazorpayPayment, razorpayCancelRequest, razorpayTestCheckoutEnabled, verifyRazorpayCheckoutSignature, webhookRecord } from "../apps/worker/src/billing/billingRoutes.ts";
 
 const acceptedLines = [
   { quantity: 1, unitPrice: 10_000 },
@@ -46,7 +45,6 @@ assert.equal(planEntitlements.operational.automatedFollowUps, true, "Operational
 assert.equal(planEntitlements.basic.automatedFollowUps, false, "Basic must not silently receive paid automations");
 runEntitlementChecks();
 // New entitlement assertions
-assert.equal(FOUNDER_MAX_SEATS, 50, "Founder seat cap must be 50");
 assert.equal(planEntitlements.founder.advancedWorkflowRecipes, true, "Founder must have advanced workflow recipes");
 assert.equal(planEntitlements.operational.advancedWorkflowRecipes, false, "Operational must not have advanced workflow recipes");
 assert.equal(planEntitlements.pro.advancedWorkflowRecipes, true, "Pro must have advanced workflow recipes");
@@ -64,13 +62,41 @@ assert.equal(isReplayableMutation("/v1/billing/cancel"), false, "billing control
 assert.equal(isReplayableMutation("/v1/projects/project_1/send"), true, "ordinary workspace mutations remain replayable");
 assert.equal(isAdminUid("s3ZaLBGshwMJ8YyYza0gMJwvmLm1"), true, "the designated Firebase UID must be accepted by the admin boundary");
 assert.equal(isAdminUid("another-user"), false, "every other Firebase UID must be rejected by the admin boundary");
-assert.equal(defaultCommercialSettings.founderSeatLimit, 50, "commercial settings preserve the initial Founder seat cap");
 const razorpaySecret = "checkout_test_secret";
 const subscriptionSignature = createHmac("sha256", razorpaySecret).update("pay_test|sub_test").digest("hex");
 assert.equal(await verifyRazorpayCheckoutSignature(razorpaySecret, "sub_test", "pay_test", subscriptionSignature, "subscription"), true, "valid Razorpay subscription signatures must pass");
 assert.equal(await verifyRazorpayCheckoutSignature(razorpaySecret, "sub_test", "pay_test", "0".repeat(64), "subscription"), false, "tampered Razorpay signatures must fail");
 const orderSignature = createHmac("sha256", razorpaySecret).update("order_test|pay_test").digest("hex");
 assert.equal(await verifyRazorpayCheckoutSignature(razorpaySecret, "order_test", "pay_test", orderSignature, "order"), true, "valid Razorpay order signatures must pass");
+const cancellation = razorpayCancelRequest("sub_test/id");
+assert.equal(cancellation.path, "subscriptions/sub_test%2Fid/cancel", "Razorpay cancellation must use the dedicated cancel endpoint");
+assert.equal(cancellation.init.method, "POST", "Razorpay cancellation must use POST");
+assert.deepEqual(JSON.parse(String(cancellation.init.body)), { cancel_at_cycle_end: true }, "Razorpay cancellation must preserve access through the paid cycle");
+assert.equal(hasCapturedRazorpayPayment({ payload: { subscription: { entity: { status: "active" } } } }), false, "active lifecycle events without a payment must not create ledger entries");
+assert.equal(hasCapturedRazorpayPayment({ payload: { payment: { entity: { id: "pay_test", captured: "1" } } } }), true, "captured subscription charges must create ledger entries");
+assert.equal(isFullyRefundedRazorpayPayment({ amount: 800000, amount_refunded: 800000 }), true, "a fully refunded Founder payment must never reactivate access");
+assert.equal(isFullyRefundedRazorpayPayment({ amount: 800000, amount_refunded: 100000 }), false, "a partial refund must not be treated as a full reversal");
+assert.equal(razorpayTestCheckoutEnabled({ RAZORPAY_MODE: "live", RAZORPAY_TEST_CHECKOUT_ENABLED: "true" } as any), false, "live Razorpay keys must never enable the test checkout");
+assert.equal(razorpayTestCheckoutEnabled({ RAZORPAY_MODE: "test", RAZORPAY_TEST_CHECKOUT_ENABLED: "true" } as any), true, "test checkout requires both test mode and the feature flag");
+const razorpayEnv = {
+  RAZORPAY_BASIC_MONTHLY_PLAN_ID: "plan_basic_monthly",
+  RAZORPAY_BASIC_ANNUAL_PLAN_ID: "plan_basic_annual",
+  RAZORPAY_OPERATIONAL_MONTHLY_PLAN_ID: "plan_operational_monthly",
+  RAZORPAY_OPERATIONAL_ANNUAL_PLAN_ID: "plan_operational_annual",
+  RAZORPAY_PRO_MONTHLY_PLAN_ID: "plan_pro_monthly",
+  RAZORPAY_PRO_ANNUAL_PLAN_ID: "plan_pro_annual"
+} as any;
+assert.deepEqual(webhookRecord(razorpayEnv, "razorpay", { event: "subscription.updated", payload: { subscription: { entity: {
+  id: "sub_test", plan_id: "plan_pro_annual", status: "active", current_end: 1_800_000_000, customer_id: "cust_test", notes: { workspace_id: "workspace_test" }
+} } } }), {
+  workspaceId: "workspace_test",
+  providerSubscriptionId: "sub_test",
+  providerCustomerId: "cust_test",
+  status: "active",
+  currentPeriodEnd: new Date(1_800_000_000 * 1000).toISOString(),
+  plan: "pro",
+  interval: "annual"
+}, "Razorpay lifecycle events must map the configured plan and provider state exactly");
 for (const policy of ["terms", "privacy", "shipping", "contact", "cancellation-and-refunds"]) {
   const html = readFileSync(new URL(`../apps/landing/public/${policy}/index.html`, import.meta.url), "utf8");
   assert.match(html, /<h1>[^<]+<\/h1>/, `${policy} policy must be generated with a public heading`);

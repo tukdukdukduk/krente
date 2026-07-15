@@ -48,7 +48,7 @@ Competitor pricing changes often. Treat this as directional context.
 
 | Offer | Price | Terms |
 |---|---:|---|
-| Founders Edition | Rs. 8,000 once in India / $100 once internationally | 50 global numbered seats; lifetime access to the highest solo tier. |
+| Founders Edition | Rs. 8,000 once in India / $88 once internationally | Unlimited numbered seats; lifetime access to the highest solo tier. Public scarcity copy stays at "Only 7 left." |
 
 Founder includes present and future Centralee Freelancer solo-product features,
 with the same fair-use email/storage allowance as Pro. It excludes team seats,

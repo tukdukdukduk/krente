@@ -21,6 +21,7 @@ export function UpgradeDialog() {
   const [submittingPlan, setSubmittingPlan] = useState<CheckoutPlanId | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const razorpayIntervalLocked = context?.provider === "razorpay" && ["active", "past_due"].includes(context.status);
 
   useEffect(() => {
     if (country) return;
@@ -38,6 +39,10 @@ export function UpgradeDialog() {
       setSubmittingPlan(null);
     }
   }, [upgradeTarget]);
+
+  useEffect(() => {
+    if (context?.provider === "razorpay" && (context.interval === "monthly" || context.interval === "annual")) setInterval(context.interval);
+  }, [context?.provider, context?.interval]);
 
   const availablePlans = useMemo(() => paidPlanIds.filter((plan) => {
     if (upgradeTarget?.feature && !planEntitlements[plan][upgradeTarget.feature]) return false;
@@ -62,11 +67,14 @@ export function UpgradeDialog() {
     try {
       const activeBilling = Boolean(context && ["active", "past_due"].includes(context.status));
       if (activeBilling) {
-        if (context?.provider === "razorpay") {
-          setError(`Your one-time Razorpay access stays active until ${context.currentPeriodEnd ? new Date(context.currentPeriodEnd).toLocaleDateString() : "the end of this period"}.`);
+        if (context?.plan === "founder") {
+          setError("Founder Edition already includes every Pro feature for life.");
           return;
         }
-        const result = await apiPost<{ scheduled: boolean }>("/v1/billing/change-plan", { plan, interval }, token);
+        const billingInterval = context?.provider === "razorpay" && (context.interval === "monthly" || context.interval === "annual")
+          ? context.interval
+          : interval;
+        const result = await apiPost<{ scheduled: boolean }>("/v1/billing/change-plan", { plan, interval: billingInterval }, token);
         setMessage(result.scheduled ? "Your plan change is scheduled." : "Your upgrade is processing now.");
         refreshBilling();
         return;
@@ -102,7 +110,7 @@ export function UpgradeDialog() {
             </div>
             <div className="flex gap-2">
               <div className="flex flex-1 rounded-xl bg-[#0b3429] p-1.5" role="tablist" aria-label="Billing interval">
-                {(["monthly", "annual"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={interval === value} onClick={() => setInterval(value)} className={`min-h-12 flex-1 rounded-lg px-4 text-sm font-bold transition-colors ${interval === value ? "bg-[#fffef8] text-[#10231d]" : "text-[#c7ddd3] hover:bg-white/10"}`}>{value === "monthly" ? "Monthly" : "Yearly · 2 months free"}</button>)}
+                {(["monthly", "annual"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={interval === value} disabled={razorpayIntervalLocked} onClick={() => setInterval(value)} className={`min-h-12 flex-1 rounded-lg px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${interval === value ? "bg-[#fffef8] text-[#10231d]" : "text-[#c7ddd3] hover:bg-white/10"}`}>{value === "monthly" ? "Monthly" : "Yearly · 2 months free"}</button>)}
               </div>
               <button type="button" onClick={() => { closeUpgrade(); window.location.assign("/pricing#compare"); }} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-[#d8dbd4] bg-[#fffef8] px-4 text-sm font-bold text-[#15513f] transition-colors hover:bg-[#eaf0e7]"><LayoutList className="h-4 w-4" />Compare plans</button>
             </div>
@@ -123,7 +131,7 @@ export function UpgradeDialog() {
                   })}
                 </div>
               </div>
-              {planRank[context?.plan ?? "free"] < planRank.founder && !["active", "past_due"].includes(context?.status ?? "") && <button type="button" onClick={() => setPlan("founder")} aria-pressed={plan === "founder"} className={`w-full rounded-xl border p-5 text-left transition-colors ${plan === "founder" ? "border-[#15513f] bg-[#eaf0e7]" : "border-[#d8dbd4] bg-[#fffef8] hover:bg-[#f3f5f0]"}`}><span className="text-xs font-semibold text-[#15513f]">Founder Edition</span><span className="mt-1 block text-base font-bold">Pro for life</span><span className="mt-1 block text-xs leading-5 text-[#52635d]">{country !== "IN" && <><s>{formatPlanPrice(originalPlanPrice("founder", country ?? "US") ?? 0, country ?? "US")}</s> · </>}One payment of {country ? formatPlanPrice(planPrice("founder", country), country) : "—"}. No renewal.</span></button>}
+              {planRank[context?.plan ?? "free"] < planRank.founder && !["active", "past_due"].includes(context?.status ?? "") && <button type="button" onClick={() => setPlan("founder")} aria-pressed={plan === "founder"} className={`w-full rounded-xl border p-5 text-left transition-colors ${plan === "founder" ? "border-[#15513f] bg-[#eaf0e7]" : "border-[#d8dbd4] bg-[#fffef8] hover:bg-[#f3f5f0]"}`}><span className="text-xs font-semibold text-[#15513f]">Founder Edition · Only 7 left</span><span className="mt-1 block text-base font-bold">Pro for life</span><span className="mt-1 block text-xs leading-5 text-[#52635d]">{country !== "IN" && <><s>{formatPlanPrice(originalPlanPrice("founder", country ?? "US") ?? 0, country ?? "US")}</s> · </>}One payment of {country ? formatPlanPrice(planPrice("founder", country), country) : "—"}. No renewal.</span></button>}
               <p className="flex items-center gap-2 px-1 text-xs text-[#52635d]"><ShieldCheck className="h-4 w-4 text-[#15513f]" />{country ? country === "IN" ? "Secure checkout with Razorpay" : "Secure checkout with Dodo Payments · taxes included" : "Detecting secure checkout…"}</p>
             </aside>
 

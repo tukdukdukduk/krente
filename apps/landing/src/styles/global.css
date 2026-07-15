@@ -236,7 +236,6 @@ p { text-wrap: pretty; }
 .founders-offer a { min-height: 3.2rem; margin-top: 1.6rem; padding: 0 1rem; display: inline-flex; align-items: center; gap: 1.5rem; color: var(--void); background: var(--lime); font-size: .72rem; font-weight: 850; }
 .founders-offer a svg { width: 1rem; transition: transform .2s ease; }
 .founders-offer a:hover svg { transform: translateX(.25rem); }
-.founders-sold-out { margin-top: 1.6rem; padding: .9rem 1rem; border: 1px solid rgba(216,240,111,.45); color: var(--lime); font-size: .72rem; font-weight: 800; }
 .pricing-heading { max-width: 100rem; margin: 0 auto clamp(4rem, 7vw, 7rem); display: grid; grid-template-columns: 1.2fr .8fr; gap: clamp(3rem, 8vw, 10rem); align-items: end; }
 .pricing-heading { scroll-margin-top: 2rem; }
 .pricing-heading > div:first-child > span { color: #547067; font-size: .75rem; }

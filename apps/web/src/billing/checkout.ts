@@ -81,11 +81,12 @@ export async function launchCheckout(options: {
 }
 
 export async function launchRazorpayTestCheckout(options: {
+  token: string;
   onSuccess: () => void;
   onError: (message: string) => void;
   onDismiss: () => void;
 }) {
-  const order = await apiPost<RazorpayTestOrder>("/v1/billing/razorpay-test-order", { amount: 100, currency: "INR" });
+  const order = await apiPost<RazorpayTestOrder>("/v1/billing/razorpay-test-order", { amount: 100, currency: "INR" }, options.token);
   await loadRazorpay();
   const Razorpay = window.Razorpay;
   if (!Razorpay) throw new Error("Could not open Razorpay checkout.");
@@ -100,7 +101,7 @@ export async function launchRazorpayTestCheckout(options: {
     modal: { ondismiss: options.onDismiss },
     handler: async (response: RazorpayResponse) => {
       try {
-        await apiPost("/v1/billing/razorpay-test-order/verify", response);
+        await apiPost("/v1/billing/razorpay-test-order/verify", response, options.token);
         options.onSuccess();
       } catch (error) {
         options.onError(error instanceof Error ? error.message : "Could not verify the test payment.");

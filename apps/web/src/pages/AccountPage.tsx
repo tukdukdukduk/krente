@@ -381,13 +381,15 @@ export function AccountPage() {
                   </div>
 
                   {/* Cancel / Resume */}
-                  {billingCtx!.plan !== "founder" && billingCtx!.provider !== "razorpay" && (
+                  {billingCtx!.plan !== "founder" && (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
                       <div>
                         <p className="text-xs font-semibold text-foreground">Subscription controls</p>
                         <p className="text-[11px] text-muted-foreground">Cancellation keeps access until the end of the paid billing period.</p>
                       </div>
-                      {billingCtx!.cancelAtPeriodEnd ? (
+                      {billingCtx!.cancelAtPeriodEnd && billingCtx!.provider === "razorpay" ? (
+                        <span className="text-xs font-semibold text-muted-foreground">Cancellation scheduled</span>
+                      ) : billingCtx!.cancelAtPeriodEnd ? (
                         <Button type="button" disabled={isResuming} isLoading={isResuming} onClick={async () => { setIsResuming(true); try { await apiPost("/v1/billing/resume", {}, token!); refreshBilling(); } catch (e: any) { setError(e.message); } finally { setIsResuming(false); } }}>
                           Resume subscription
                         </Button>
