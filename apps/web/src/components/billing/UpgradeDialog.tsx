@@ -15,7 +15,7 @@ export function UpgradeDialog() {
   const { token, firebaseUser, session } = useAuth();
   const { context, upgradeTarget, closeUpgrade, refreshBilling } = useBilling();
   const [country, setCountry] = useState<string | null>(null);
-  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
+  const [interval, setInterval] = useState<"monthly" | "annual">("annual");
   const [plan, setPlan] = useState<CheckoutPlanId>("operational");
   const [comparing, setComparing] = useState(false);
   const [submittingPlan, setSubmittingPlan] = useState<CheckoutPlanId | null>(null);

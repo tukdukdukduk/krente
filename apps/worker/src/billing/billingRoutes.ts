@@ -3,6 +3,7 @@ import { planEntitlements, type PlanId } from "@centralee/shared";
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
 import { verifyFirebaseToken } from "../auth/firebaseIdentity";
+import { isAdminUid } from "../admin/adminRoutes";
 import { errorResponse, jsonResponse } from "../responses";
 import { billingStatusAtPeriodEnd, getWorkspaceBillingContext, toBillingContextResponse } from "./entitlements";
 import { getCommercialSettings } from "./commercialSettings";
@@ -31,10 +32,17 @@ const razorpayTestPaymentSchema = z.object({
   razorpay_signature: z.string().min(1)
 });
 
+const razorpayLiveSmokePaymentSchema = z.object({
+  razorpay_payment_id: z.string().min(1),
+  razorpay_subscription_id: z.string().min(1),
+  razorpay_signature: z.string().min(1)
+});
+
 type BillingProvider = "razorpay" | "dodo";
 const checkoutEnabled = true;
 const razorpayCheckoutEnabled = true;
 const FOUNDER_MARKETING_SEATS_LEFT = 7;
+export const RAZORPAY_LIVE_SMOKE_AMOUNT = 1_000;
 type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
 
 export type BillingRecord = {
@@ -157,6 +165,15 @@ async function saveBilling(env: Env, record: BillingRecord, clearFields: string[
     if (response.status < 500 && response.status !== 409 && response.status !== 429) throw new Error(`Billing write failed with ${response.status}`);
   }
   throw new Error("Billing write failed after retries.");
+}
+
+async function deleteBilling(env: Env, workspaceId: string) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await firestoreRequest(env, documentUrl(env, workspaceId), { method: "DELETE" });
+    if (response.ok || response.status === 404) return;
+    if (response.status < 500 && response.status !== 409 && response.status !== 429) throw new Error(`Billing delete failed with ${response.status}`);
+  }
+  throw new Error("Billing delete failed after retries.");
 }
 
 async function webhookEventWasRecorded(env: Env, provider: BillingProvider, eventId: string) {
@@ -359,7 +376,7 @@ function razorpayCheckoutResult(env: Env, record: BillingRecord, providerId: str
   return {
     provider: "razorpay" as const,
     checkout: record.plan === "founder"
-      ? { keyId: env.RAZORPAY_KEY_ID, orderId: providerId, amount, currency: "INR", name: "Centralee Founders Edition" }
+      ? { keyId: env.RAZORPAY_KEY_ID, orderId: providerId, amount, currency: "INR", name: "Centralee" }
       : { keyId: env.RAZORPAY_KEY_ID, subscriptionId: providerId, name: "Centralee" }
   };
 }
@@ -420,6 +437,108 @@ async function createRazorpayCheckout(env: Env, record: BillingRecord) {
 
 export function razorpayTestCheckoutEnabled(env: Env) {
   return env.RAZORPAY_MODE === "test" && env.RAZORPAY_TEST_CHECKOUT_ENABLED === "true";
+}
+
+export function razorpayLiveSmokeCheckoutEnabled(env: Env, userId: string) {
+  return env.RAZORPAY_MODE === "live"
+    && env.RAZORPAY_LIVE_SMOKE_ENABLED === "true"
+    && isAdminUid(userId, env.ADMIN_UID);
+}
+
+export function razorpayLiveSmokePlanMatches(plan: unknown) {
+  const candidate = plan as { period?: unknown; interval?: unknown; item?: { amount?: unknown; currency?: unknown } } | null;
+  return candidate?.period === "yearly"
+    && candidate.interval === 1
+    && candidate.item?.amount === RAZORPAY_LIVE_SMOKE_AMOUNT
+    && candidate.item.currency === "INR";
+}
+
+async function validatedRazorpayLiveSmokePlan(env: Env) {
+  const planId = env.RAZORPAY_LIVE_SMOKE_PLAN_ID;
+  if (!planId) throw new Error("The Razorpay smoke-test plan is not configured.");
+  const plan = await fetchRazorpayEntity(env, `plans/${encodeURIComponent(planId)}`, "smoke-test plan");
+  if (plan.id !== planId || !razorpayLiveSmokePlanMatches(plan)) {
+    throw new Error("The Razorpay smoke-test plan must be exactly ₹10 INR, yearly, with interval 1.");
+  }
+  return planId;
+}
+
+async function createRazorpayLiveSmokeSubscription(env: Env, workspaceId: string, userId: string) {
+  if (!razorpayLiveSmokeCheckoutEnabled(env, userId)) return errorResponse("not_found", "Billing route not found.", 404);
+  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
+  try {
+    const planId = await validatedRazorpayLiveSmokePlan(env);
+    const response = await razorpayRequest(env, "subscriptions", {
+      method: "POST",
+      body: JSON.stringify({
+        plan_id: planId,
+        total_count: 2,
+        quantity: 1,
+        customer_notify: false,
+        notes: {
+          centralee_purpose: "live_smoke_test",
+          workspace_id: workspaceId,
+          user_id: userId
+        }
+      })
+    });
+    const body = await response.json().catch(() => null) as { id?: string; plan_id?: string; error?: { description?: string } } | null;
+    if (!response.ok || !body?.id || body.plan_id !== planId) {
+      return errorResponse("provider_error", body?.error?.description ?? "Razorpay could not create the smoke-test subscription.", 502);
+    }
+    return jsonResponse({ subscription_id: body.id, keyId: env.RAZORPAY_KEY_ID });
+  } catch (error) {
+    console.error("[billing/razorpay-live-smoke] create failed:", error instanceof Error ? error.message : error);
+    return errorResponse("provider_error", error instanceof Error ? error.message : "Razorpay could not start the smoke test.", 502);
+  }
+}
+
+async function verifyRazorpayLiveSmokeSubscription(request: Request, env: Env, workspaceId: string, userId: string) {
+  if (!razorpayLiveSmokeCheckoutEnabled(env, userId)) return errorResponse("not_found", "Billing route not found.", 404);
+  if (!env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_LIVE_SMOKE_PLAN_ID) return errorResponse("provider_error", "Razorpay smoke testing is not configured.", 503);
+  const parsed = razorpayLiveSmokePaymentSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return errorResponse("validation_error", "Invalid Razorpay subscription response.", 400);
+  const verified = await verifyRazorpayCheckoutSignature(
+    env.RAZORPAY_KEY_SECRET,
+    parsed.data.razorpay_subscription_id,
+    parsed.data.razorpay_payment_id,
+    parsed.data.razorpay_signature,
+    "subscription"
+  );
+  if (!verified) return errorResponse("invalid_authorization", "Invalid Razorpay subscription signature.", 400);
+
+  try {
+    const [subscription, payment, plan] = await Promise.all([
+      fetchRazorpayEntity(env, `subscriptions/${encodeURIComponent(parsed.data.razorpay_subscription_id)}`, "smoke-test subscription"),
+      fetchRazorpayEntity(env, `payments/${encodeURIComponent(parsed.data.razorpay_payment_id)}`, "smoke-test payment"),
+      fetchRazorpayEntity(env, `plans/${encodeURIComponent(env.RAZORPAY_LIVE_SMOKE_PLAN_ID)}`, "smoke-test plan")
+    ]);
+    const validSubscription = subscription.plan_id === env.RAZORPAY_LIVE_SMOKE_PLAN_ID
+      && subscription.quantity === 1
+      && subscription.total_count === 2
+      && ["authenticated", "active"].includes(subscription.status)
+      && subscription.notes?.centralee_purpose === "live_smoke_test"
+      && subscription.notes?.workspace_id === workspaceId
+      && subscription.notes?.user_id === userId;
+    const validPayment = payment.id === parsed.data.razorpay_payment_id
+      && payment.currency === "INR"
+      && Number(payment.amount) > 0
+      && ["authorized", "captured", "refunded"].includes(payment.status)
+      && (!payment.subscription_id || payment.subscription_id === subscription.id);
+    if (!validSubscription || !validPayment || plan.id !== env.RAZORPAY_LIVE_SMOKE_PLAN_ID || !razorpayLiveSmokePlanMatches(plan)) {
+      return errorResponse("validation_error", "Razorpay returned a subscription that does not match the admin smoke test.", 400);
+    }
+
+    const cancellation = razorpayCancelRequest(subscription.id);
+    const cancellationResponse = await razorpayRequest(env, cancellation.path, cancellation.init);
+    if (!cancellationResponse.ok) {
+      console.error(`[billing/razorpay-live-smoke] verified ${subscription.id}, but cancellation scheduling returned ${cancellationResponse.status}`);
+    }
+    return jsonResponse({ verified: true, cancellationScheduled: cancellationResponse.ok });
+  } catch (error) {
+    console.error("[billing/razorpay-live-smoke] verification failed:", error instanceof Error ? error.message : error);
+    return errorResponse("provider_error", "Razorpay could not confirm the smoke-test subscription.", 502);
+  }
 }
 
 async function createRazorpayTestOrder(request: Request, env: Env) {
@@ -740,6 +859,12 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
   try { user = await verifyFirebaseToken(env, token); } catch { return errorResponse("invalid_authorization", "Your session is invalid.", 401); }
   const workspaceId = user.username ?? user.uid;
 
+  if (url.pathname === "/v1/billing/razorpay-live-smoke" && request.method === "POST") {
+    return createRazorpayLiveSmokeSubscription(env, workspaceId, user.uid);
+  }
+  if (url.pathname === "/v1/billing/razorpay-live-smoke/verify" && request.method === "POST") {
+    return verifyRazorpayLiveSmokeSubscription(request, env, workspaceId, user.uid);
+  }
   if (url.pathname === "/v1/billing/razorpay-test-order" && request.method === "POST") return createRazorpayTestOrder(request, env);
   if (url.pathname === "/v1/billing/razorpay-test-order/verify" && request.method === "POST") return verifyRazorpayTestOrder(request, env);
 
@@ -801,6 +926,37 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       console.error("[billing/verify-razorpay] provider reconciliation delayed:", error instanceof Error ? error.message : error);
       return jsonResponse({ verified: true, status: "pending", confirmation: "webhook_pending" }, { status: 202 });
     }
+  }
+
+  if (url.pathname === "/v1/billing/checkout" && request.method === "DELETE") {
+    const billing = await readBilling(env, workspaceId);
+    // Only allow abandon if there is a pending Razorpay checkout (not active/past_due)
+    if (!billing || billing.status !== "pending" || billing.provider !== "razorpay" || !billing.providerSubscriptionId) {
+      return jsonResponse({ abandoned: true, reason: "no_pending_checkout" });
+    }
+    // Verify with Razorpay that the payment was NOT captured before clearing
+    try {
+      if (billing.plan === "founder") {
+        const order = await fetchRazorpayEntity(env, `orders/${encodeURIComponent(billing.providerSubscriptionId)}`, "order");
+        if (order.status === "paid") {
+          return errorResponse("validation_error", "Payment was received for this checkout. Refresh billing to confirm your plan.", 409);
+        }
+      } else {
+        const subscription = await fetchRazorpayEntity(env, `subscriptions/${encodeURIComponent(billing.providerSubscriptionId)}`, "subscription");
+        if (["authenticated", "active"].includes(subscription.status)) {
+          // Payment went through — update billing and tell frontend to refresh
+          const patch = razorpaySubscriptionPatch(env, subscription);
+          await saveBilling(env, { ...billing, ...patch, workspaceId: billing.workspaceId, updatedAt: new Date().toISOString() } as BillingRecord);
+          return errorResponse("validation_error", "Payment was received for this checkout. Refresh billing to confirm your plan.", 409);
+        }
+      }
+    } catch {
+      // Cannot reach Razorpay — do not clear; safer to keep the record
+      return errorResponse("provider_error", "Could not verify checkout state with Razorpay. Try again shortly.", 502);
+    }
+    // Safe to clear — subscription/order is unpaid
+    await deleteBilling(env, workspaceId);
+    return jsonResponse({ abandoned: true });
   }
 
   if (url.pathname === "/v1/billing/cancel" && request.method === "POST") {

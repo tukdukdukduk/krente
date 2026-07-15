@@ -27,7 +27,7 @@ import { runEntitlementChecks } from "../apps/worker/src/billing/entitlements.te
 import { isReplayableMutation } from "../apps/web/src/lib/mutationOutbox.ts";
 import { isAdminUid } from "../apps/worker/src/admin/adminRoutes.ts";
 import { defaultCommercialSettings } from "../apps/worker/src/billing/commercialSettings.ts";
-import { hasCapturedRazorpayPayment, isFullyRefundedRazorpayPayment, razorpayCancelRequest, razorpayTestCheckoutEnabled, verifyRazorpayCheckoutSignature, webhookRecord } from "../apps/worker/src/billing/billingRoutes.ts";
+import { hasCapturedRazorpayPayment, isFullyRefundedRazorpayPayment, RAZORPAY_LIVE_SMOKE_AMOUNT, razorpayCancelRequest, razorpayLiveSmokeCheckoutEnabled, razorpayLiveSmokePlanMatches, razorpayTestCheckoutEnabled, verifyRazorpayCheckoutSignature, webhookRecord } from "../apps/worker/src/billing/billingRoutes.ts";
 
 const acceptedLines = [
   { quantity: 1, unitPrice: 10_000 },
@@ -78,6 +78,13 @@ assert.equal(isFullyRefundedRazorpayPayment({ amount: 800000, amount_refunded: 8
 assert.equal(isFullyRefundedRazorpayPayment({ amount: 800000, amount_refunded: 100000 }), false, "a partial refund must not be treated as a full reversal");
 assert.equal(razorpayTestCheckoutEnabled({ RAZORPAY_MODE: "live", RAZORPAY_TEST_CHECKOUT_ENABLED: "true" } as any), false, "live Razorpay keys must never enable the test checkout");
 assert.equal(razorpayTestCheckoutEnabled({ RAZORPAY_MODE: "test", RAZORPAY_TEST_CHECKOUT_ENABLED: "true" } as any), true, "test checkout requires both test mode and the feature flag");
+assert.equal(RAZORPAY_LIVE_SMOKE_AMOUNT, 1_000, "the temporary live smoke-test plan must stay fixed at ₹10");
+assert.equal(razorpayLiveSmokeCheckoutEnabled({ RAZORPAY_MODE: "live", RAZORPAY_LIVE_SMOKE_ENABLED: "true", ADMIN_UID: "admin" } as any, "admin"), true, "the configured admin may run an explicitly enabled live smoke test");
+assert.equal(razorpayLiveSmokeCheckoutEnabled({ RAZORPAY_MODE: "live", RAZORPAY_LIVE_SMOKE_ENABLED: "true", ADMIN_UID: "admin" } as any, "customer"), false, "customers must never access the live smoke-test price");
+assert.equal(razorpayLiveSmokeCheckoutEnabled({ RAZORPAY_MODE: "test", RAZORPAY_LIVE_SMOKE_ENABLED: "true", ADMIN_UID: "admin" } as any, "admin"), false, "the live smoke route must reject test-mode configuration");
+assert.equal(razorpayLiveSmokePlanMatches({ period: "yearly", interval: 1, item: { amount: 1_000, currency: "INR" } }), true, "the exact ₹10 yearly INR smoke plan must pass");
+assert.equal(razorpayLiveSmokePlanMatches({ period: "monthly", interval: 1, item: { amount: 1_000, currency: "INR" } }), false, "a differently timed plan must fail smoke-plan validation");
+assert.equal(razorpayLiveSmokePlanMatches({ period: "yearly", interval: 1, item: { amount: 2_000, currency: "INR" } }), false, "a differently priced plan must fail smoke-plan validation");
 const razorpayEnv = {
   RAZORPAY_BASIC_MONTHLY_PLAN_ID: "plan_basic_monthly",
   RAZORPAY_BASIC_ANNUAL_PLAN_ID: "plan_basic_annual",

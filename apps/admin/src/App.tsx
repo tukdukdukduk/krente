@@ -162,8 +162,10 @@ function UsersView({ users, refresh }: { users: AdminUser[]; refresh: () => Prom
 }
 
 function SubscriptionDrawer({ user, close, saved }: { user: AdminUser; close: () => void; saved: () => Promise<void> }) {
-  const [plan, setPlan] = useState(user.plan || "free");
-  const [status, setStatus] = useState(user.subscriptionStatus || "active");
+  const VALID_PLANS = ["free", "basic", "operational", "pro", "founder"];
+  const VALID_STATUSES = ["active", "trialing", "past_due", "cancelled", "expired"];
+  const [plan, setPlan] = useState(VALID_PLANS.includes(user.plan) ? user.plan : "free");
+  const [status, setStatus] = useState(VALID_STATUSES.includes(user.subscriptionStatus) ? user.subscriptionStatus : "active");
   const [interval, setInterval] = useState("monthly");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

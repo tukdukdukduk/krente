@@ -22,6 +22,7 @@ const UsernamePage = lazy(() => import("../pages/onboarding/UsernamePage").then(
 const AvatarPage = lazy(() => import("../pages/onboarding/AvatarPage").then((module) => ({ default: module.AvatarPage })));
 const PricingPage = lazy(() => import("../pages/PricingPage").then((module) => ({ default: module.PricingPage })));
 const RazorpayTestPage = lazy(() => import("../pages/RazorpayTestPage").then((module) => ({ default: module.RazorpayTestPage })));
+const RazorpayLiveSmokePage = lazy(() => import("../pages/RazorpayLiveSmokePage").then((module) => ({ default: module.RazorpayLiveSmokePage })));
 
 function RouteFallback() {
   return (
@@ -111,6 +112,7 @@ export const router = createBrowserRouter([
       { path: "/contracts/sign/:signingToken", element: withSuspense(<PublicContractSigningPage />) },
       { path: "/pricing", element: withSuspense(<PricingPage />) },
       ...(import.meta.env.DEV ? [{ path: "/razorpay-test", element: withSuspense(<RazorpayTestPage />) }] : []),
+      { path: "/razorpay-live-smoke", element: withSuspense(<RazorpayLiveSmokePage />) },
 
       // Onboarding — always accessible (auth check lives in the API)
       { path: "/onboarding/profile", element: withSuspense(<ProfileOnboardingPage />) },
