@@ -107,6 +107,7 @@ security email only. Use ZeptoMail for workspace transactional email from
 ## Docs
 
 - [Docs Index](docs/README.md)
+- [Project Context](docs/project-context.md)
 - [Vision and Mission](docs/strategy/vision-and-mission.md)
 - [Positioning](docs/strategy/positioning.md)
 - [Company Strategy](docs/strategy/company-strategy.md)

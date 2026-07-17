@@ -189,6 +189,7 @@ function Header() {
       <nav className={open ? "nav-links is-open" : "nav-links"} aria-label="Primary navigation">
         <a href="#system" onClick={() => setOpen(false)}>The system</a>
         <a href="#flow" onClick={() => setOpen(false)}>The flow</a>
+        <a href="/tools/" onClick={() => setOpen(false)}>Tools</a>
         <a href="https://centralee.com/#pricing" onClick={() => setOpen(false)}>Pricing</a>
         <a href={appLinks.login}>Log in</a>
         <a className="nav-cta" href={appLinks.signup}>Enter Centralee <ArrowRight /></a>
@@ -585,7 +586,7 @@ function Footer() {
     <footer className="site-footer">
       <a className="brand" href="#top"><Mark /><span>Centralee</span></a>
       <p>The operating system for independent work.</p>
-      <nav aria-label="Footer links"><a href="/product/">Product</a><a href={`${appLinks.app}pricing`}>Pricing</a><a href="/terms/">Terms</a><a href="/privacy/">Privacy</a><a href="/shipping/">Shipping</a><a href="/cancellation-and-refunds/">Cancellation &amp; refunds</a><a href="/contact/">Contact</a></nav>
+      <nav aria-label="Footer links"><a href="/product/">Product</a><a href="/tools/">Tools</a><a href={`${appLinks.app}pricing`}>Pricing</a><a href="/terms/">Terms</a><a href="/privacy/">Privacy</a><a href="/shipping/">Shipping</a><a href="/cancellation-and-refunds/">Cancellation &amp; refunds</a><a href="/contact/">Contact</a></nav>
       <span>© {new Date().getFullYear()} Centralee</span>
     </footer>
   );

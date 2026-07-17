@@ -802,10 +802,127 @@ const contentOverrides = {
       faq("Where do I sign up?", "Signup happens at https://app.centralee.com/signup while the marketing site stays on centralee.com."),
       faq("Why have a separate contact page?", "A dedicated contact page helps users and search engines find a stable support destination for the brand.")
     ]
+  },
+  "/tools": {
+    keywords: ["freelancer tools", "freelance business tools", "client management tools for freelancers"],
+    audience: "Independent professionals looking for a connected way to manage client work.",
+    sections: [
+      section("The tools behind a professional freelance business", [
+        "Freelancers often begin with separate documents, spreadsheets, inbox threads, and payment reminders. That works until one client relationship stretches across a lead, a proposal, an agreement, delivery, an invoice, and a public client link.",
+        "Centralee brings those jobs into one workspace so each step can carry useful context forward. The tools are designed to work together, rather than becoming another set of disconnected tabs."
+      ]),
+      section("Choose the workflow you need", [
+        "Create an invoice from client and project context, prepare a contract from a reusable template, keep lead follow-ups visible, or give a client a clear project portal. Each tool starts with the immediate job and stays connected to the wider client record.",
+        "Centralee is built for independent consultants, developers, designers, marketers, and other service professionals who want reliable operations without a heavyweight agency suite."
+      ])
+    ],
+    checklistTitle: "What the Centralee toolset connects",
+    checklist: ["Leads, pipeline stages, and client records", "Proposals, contracts, and signing", "Project delivery, tasks, and client portals", "Invoices, payment status, and business visibility"],
+    faqs: [
+      faq("Are these standalone tools?", "They are connected parts of the Centralee workspace. Client, project, agreement, and invoice context can move through the workflow instead of being entered again."),
+      faq("Which tools are available in Centralee?", "Current product areas include leads and CRM, proposals, contracts, invoices, payment tracking, projects, public client portals, meetings, and reminders."),
+      faq("Who are Centralee tools for?", "They are designed for independent service professionals managing client work, especially consultants, developers, designers, marketers, writers, and solo agencies.")
+    ]
+  },
+  "/tools/invoice-generator": {
+    keywords: ["invoice generator for freelancers", "freelance invoice maker", "professional invoice software"],
+    audience: "Freelancers who need to create clear client invoices and keep payment status visible.",
+    sections: [
+      section("Create an invoice from the work you already know", [
+        "An invoice should not require rebuilding the client name, scope, line items, payment instructions, and due date from scratch. In Centralee, invoices can be created on their own or linked to the project and contract they belong to.",
+        "Each invoice supports line items, tax and discount totals, payment instructions, status tracking, split payment schedules, and a PDF view. That makes it easier to issue a professional document and see what still needs attention."
+      ]),
+      section("Keep billing connected to the client relationship", [
+        "When payment is recorded, the invoice, client revenue, and money records stay aligned. The point is not just to make a document; it is to make the commercial state of the client relationship easier to understand.",
+        "For ongoing work, Centralee also supports recurring invoice draft generation on eligible plans, while due and overdue reminders help keep follow-up from slipping through the cracks."
+      ])
+    ],
+    checklistTitle: "What a freelancer invoice needs",
+    checklist: ["Clear client and sender billing details", "Line items, taxes, discounts, and payment instructions", "Due dates and draft, sent, paid, or overdue status", "A link to the related contract or project when relevant"],
+    faqs: [
+      faq("Can I download an invoice from Centralee?", "Centralee includes an invoice PDF view for sharing or downloading a professional invoice document."),
+      faq("Can an invoice be linked to a project or contract?", "Yes. Invoices can be standalone or connected to a project, a contract, or both."),
+      faq("Does Centralee track whether an invoice is paid?", "Yes. Invoice status can be tracked as draft, sent, paid, overdue, or void, with payment information reflected in connected money records.")
+    ]
+  },
+  "/tools/contract-maker": {
+    keywords: ["contract maker for freelancers", "freelance contract generator", "online contract signing for freelancers"],
+    audience: "Freelancers and consultants who need to prepare agreements and collect client signatures.",
+    sections: [
+      section("Turn agreed work into a clear agreement", [
+        "A contract maker is most useful when the agreement can use the same client, scope, and commercial context that was already discussed in the proposal. Centralee's contract studio creates agreements from reusable templates and linked workspace data.",
+        "The current templates cover general services, statements of work, retainers, and NDAs. Contracts can move through draft, ready to send, sent, viewed, signed, and voided states so the next action is visible."
+      ]),
+      section("Give signing a reliable record", [
+        "Centralee can send a secure public signing link with an expiry and record signature events. The contract record keeps an audit trail and signature certificate with the signing details captured by the product.",
+        "A template is a starting point, not legal advice. Review every agreement for the client, jurisdiction, and service you are actually providing."
+      ])
+    ],
+    checklistTitle: "What a freelance contract workflow should cover",
+    checklist: ["A template that matches the service being sold", "Scope, commercial terms, and client context", "A clear send and signing status", "An accessible record of the agreement and signing activity"],
+    faqs: [
+      faq("Can clients sign Centralee contracts online?", "Yes. Centralee provides a public signing link and records contract signing activity in the contract record."),
+      faq("Which contract templates are available?", "The current contract templates include general service, statement of work, retainer, and NDA structures."),
+      faq("Is a Centralee contract template legal advice?", "No. Templates are starting points. You are responsible for reviewing the final agreement and obtaining professional advice when needed.")
+    ]
+  },
+  "/tools/lead-manager": {
+    keywords: ["lead manager for freelancers", "freelance lead tracking", "freelancer lead management software"],
+    audience: "Freelancers who want to keep prospects, follow-ups, and deal context out of a scattered spreadsheet.",
+    sections: [
+      section("Keep every serious inquiry accountable", [
+        "A lead manager should make it easy to capture who enquired, where they came from, what the work may be worth, and when to follow up. Centralee records contact details, source, notes, expected value, status, and a next follow-up date in the same workspace as the rest of the client workflow.",
+        "Leads can be marked new, contacted, qualified, proposal sent, closed, lost, or archived. Once the opportunity becomes real, it can move into the pipeline or become a client relationship without rebuilding the record."
+      ]),
+      section("See the commercial story, not just a contact list", [
+        "Lead source and acquisition cost information helps a freelancer understand where work is coming from. Pipeline stages and lost reasons keep the funnel useful for decisions, not just for storing names.",
+        "The value comes from continuity: the context from the first inquiry can stay available when the work becomes a proposal, contract, project, or invoice."
+      ])
+    ],
+    checklistTitle: "What to track for every lead",
+    checklist: ["Contact and source information", "Expected value, notes, and next follow-up", "Qualification and pipeline progress", "The outcome, including a lost reason when relevant"],
+    faqs: [
+      faq("What can I track for a lead in Centralee?", "You can record contact information, source, expected value, notes, status, follow-up date, acquisition cost, and pipeline context."),
+      faq("Can I turn a lead into a client?", "Yes. Centralee supports promoting a lead into the pipeline and converting a lead into a client relationship."),
+      faq("Does Centralee include public lead capture forms?", "Public lead capture forms are planned; the current product supports lead creation and management inside the workspace.")
+    ]
+  },
+  "/tools/client-portal": {
+    keywords: ["client portal for freelancers", "freelance client portal", "client project portal"],
+    audience: "Freelancers who want a professional place to share project information with clients.",
+    sections: [
+      section("Give each client one calm place to review the work", [
+        "A client portal reduces the need to resend project links, documents, milestones, and updates across email threads. Centralee provides public project portals for client-linked delivery work.",
+        "The portal keeps the client-facing experience focused while the freelancer still manages projects, tasks, contracts, invoices, and communication from the workspace."
+      ]),
+      section("Keep delivery close to the agreement and billing", [
+        "A portal works best when it is not isolated from the rest of the relationship. Centralee links projects with their client context and can show connected contract and invoice information inside the operating workflow.",
+        "Use public links carefully and share them only with intended recipients. Replace or disable a link promptly if it has been exposed."
+      ])
+    ],
+    checklistTitle: "What clients need from a project portal",
+    checklist: ["A simple project status and delivery view", "Easy access to agreed links and documents", "Clear review and communication context", "A professional experience that does not expose the internal workspace"],
+    faqs: [
+      faq("Does Centralee include a client portal?", "Yes. Centralee includes public project portals for client-linked delivery projects."),
+      faq("Can a project be connected to a contract and invoice?", "Yes. Projects can keep linked contract and invoice context available inside the freelancer workspace."),
+      faq("Should I share a public portal link widely?", "No. Share public links only with intended recipients and replace or disable them if they are exposed.")
+    ]
   }
 };
 
 const pageGroups = [
+  {
+    key: "tools",
+    title: "Tools",
+    description: "Connected tools for running the client side of an independent business.",
+    pages: [
+      page("/tools", "Freelancer Tools", "Explore connected tools for invoices, contracts, leads, and client project portals.", "tools"),
+      page("/tools/invoice-generator", "Invoice Generator for Freelancers", "Create clear invoices from client and project context, then keep payment status visible.", "tools"),
+      page("/tools/contract-maker", "Contract Maker for Freelancers", "Prepare contracts from reusable templates, send a secure signing link, and keep agreement status clear.", "tools"),
+      page("/tools/lead-manager", "Lead Manager for Freelancers", "Capture prospect context, schedule follow-ups, and move qualified leads into the client workflow.", "tools"),
+      page("/tools/client-portal", "Client Portal for Freelancers", "Give clients a professional public project portal for delivery context, links, and updates.", "tools")
+    ]
+  },
   {
     key: "product",
     title: "Product",
@@ -970,6 +1087,8 @@ async function generateSite() {
   await writeFile(path.join(publicDir, "seo.css"), buildCss(), "utf8");
   await writeFile(path.join(publicDir, "robots.txt"), buildRobots(), "utf8");
   await writeFile(path.join(publicDir, "sitemap.xml"), buildSitemap(allPages), "utf8");
+  await writeFile(path.join(publicDir, "llms.txt"), buildLlms(), "utf8");
+  await writeFile(path.join(publicDir, "llms-full.txt"), buildFullLlms(allPages), "utf8");
   await writeFile(
     path.join(publicDir, "seo-catalog.json"),
     JSON.stringify(
@@ -1027,6 +1146,7 @@ function page(slug, title, summary, group, inlineOverrides = {}) {
 
 function defaultAudience(group) {
   const map = {
+    tools: "Independent professionals looking for a connected client-workflow tool.",
     product: "Freelancers comparing software for real client operations.",
     solutions: "A specific freelancer persona looking for a better operating system.",
     "use-cases": "Buyers trying to solve one operational problem well.",
@@ -1041,6 +1161,7 @@ function defaultAudience(group) {
 
 function defaultIntent(group) {
   const map = {
+    tools: "Tool-specific commercial intent.",
     product: "Bottom-funnel commercial search intent.",
     solutions: "Persona-based commercial intent.",
     "use-cases": "Workflow-specific commercial intent.",
@@ -1119,6 +1240,7 @@ function defaultFaqs(title) {
 
 function defaultChecklistTitle(group) {
   const map = {
+    tools: "What this tool should make easier",
     product: "What buyers usually compare",
     solutions: "What this persona usually needs",
     "use-cases": "What a good workflow should include",
@@ -1133,6 +1255,12 @@ function defaultChecklistTitle(group) {
 
 function defaultChecklist(group) {
   const map = {
+    tools: [
+      "A clear job to complete",
+      "Context carried from the client record",
+      "A visible next step",
+      "A handoff into the wider workflow"
+    ],
     product: [
       "Connected CRM, delivery, and billing context",
       "Clear fit for freelancers instead of teams-first organizations",
@@ -1553,16 +1681,8 @@ function renderPage(pageItem, group) {
         </div>
         <div class="meta-grid">
           <div class="meta-card">
-            <span class="meta-label">Audience</span>
+            <span class="meta-label">Built for</span>
             <p>${escapeHtml(pageItem.audience)}</p>
-          </div>
-          <div class="meta-card">
-            <span class="meta-label">Intent</span>
-            <p>${escapeHtml(pageItem.intent)}</p>
-          </div>
-          <div class="meta-card">
-            <span class="meta-label">Primary keyword set</span>
-            <p>${escapeHtml(pageItem.keywords.slice(0, 3).join(", "))}</p>
           </div>
         </div>
       </section>
@@ -1574,9 +1694,9 @@ function renderPage(pageItem, group) {
           </ul>
         </article>
         <aside class="card sidebar">
-          <h2>Why Centralee can compete</h2>
+          <h2>Why Centralee</h2>
           <p>${escapeHtml(group.description)}</p>
-          <p>Strong pages do not win by stuffing keywords. They win by matching the real buyer problem with clear positioning and better workflow logic.</p>
+          <p>Each part of the workflow stays close to the client context it needs, reducing manual re-entry and missed follow-up.</p>
         </aside>
       </section>
       ${pageItem.sections
@@ -1588,7 +1708,7 @@ function renderPage(pageItem, group) {
         )
         .join("")}
       <section class="card">
-        <h2>Why this angle is competitive</h2>
+        <h2>What this helps you do</h2>
         <ul class="tick-list">
           ${pageItem.bullets.map((bullet) => `<li>${escapeHtml(bullet)}</li>`).join("")}
         </ul>
@@ -1765,14 +1885,15 @@ function pickRelated(pageItem) {
 }
 
 function buildSitemap(pages) {
+  const indexedPages = [{ slug: "/", priority: "1.0" }, ...pages];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages
+${indexedPages
   .map(
     (pageItem) => `  <url>
     <loc>${siteUrl}${pageItem.slug}</loc>
     <changefreq>weekly</changefreq>
-    <priority>${pageItem.slug === "/product" || pageItem.slug === "/product/crm" ? "0.9" : "0.7"}</priority>
+    <priority>${pageItem.priority ?? (pageItem.slug === "/product" || pageItem.slug === "/product/crm" ? "0.9" : "0.7")}</priority>
   </url>`
   )
   .join("\n")}
@@ -1785,6 +1906,49 @@ function buildRobots() {
 Allow: /
 
 Sitemap: ${siteUrl}/sitemap.xml
+`;
+}
+
+function buildLlms() {
+  return `# Centralee
+
+> Centralee is a connected operating workspace for independent service professionals. It helps freelancers manage leads, clients, proposals, contracts, projects, invoices, payment status, and public client project portals.
+
+## Product facts
+
+- Centralee is for solo freelancers, consultants, developers, designers, marketers, writers, fractional operators, and solo agencies.
+- Current workflow: Lead → Pipeline → Client → Proposal → Contract → Invoice → Payment → Project → Portal.
+- Current tools include CRM and lead tracking, proposals, contracts with public signing links, invoices with PDF views and payment status, projects, public project portals, meetings, reminders, and workspace reporting.
+- Public lead capture forms and a pipeline Kanban are planned, not current product capabilities.
+- Contract templates are starting points, not legal advice.
+
+## Key pages
+
+- [Product overview](${siteUrl}/product): Centralee's connected freelancer operating system.
+- [Freelancer tools](${siteUrl}/tools): Index of invoice, contract, lead-management, and client-portal tools.
+- [Invoice generator](${siteUrl}/tools/invoice-generator): Invoices, PDF views, payment status, and linked project context.
+- [Contract maker](${siteUrl}/tools/contract-maker): Templates, signing links, statuses, and audit records.
+- [Lead manager](${siteUrl}/tools/lead-manager): Prospect tracking, follow-ups, pipeline, and client conversion.
+- [Client portal](${siteUrl}/tools/client-portal): Public project portals for client-linked delivery work.
+- [Pricing](${siteUrl}/pricing): Current pricing information.
+- [Contact](${siteUrl}/contact): Customer and account support.
+
+## Full index
+
+- [Complete page catalogue](${siteUrl}/llms-full.txt)
+- [Structured page catalogue](${siteUrl}/seo-catalog.json)
+- [XML sitemap](${siteUrl}/sitemap.xml)
+`;
+}
+
+function buildFullLlms(pages) {
+  return `# Centralee: complete public page index
+
+For current product facts, use the product overview and tool pages. Do not describe planned features as available.
+
+${pageGroups
+  .map((group) => `## ${group.title}\n\n${group.pages.map((pageItem) => `- [${pageItem.title}](${siteUrl}${pageItem.slug}): ${pageItem.summary}`).join("\n")}`)
+  .join("\n\n")}
 `;
 }
 

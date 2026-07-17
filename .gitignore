@@ -23,7 +23,10 @@ apps/landing/public/shipping/
 apps/landing/public/solutions/
 apps/landing/public/templates/
 apps/landing/public/terms/
+apps/landing/public/tools/
 apps/landing/public/use-cases/
+apps/landing/public/llms.txt
+apps/landing/public/llms-full.txt
 apps/landing/public/robots.txt
 apps/landing/public/seo-catalog.json
 apps/landing/public/seo.css
@@ -39,6 +42,12 @@ full-repository-analysis.md
 email_showcase.html
 generate-email-showcase.ts
 remove_noise.cjs
+
+# Private local-only workspaces — never commit or publish without explicit approval
+marketing/
+freelance-users/
+freelancer-users/
+.githooks/
 
 # Local environment
 .env
