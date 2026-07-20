@@ -25,6 +25,11 @@ This folder holds the durable project context for Centralee Freelancer.
 - [Design Docs](design/README.md)
 - [Design System](design/design-system.md)
 
+## Brand
+
+- [Brand Kit](../marketing/brand/README.md)
+- [Brand Guidelines](../marketing/brand/brand-guidelines.md)
+
 ## Business
 
 - [Business Docs](business/README.md)

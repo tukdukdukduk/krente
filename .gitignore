@@ -48,7 +48,9 @@ generate-email-showcase.ts
 remove_noise.cjs
 
 # Private local-only workspaces — never commit or publish without explicit approval
-marketing/
+marketing/*
+!marketing/brand/
+!marketing/brand/**
 freelance-users/
 freelancer-users/
 .githooks/

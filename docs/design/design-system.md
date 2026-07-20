@@ -24,69 +24,56 @@ Variance: 4/10, mild asymmetry but no chaotic layouts
 
 ## 2. Logo
 
-Primary logo asset:
-
-![Centralee logo preview](assets/centralee-logo-preview.png)
-
-Stored files:
-
-- Transparent white logo: [centralee-logo-white.png](assets/centralee-logo-white.png)
-- Preview image: [centralee-logo-preview.png](assets/centralee-logo-preview.png)
+The canonical logo assets and usage rules live in the
+[brand kit](../../marketing/brand/README.md). Use the SVG mark whenever
+possible; the PNG files in this folder are legacy previews, not source assets.
 
 Logo usage:
 
-- Use the white transparent mark on dark forest, charcoal, or image-backed
-  surfaces.
-- Do not place the white logo on white, bone, or low-contrast surfaces.
-- Keep clear space around the logo equal to at least 25% of the logo height.
+- Use the light mark on forest, void, or image-backed surfaces; use the forest
+  mark on paper and bone surfaces.
+- Keep clear space around the logo equal to 25% of the mark height.
 - Do not stretch, rotate, crop, recolor, outline, or add glow effects.
-
-Needed later:
-
-- dark logo variant for light surfaces
-- SVG source
-- favicon export
-- app icon export
-- social preview mark
 
 ## 3. Color System
 
-The current product theme is Forest & Bone. Keep this as the default identity.
+The current product theme is Forest, Lime & Paper. Keep this as the default
+identity. The brand kit is the source of truth for externally facing work.
 
 ### Light Theme
 
 | Token | HSL | Hex | Role |
 |---|---|---:|---|
-| Background | `40 20% 97%` | `#F9F8F6` | Main app canvas. |
-| Foreground | `160 30% 12%` | `#152822` | Primary text. |
-| Card | `40 30% 99%` | `#FDFDFC` | Panels, dialogs, table surfaces. |
-| Primary | `160 50% 20%` | `#194D3C` | Main CTA, active states, brand anchor. |
-| Secondary | `40 15% 90%` | `#E9E7E2` | Subtle filled controls. |
-| Muted | `40 10% 90%` | `#E8E6E3` | Empty backgrounds, table header tint. |
-| Muted foreground | `160 10% 40%` | `#5C7069` | Secondary text, metadata. |
-| Accent | `30 70% 50%` | `#D98026` | Warm alert, highlight, selective emphasis. |
-| Border/Input | `40 15% 85%` | `#DEDBD3` | Dividers, inputs, table lines. |
-| Destructive | `0 70% 40%` | `#AD1F1F` | Destructive actions and errors. |
+| Background | `48 31% 94%` | `#F4F2EA` | Main app canvas. |
+| Foreground | `161 37% 10%` | `#10231D` | Primary text. |
+| Card | `51 100% 99%` | `#FFFEF8` | Panels, dialogs, table surfaces. |
+| Primary | `162 59% 20%` | `#15513F` | Main CTA and active states. |
+| Secondary | `48 14% 88%` | `#E5E1DA` | Subtle filled controls. |
+| Muted foreground | `157 12% 32%` | `#485B54` | Secondary text and metadata. |
+| Accent | `71 81% 69%` | `#D8F06F` | Forward action and selective emphasis. |
+| Border/Input | `53 10% 83%` | `#D8D6D0` | Dividers and inputs. |
+| Destructive | `0 53% 47%` | `#B63838` | Destructive actions and errors. |
 
 ### Dark Theme
 
 | Token | HSL | Hex | Role |
 |---|---|---:|---|
-| Background | `160 20% 10%` | `#141F1B` | Main dark canvas. |
-| Foreground | `40 20% 97%` | `#F9F8F6` | Primary dark text. |
-| Card | `160 20% 13%` | `#1B2823` | Dark panels and dialogs. |
-| Primary | `160 40% 40%` | `#3D8F74` | CTA and active states. |
-| Secondary | `160 15% 20%` | `#2B3B36` | Muted dark controls. |
-| Muted foreground | `160 10% 65%` | `#9DAFA9` | Secondary dark text. |
-| Border/Input | `160 15% 20%` | `#2B3B36` | Dark dividers and inputs. |
-| Accent | `30 70% 50%` | `#D98026` | Warm highlight. |
+| Background | `161 54% 10%` | `#0C271F` | Main dark canvas. |
+| Foreground | `48 31% 94%` | `#F4F2EA` | Primary dark text. |
+| Card | `161 45% 16%` | `#163B2F` | Dark panels and dialogs. |
+| Primary | `71 81% 69%` | `#D8F06F` | CTA and active states. |
+| Secondary | `161 32% 22%` | `#265246` | Muted dark controls. |
+| Muted foreground | `148 27% 72%` | `#A3C8B1` | Secondary dark text. |
+| Border/Input | `157 26% 30%` | `#39715C` | Dark dividers and inputs. |
+| Accent | `71 81% 69%` | `#D8F06F` | Forward action and selective emphasis. |
 
 Usage rules:
 
-- Use primary green for important actions and selected navigation.
-- Use orange sparingly for attention, warnings, highlights, and small emphasis.
-- Do not use purple, neon blue, or saturated gradients as brand colors.
-- Avoid pure black. Use `#141F1B` or `#152822` instead.
+- Use forest for structural anchors and lime for the one action that moves work
+  forward.
+- Do not use lime for body text, large backgrounds, or warnings.
+- Do not use purple, neon blue, orange, or saturated gradients as brand colors.
+- Avoid pure black. Use `#031713` or `#10231D` instead.
 - Status colors are allowed only for state communication.
 
 ## 4. Typography

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Centralee — Brand Deck</title>
+  <style>
+    @font-face { font-family: Geist; src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; }
+    :root { --void:#031713; --forest:#0B3429; --surface:#15513F; --lime:#D8F06F; --mint:#A8D9BF; --bone:#F4F2EA; --paper:#FFFEF8; --ink:#10231D; --red:#B63838; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#10231D; color:var(--ink); font-family:Geist,Arial,sans-serif; font-feature-settings:"tnum" 1,"liga" 1; }
+    .deck { display:grid; gap:28px; justify-content:center; padding:28px; }
+    .slide { position:relative; width:min(1280px,calc(100vw - 56px)); aspect-ratio:16/9; overflow:hidden; padding:76px 86px; background:var(--paper); display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 20px 70px #0006; }
+    .slide.dark { background:var(--void); color:var(--paper); }
+    .slide.forest { background:var(--forest); color:var(--paper); }
+    .slide-number { position:absolute; right:42px; bottom:32px; font-size:14px; font-weight:650; letter-spacing:.08em; color:currentColor; opacity:.55; }
+    .eyebrow { display:flex; align-items:center; gap:12px; font-size:14px; font-weight:700; letter-spacing:.11em; text-transform:uppercase; color:var(--surface); }
+    .dark .eyebrow,.forest .eyebrow { color:var(--lime); }
+    .eyebrow img { width:20px; height:20px; }
+    h1,h2,h3,p { margin:0; }
+    h1 { max-width:930px; font-size:clamp(56px,6.3vw,92px); font-weight:750; letter-spacing:-.075em; line-height:.93; }
+    h2 { max-width:810px; font-size:clamp(40px,4.2vw,64px); font-weight:720; letter-spacing:-.06em; line-height:.98; }
+    h3 { font-size:22px; font-weight:690; letter-spacing:-.035em; }
+    .lead { max-width:720px; font-size:24px; line-height:1.36; letter-spacing:-.02em; color:#527068; }
+    .dark .lead,.forest .lead { color:var(--mint); }
+    .lockup { width:265px; height:auto; }
+    .cover { background:var(--void); color:var(--paper); }
+    .cover:before { content:""; position:absolute; width:70%; height:130%; right:-19%; top:-34%; border:1px solid #D8F06F44; border-radius:48% 52% 47% 53%; transform:rotate(-21deg); }
+    .cover:after { content:""; position:absolute; width:42%; height:80%; right:5%; bottom:-28%; background:var(--lime); border-radius:50%; opacity:.95; }
+    .cover .title-wrap { position:relative; z-index:1; max-width:900px; }
+    .cover h1 { font-size:clamp(62px,7.5vw,110px); }
+    .cover h1 em { color:var(--lime); font-style:normal; }
+    .cover .lead { margin-top:26px; font-size:25px; color:var(--mint); }
+    .cover-meta { position:relative; z-index:1; display:flex; justify-content:space-between; align-items:end; font-size:16px; color:var(--mint); }
+    .rule { height:1px; background:currentColor; opacity:.18; margin:25px 0; }
+    .three-up { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; }
+    .card { min-height:180px; padding:26px; background:#EEF0E8; border:1px solid #D8D6D0; border-radius:14px; display:flex; flex-direction:column; gap:16px; }
+    .card p { font-size:17px; line-height:1.43; color:#527068; }
+    .card .index { width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:var(--forest); color:var(--paper); font-size:14px; font-weight:750; }
+    .quote { padding-left:30px; border-left:5px solid var(--lime); font-size:32px; font-weight:620; line-height:1.16; letter-spacing:-.045em; max-width:990px; }
+    .split { display:grid; grid-template-columns:1.05fr .95fr; align-items:center; gap:65px; height:100%; }
+    .definition { padding:32px; background:var(--bone); border-radius:16px; }
+    .definition .label { color:var(--surface); font-size:13px; font-weight:750; letter-spacing:.1em; text-transform:uppercase; }
+    .definition p { margin-top:15px; font-size:27px; line-height:1.25; letter-spacing:-.04em; font-weight:610; }
+    .pillars { display:grid; gap:12px; }
+    .pillar { display:grid; grid-template-columns:44px 1fr; gap:17px; align-items:start; padding:15px 0; border-bottom:1px solid #D8D6D0; }
+    .pillar span { color:var(--surface); font-size:15px; font-weight:750; letter-spacing:.09em; }
+    .pillar strong { font-size:20px; letter-spacing:-.03em; }
+    .pillar p { grid-column:2; color:#527068; font-size:16px; line-height:1.35; }
+    .logo-stage { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+    .logo-block { min-height:195px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:23px; border-radius:16px; padding:28px; }
+    .logo-block.light { background:var(--paper); border:1px solid #D8D6D0; }
+    .logo-block.dark { background:var(--forest); }
+    .logo-block img { width:300px; max-height:62px; }
+    .logo-block small { font-size:14px; opacity:.65; }
+    .logo-rules { display:flex; gap:14px; margin-top:25px; }
+    .logo-rules span { padding:9px 13px; border:1px solid #D8D6D0; border-radius:999px; color:#527068; font-size:14px; }
+    .swatches { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; }
+    .swatch { min-height:198px; border-radius:15px; padding:20px; display:flex; flex-direction:column; justify-content:space-between; }
+    .swatch strong { font-size:18px; letter-spacing:-.035em; }
+    .swatch code { font-family:inherit; font-size:15px; font-weight:600; opacity:.74; }
+    .swatch.dark-text { color:var(--ink); }
+    .type-sample { display:grid; grid-template-columns:174px 1fr; gap:26px; align-items:baseline; padding:16px 0; border-bottom:1px solid #D8D6D0; }
+    .type-sample span { color:#527068; font-size:14px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; }
+    .display { font-size:53px; font-weight:750; line-height:.96; letter-spacing:-.065em; }
+    .body-sample { font-size:21px; line-height:1.45; max-width:700px; }
+    .label-sample { font-size:14px; font-weight:700; letter-spacing:.11em; text-transform:uppercase; }
+    .voice-grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+    .voice { padding:28px; border-radius:15px; min-height:222px; }
+    .voice.good { background:#E5F0E9; }
+    .voice.bad { background:#F1EEE7; }
+    .voice h3 { margin-bottom:16px; }
+    .voice p { font-size:22px; line-height:1.27; letter-spacing:-.035em; }
+    .voice small { display:block; margin-top:22px; color:#527068; font-size:14px; font-weight:650; }
+    .final h2 { max-width:850px; }
+    .checklist { display:grid; grid-template-columns:repeat(2,1fr); gap:14px 38px; margin-top:30px; }
+    .check { display:flex; gap:13px; align-items:start; color:var(--mint); font-size:19px; line-height:1.35; }
+    .check b { color:var(--lime); }
+    .final-footer { display:flex; align-items:center; gap:15px; color:var(--mint); font-size:18px; }
+    .final-footer img { width:32px; }
+    @media print { @page { size:16in 9in; margin:0; } body { background:white; } .deck { display:block; padding:0; } .slide { width:16in; height:9in; aspect-ratio:auto; margin:0; box-shadow:none; break-after:page; page-break-after:always; } .slide:last-child { break-after:auto; page-break-after:auto; } }
+    @media (max-width:800px) { .deck { padding:0; gap:0; } .slide { width:100vw; min-height:100svh; aspect-ratio:auto; padding:44px 30px; } .three-up,.swatches { grid-template-columns:1fr; } .split,.voice-grid,.logo-stage { grid-template-columns:1fr; gap:18px; } .lead { font-size:18px; } .logo-rules { flex-wrap:wrap; } .slide-number { right:25px; bottom:20px; } }
+  </style>
+</head>
+<body>
+  <main class="deck">
+    <section class="slide cover">
+      <img class="lockup" src="assets/centralee-lockup-light.svg" alt="Centralee">
+      <div class="title-wrap"><h1>A brand for work that <em>moves forward.</em></h1><p class="lead">Brand foundations for Centralee — the operating system for independent professionals.</p></div>
+      <div class="cover-meta"><span>Brand Deck · v1.0</span><span>July 2026</span></div><span class="slide-number">01</span>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow"><img src="assets/centralee-mark-forest.svg" alt="">The idea</div>
+      <div><h2>Freelancers deserve an operating system, not another loose tool.</h2><div class="rule"></div><p class="lead">Centralee gives independent professionals a calm, connected place to run the business side of client work.</p></div>
+      <div class="three-up"><article class="card"><span class="index">01</span><h3>Calm</h3><p>Clarity without the noise and pressure of a sales machine.</p></article><article class="card"><span class="index">02</span><h3>Capable</h3><p>Useful operational depth for work that actually has to get done.</p></article><article class="card"><span class="index">03</span><h3>Grounded</h3><p>Professional, direct, and human — never enterprise theatre.</p></article></div><span class="slide-number">02</span>
+    </section>
+
+    <section class="slide forest">
+      <div class="eyebrow"><img src="assets/centralee-mark-light.svg" alt="">Positioning</div>
+      <div class="split"><div><h2>Centralee turns leads into signed, paid, managed projects from one workspace.</h2><p class="lead" style="margin-top:26px">Built for freelancers, consultants, designers, developers, and small service operators moving beyond scattered spreadsheets.</p></div><div class="definition"><div class="label">The promise</div><p>The work moves forward without losing its context.</p><div class="rule"></div><div class="label">The category</div><p>Freelancer operating system</p></div></div><span class="slide-number">03</span>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow"><img src="assets/centralee-mark-forest.svg" alt="">Messaging platform</div>
+      <div><h2>One story, three reasons to believe.</h2><p class="lead" style="margin-top:18px">Run every part of your client work from one calm workspace.</p></div>
+      <div class="pillars"><div class="pillar"><span>01</span><strong>Connected work</strong><p>One record follows the work from lead to payment.</p></div><div class="pillar"><span>02</span><strong>Calm control</strong><p>Know the next action without another spreadsheet.</p></div><div class="pillar"><span>03</span><strong>Professional client experience</strong><p>Every client touchpoint feels coherent and trustworthy.</p></div></div><span class="slide-number">04</span>
+    </section>
+
+    <section class="slide dark">
+      <div class="eyebrow"><img src="assets/centralee-mark-light.svg" alt="">Logo system</div>
+      <div><h2>One connected mark. Two high-contrast expressions.</h2><p class="lead" style="margin-top:18px">The abstract C signals that the parts of client work stay linked.</p></div>
+      <div><div class="logo-stage"><div class="logo-block light"><img src="assets/centralee-lockup-forest.svg" alt="Centralee forest logo"><small>Forest on paper and bone</small></div><div class="logo-block dark"><img src="assets/centralee-lockup-light.svg" alt="Centralee light logo"><small>Paper on forest and void</small></div></div><div class="logo-rules"><span>Clear space: ¼ mark height</span><span>Lockup minimum: 120px</span><span>Never recolour or distort</span></div></div><span class="slide-number">05</span>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow"><img src="assets/centralee-mark-forest.svg" alt="">Colour system</div>
+      <div><h2>Forest anchors. Lime moves the work forward.</h2><p class="lead" style="margin-top:15px">Lime is a signal, not decoration: use it for the one action that matters.</p></div>
+      <div class="swatches"><div class="swatch" style="background:#031713;color:#FFFEF8"><strong>Void</strong><code>#031713</code></div><div class="swatch" style="background:#0B3429;color:#FFFEF8"><strong>Forest</strong><code>#0B3429</code></div><div class="swatch dark-text" style="background:#D8F06F"><strong>Lime</strong><code>#D8F06F</code></div><div class="swatch dark-text" style="background:#F4F2EA;border:1px solid #D8D6D0"><strong>Bone</strong><code>#F4F2EA</code></div><div class="swatch dark-text" style="background:#FFFEF8;border:1px solid #D8D6D0"><strong>Paper</strong><code>#FFFEF8</code></div></div><span class="slide-number">06</span>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow"><img src="assets/centralee-mark-forest.svg" alt="">Typography</div>
+      <div><h2>Geist is our single, steady voice.</h2><p class="lead" style="margin-top:18px">One typeface keeps the product, client documents, emails, and marketing recognisably Centralee.</p></div>
+      <div><div class="type-sample"><span>Hero · 750</span><div class="display">Make the next step clear.</div></div><div class="type-sample"><span>Body · 450</span><div class="body-sample">Centralee connects the details of client work so independent professionals can spend less time chasing admin.</div></div><div class="type-sample"><span>Label · 700</span><div class="label-sample">Invoice sent · Payment pending</div></div></div><span class="slide-number">07</span>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow"><img src="assets/centralee-mark-forest.svg" alt="">Voice & visual direction</div>
+      <div><h2>Talk like a thoughtful operations partner.</h2><p class="lead" style="margin-top:15px">Specific. Calm. Useful. Always clear about what happens next.</p></div>
+      <div class="voice-grid"><article class="voice good"><h3>Say this</h3><p>“Invoice sent. We’ll track when it is paid.”</p><small>Direct, reassuring, action-aware.</small></article><article class="voice bad"><h3>Not this</h3><p>“Seamlessly revolutionise your freelance workflow.”</p><small>Hype, filler, and no concrete outcome.</small></article></div><div class="quote">Show real work in motion: clean product screens, focused desk moments, and client-facing documents.</div><span class="slide-number">08</span>
+    </section>
+
+    <section class="slide final forest">
+      <div class="eyebrow"><img src="assets/centralee-mark-light.svg" alt="">How we keep it consistent</div>
+      <div><h2>Every touchpoint should make client work feel more connected.</h2><div class="checklist"><div class="check"><b>✓</b><span>Name a concrete freelance outcome.</span></div><div class="check"><b>✓</b><span>Make one primary action unmistakable.</span></div><div class="check"><b>✓</b><span>Use forest, paper, and lime in their intended roles.</span></div><div class="check"><b>✓</b><span>Keep copy specific, calm, and free of hype.</span></div></div></div>
+      <div class="final-footer"><img src="assets/centralee-mark-light.svg" alt=""><span>Centralee — work that moves forward.</span></div><span class="slide-number">09</span>
+    </section>
+  </main>
+</body>
+</html>
