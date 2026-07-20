@@ -16,7 +16,6 @@ import {
   startActivityTracking,
   touchActivity
 } from "./sessionActivity";
-import { completeGoogleRedirect } from "./authActions";
 
 type AuthContextValue = {
   isLoading: boolean;
@@ -85,12 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Auth state listener + inactivity check
   useEffect(() => {
-    let unsubscribe = () => {};
-    let cancelled = false;
-    void completeGoogleRedirect().catch((error) => {
-      console.error("Google sign-in could not be completed:", error);
-    }).finally(() => {
-      if (!cancelled) unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+    return onAuthStateChanged(firebaseAuth, async (user) => {
       setFirebaseUser(user);
 
       if (!user) {
@@ -118,12 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } finally {
         setIsLoading(false);
       }
-      });
     });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
   }, [refreshSession]);
 
   // Start passive activity tracking (click, keydown, scroll…)

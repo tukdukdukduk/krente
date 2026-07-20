@@ -5,8 +5,6 @@ import {
   signInWithEmailAndPassword,
   signInWithEmailLink,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
   signOut,
   updatePassword,
   fetchSignInMethodsForEmail,
@@ -20,7 +18,6 @@ import { firebaseAuth } from "../lib/firebase";
 
 const storedEmailKey = "centralee_auth_email";
 const googleDriveAccessTokenKey = "centralee.google_drive_access_token";
-const googleRedirectIntentKey = "centralee.google_redirect_intent";
 
 function googleProvider() {
   const provider = new GoogleAuthProvider();
@@ -40,22 +37,13 @@ export function storedGoogleDriveAccessToken() {
 }
 
 export async function signInWithGoogle() {
-  sessionStorage.setItem(googleRedirectIntentKey, "login");
-  return signInWithRedirect(firebaseAuth, googleProvider());
+  const credential = await signInWithPopup(firebaseAuth, googleProvider());
+  rememberGoogleDriveAccess(credential);
+  return credential;
 }
 
 export async function signUpWithGoogleAndConsent() {
-  sessionStorage.setItem(googleRedirectIntentKey, "signup");
-  return signInWithRedirect(firebaseAuth, googleProvider());
-}
-
-export async function completeGoogleRedirect() {
-  const credential = await getRedirectResult(firebaseAuth);
-  if (!credential) return null;
-  rememberGoogleDriveAccess(credential);
-  const intent = sessionStorage.getItem(googleRedirectIntentKey);
-  sessionStorage.removeItem(googleRedirectIntentKey);
-  if (intent !== "signup") return credential;
+  const credential = await signInWithGoogle();
   try {
     const token = await credential.user.getIdToken();
     await apiPost<{ recorded: true }>("/v1/auth/policy-consent", {

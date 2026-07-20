@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { fetchAuthMethods, requestAuthEmailLink, signUpWithGoogleAndConsent } from "../auth/authActions";
+import { useAuth } from "../auth/AuthProvider";
 import {
   AuthLayout,
   AuthSpinner,
@@ -41,6 +42,8 @@ function AuthHeading({ title, description }: { title: string; description: strin
 }
 
 export function SignupPage() {
+  const navigate = useNavigate();
+  const { refreshSession } = useAuth();
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -62,7 +65,8 @@ export function SignupPage() {
       setMessage("");
       setIsSubmitting(true);
       await signUpWithGoogleAndConsent();
-      // The browser redirects to Google and returns to Centralee.
+      const session = await refreshSession();
+      navigate(session?.nextRoute ?? "/onboarding/profile", { replace: true });
     } catch (error: any) {
       if (error.code === "auth/account-exists-with-different-credential") {
         setConflictEmail(error.customData?.email || "");
