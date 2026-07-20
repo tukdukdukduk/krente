@@ -19,9 +19,11 @@ export type MutationOutboxRecord = {
 
 let operation = Promise.resolve();
 
-function notify(count: number) {
+function notify(count: number, savedLocally = false) {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("centralee:sync-state", { detail: { pendingCount: count } }));
+    window.dispatchEvent(new CustomEvent("centralee:sync-state", {
+      detail: { pendingCount: count, savedLocally }
+    }));
   }
 }
 
@@ -29,19 +31,22 @@ async function readOutbox() {
   return (await getIdbItem<MutationOutboxRecord[]>(OUTBOX_KEY)) ?? [];
 }
 
-function mutateOutbox(update: (records: MutationOutboxRecord[]) => MutationOutboxRecord[]) {
+function mutateOutbox(update: (records: MutationOutboxRecord[]) => MutationOutboxRecord[], savedLocally = false) {
   let result: MutationOutboxRecord[] = [];
   const next = operation.then(async () => {
     result = update(await readOutbox());
     await setIdbItem(OUTBOX_KEY, result);
-    notify(result.length);
+    notify(result.length, savedLocally);
   });
   operation = next.catch(() => undefined);
   return next.then(() => result);
 }
 
 export async function queueMutation(record: MutationOutboxRecord) {
-  await mutateOutbox((records) => records.some((item) => item.id === record.id) ? records : [...records, record]);
+  await mutateOutbox(
+    (records) => records.some((item) => item.id === record.id) ? records : [...records, record],
+    true
+  );
 }
 
 export async function completeQueuedMutation(id: string) {

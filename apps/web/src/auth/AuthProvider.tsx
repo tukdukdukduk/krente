@@ -5,7 +5,6 @@ import { apiGet, replayMutationOutbox } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 import { clearWorkspaceSnapshots } from "../lib/workspaceSnapshots";
 import { triggerBackgroundSync } from "../lib/syncWorkspaceData";
-import { preloadWorkspacePages } from "../routes/pageRegistry";
 import {
   clearStoredSessionSnapshot,
   loadStoredSessionSnapshot,
@@ -17,6 +16,7 @@ import {
   startActivityTracking,
   touchActivity
 } from "./sessionActivity";
+import { completeGoogleRedirect } from "./authActions";
 
 type AuthContextValue = {
   isLoading: boolean;
@@ -77,7 +77,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (nextSession.profile?.onboardingStatus === "complete") {
       const workspaceScope = nextSession.workspace?.id ?? nextSession.user.uid;
       triggerBackgroundSync(idToken, workspaceScope);
-      void preloadWorkspacePages();
       void replayMutationOutbox(idToken);
     }
 
@@ -86,7 +85,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Auth state listener + inactivity check
   useEffect(() => {
-    return onAuthStateChanged(firebaseAuth, async (user) => {
+    let unsubscribe = () => {};
+    let cancelled = false;
+    void completeGoogleRedirect().catch((error) => {
+      console.error("Google sign-in could not be completed:", error);
+    }).finally(() => {
+      if (!cancelled) unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
       setFirebaseUser(user);
 
       if (!user) {
@@ -114,7 +118,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } finally {
         setIsLoading(false);
       }
+      });
     });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [refreshSession]);
 
   // Start passive activity tracking (click, keydown, scroll…)

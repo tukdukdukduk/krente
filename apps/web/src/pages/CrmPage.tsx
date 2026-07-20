@@ -1,6 +1,6 @@
 import type { ClientWorkspace, CrmSummary } from "@centralee/shared";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet } from "../lib/apiClient";
@@ -36,7 +36,8 @@ import {
   UserCheck,
   Zap,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Globe2
 } from "lucide-react";
 
 const CRM_PAGE_SNAPSHOT_NAME = "crm-page-v2";
@@ -62,6 +63,7 @@ function titleCase(value: string) {
 
 export function CrmPage() {
   const { token, session } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [summary, setSummary] = useState<CrmSummary>(emptySummary);
   const [error, setError] = useState("");
@@ -87,6 +89,15 @@ export function CrmPage() {
       setIsClientWorkspaceLoading(false);
     }
   }
+
+  useEffect(() => {
+    const clientId = searchParams.get("client");
+    if (!clientId || !token) return;
+    openClientWorkspace(clientId);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("client");
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams, token]);
 
   useEffect(() => {
     if (!token) return;
@@ -207,6 +218,16 @@ export function CrmPage() {
           </button>
         </div>
       ) : null}
+
+      <div className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-primary/[0.05] p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Globe2 className="h-5 w-5" /></span>
+          <div><h3 className="font-bold text-foreground">Turn WordPress enquiries into leads</h3><p className="mt-1 text-sm text-muted-foreground">Connect Contact Form 7 once and new website enquiries arrive here automatically.</p></div>
+        </div>
+        <Link to="/settings/account#wordpress-lead-capture" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+          Set up WordPress <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
 
       {/* Executive Bento Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

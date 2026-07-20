@@ -153,6 +153,15 @@ export type GrowthStore = {
     meetingBookingEnabled: boolean;
     meetingAvailability: InvoiceSettings["meetingAvailability"];
     workspaceTimeZone: string;
+    deliverables: Array<{
+      id: string;
+      name: string;
+      mimeType: string;
+      webViewLink: string;
+      size?: string;
+      uploadedAt: string;
+    }>;
+    deliverablesFolderLink?: string;
   } | null>;
   getPublicProposal(workspaceId: string, proposalId: string, publicToken: string): Promise<Proposal | null>;
   acceptPublicProposal(
@@ -247,7 +256,7 @@ function bearerToken(request: Request) {
   return authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : null;
 }
 
-async function workspaceContext(
+export async function workspaceContext(
   request: Request,
   env: Env,
   verifyFirebaseToken: typeof defaultVerifyFirebaseToken,

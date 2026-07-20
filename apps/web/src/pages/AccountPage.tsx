@@ -1,19 +1,25 @@
 import type { AuthSession } from "@centralee/shared";
-import { FormEvent, useState, useRef, useCallback } from "react";
+import { FormEvent, useState, useRef, useCallback, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 import Cropper from "react-easy-crop";
 import imageCompression from "browser-image-compression";
-import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2, ShieldCheck, Mail, CreditCard } from "lucide-react";
+import { User, Image as ImageIcon, Briefcase, CheckCircle2, XCircle, Save, Sparkles, Loader2, ShieldCheck, Mail, CreditCard, Globe2, HardDrive, Upload } from "lucide-react";
 import { freelancerTypeLabels, freelancerTypes, type FreelancerType } from "@centralee/shared";
-import { linkGoogleAccount, unlinkGoogleAccount, switchGoogleAccount, requestEmailChange } from "../auth/authActions";
+import { authorizeGoogleDrive, linkGoogleAccount, unlinkGoogleAccount, switchGoogleAccount, requestEmailChange } from "../auth/authActions";
 import { Button } from "../components/ui/button";
 import { sanitizePersonNameInput } from "../lib/inputValidation";
 import { useBilling } from "../billing/BillingProvider";
 import { PlanBadge } from "../components/billing/PlanBadge";
 import { UsageMeter } from "../components/billing/UsageMeter";
+import {
+  createGoogleDriveFolder,
+  getGoogleDriveFile,
+  type GoogleDriveFileRecord,
+  uploadToGoogleDrive
+} from "../lib/googleDrive";
 
 const genderOptions = [
   { value: "male", label: "Male" },
@@ -41,6 +47,14 @@ export function AccountPage() {
   const { context: billingCtx, refreshBilling } = useBilling();
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResuming, setIsResuming] = useState(false);
+  const [wordpressConnection, setWordpressConnection] = useState<{ endpoint: string; workspaceId: string; secret: string } | null>(null);
+  const [isCreatingWordpressConnection, setIsCreatingWordpressConnection] = useState(false);
+  const [driveFiles, setDriveFiles] = useState<GoogleDriveFileRecord[]>([]);
+  const [driveAccessToken, setDriveAccessToken] = useState("");
+  const [driveFolderId, setDriveFolderId] = useState("");
+  const [isConnectingDrive, setIsConnectingDrive] = useState(false);
+  const [isUploadingDriveFile, setIsUploadingDriveFile] = useState(false);
+  const driveFileInputRef = useRef<HTMLInputElement>(null);
 
   const hasActiveBilling = billingCtx && ["active", "past_due"].includes(billingCtx.status);
   const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
@@ -49,6 +63,14 @@ export function AccountPage() {
   const googleProvider = firebaseUser?.providerData.find(p => p.providerId === "google.com");
   const hasGoogleLinked = providers.includes("google.com");
   const hasPasswordLinked = providers.includes("password");
+
+  useEffect(() => {
+    if (!token) return;
+    apiGet<GoogleDriveFileRecord[]>("/v1/integrations/google-drive/files", token)
+      .then((files) => setDriveFiles(files.filter((file) => file.kind === "general")))
+      .catch(() => {});
+    apiGet<{ id: string } | null>("/v1/integrations/google-drive/folder", token).then((folder) => setDriveFolderId(folder?.id ?? "")).catch(() => {});
+  }, [token]);
 
   async function handleLinkGoogle() {
     setIsLinkingGoogle(true);
@@ -92,6 +114,73 @@ export function AccountPage() {
       setError(e instanceof Error ? e.message : "Failed to switch Google account.");
     } finally {
       setIsLinkingGoogle(false);
+    }
+  }
+
+  async function createWordpressConnection() {
+    if (!token) return;
+    setIsCreatingWordpressConnection(true);
+    setError("");
+    try {
+      setWordpressConnection(await apiPost("/v1/integrations/wordpress", {}, token));
+      setStatus("WordPress connection created. Copy the key now—it will not be shown again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create the WordPress connection.");
+    } finally {
+      setIsCreatingWordpressConnection(false);
+    }
+  }
+
+  async function uploadDriveFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file || !token || !driveAccessToken) return;
+    setIsUploadingDriveFile(true);
+    setError("");
+    try {
+      const uploaded = await uploadToGoogleDrive(driveAccessToken, driveFolderId, file);
+      const saved = await apiPost<GoogleDriveFileRecord>(
+        "/v1/integrations/google-drive/files",
+        { ...uploaded, kind: "general" },
+        token
+      );
+      setDriveFiles((files) => [saved, ...files]);
+      setStatus(`${file.name} is in your Google Drive.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not upload the file to Google Drive.");
+    } finally {
+      event.target.value = "";
+      setIsUploadingDriveFile(false);
+    }
+  }
+
+  async function connectGoogleDrive() {
+    if (!token) return;
+    setIsConnectingDrive(true);
+    setError("");
+    try {
+      const accessToken = await authorizeGoogleDrive();
+      setDriveAccessToken(accessToken);
+      let currentFolderId = driveFolderId;
+      if (currentFolderId) {
+        try {
+          const folder = await getGoogleDriveFile(accessToken, currentFolderId);
+          if (folder.trashed) currentFolderId = "";
+        } catch {
+          currentFolderId = "";
+        }
+      }
+      if (!currentFolderId) {
+        const folder = await createGoogleDriveFolder(accessToken, "Centralee");
+        await apiPost<{ id: string }>("/v1/integrations/google-drive/folder", folder, token);
+        setDriveFolderId(folder.id);
+      } else {
+        setDriveFolderId(currentFolderId);
+      }
+      setStatus("Google Drive connected. Choose a file to upload.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not connect Google Drive.");
+    } finally {
+      setIsConnectingDrive(false);
     }
   }
 
@@ -410,6 +499,27 @@ export function AccountPage() {
                   <Button asChild className="shrink-0"><Link to="/pricing">View plans</Link></Button>
                 </div>
               )}
+            </div>
+
+            <div id="wordpress-lead-capture" className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-4">
+              <div className="border-b border-border/60 pb-4">
+                <h3 className="font-bold text-base text-foreground flex items-center gap-2"><Globe2 className="h-5 w-5 text-primary" /> WordPress lead capture</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Send Contact Form 7 submissions straight into your lead list.</p>
+              </div>
+              <Button type="button" onClick={createWordpressConnection} disabled={isCreatingWordpressConnection} isLoading={isCreatingWordpressConnection}>
+                {wordpressConnection ? "Rotate connection key" : "Create WordPress connection"}
+              </Button>
+              {wordpressConnection && <div className="space-y-3 rounded-xl border border-primary/20 bg-primary/[0.05] p-4 text-xs">
+                <p className="font-semibold text-foreground">Copy these into Settings → Centralee Leads in the WordPress plugin.</p>
+                {(["endpoint", "workspaceId", "secret"] as const).map((key) => <label key={key} className="block"><span className="mb-1 block font-semibold capitalize text-muted-foreground">{key === "workspaceId" ? "Workspace" : key === "secret" ? "Connection key" : key}</span><input readOnly value={wordpressConnection[key]} onFocus={(event) => event.currentTarget.select()} className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-[11px] text-foreground" /></label>)}
+              </div>}
+            </div>
+
+            <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-4">
+              <div className="border-b border-border/60 pb-4"><h3 className="font-bold text-base text-foreground flex items-center gap-2"><HardDrive className="h-5 w-5 text-primary" /> Google Drive files</h3><p className="mt-1 text-xs text-muted-foreground">Files upload directly to a Centralee folder in your own Google Drive.</p></div>
+              <input ref={driveFileInputRef} type="file" className="hidden" onChange={uploadDriveFile} />
+              <div className="flex flex-wrap gap-3"><Button type="button" onClick={connectGoogleDrive} disabled={isConnectingDrive} isLoading={isConnectingDrive}>{driveAccessToken ? "Reconnect Google Drive" : "Connect Google Drive"}</Button><Button type="button" onClick={() => driveFileInputRef.current?.click()} disabled={!driveAccessToken || isUploadingDriveFile} isLoading={isUploadingDriveFile}>{!isUploadingDriveFile && <Upload className="h-4 w-4" />} Upload to Google Drive</Button></div>
+              {driveFiles.length > 0 && <div className="divide-y divide-border rounded-xl border border-border">{driveFiles.slice(0, 3).map((file) => <a key={file.id} href={file.webViewLink} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-muted/40"><span className="truncate font-medium text-foreground">{file.name}</span><span className="shrink-0 text-xs text-muted-foreground">Open in Drive</span></a>)}</div>}
             </div>
 
             <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-sm space-y-5">

@@ -14,6 +14,8 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FolderOpen,
+  HardDrive,
   ShieldCheck,
   WalletCards
 } from "lucide-react";
@@ -34,6 +36,15 @@ type PublicProjectPortalData = {
   invoices: Array<any>;
   contracts: Array<any>;
   proposals: Array<any>;
+  deliverables: Array<{
+    id: string;
+    name: string;
+    mimeType: string;
+    webViewLink: string;
+    size?: string;
+    uploadedAt: string;
+  }>;
+  deliverablesFolderLink?: string;
   settings: any;
 };
 
@@ -234,6 +245,56 @@ export function PublicProjectPortalPage() {
                   <Milestone complete={hasAcceptedProposal} label="Proposal approved" />
                   <Milestone complete={hasSignedContract} label="Contract signed" />
                   <Milestone complete={hasPaidInvoice} label="Payment settled" />
+                </div>
+              </section>
+
+              <section className="overflow-hidden rounded-xl border border-[#D7D6CE] bg-[#FFFEF8]" aria-labelledby="deliverables-title">
+                <div className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#E6F3EA] text-[#0B3429]">
+                      <HardDrive className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h2 id="deliverables-title" className="text-base font-semibold text-[#10231D]">Project deliverables</h2>
+                      <p className="text-xs text-[#617069]">Open shared files directly—no Google account is required.</p>
+                    </div>
+                  </div>
+                  {project.deliverablesFolderLink ? (
+                    <a
+                      href={project.deliverablesFolderLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={secondaryActionClass}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Open all files</span>
+                    </a>
+                  ) : null}
+                </div>
+                <div className="divide-y divide-[#D7D6CE] border-t border-[#D7D6CE]">
+                  {(project.deliverables ?? []).length > 0 ? (
+                    (project.deliverables ?? []).map((file) => (
+                      <article key={file.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[#10231D]">{file.name}</p>
+                          <p className="mt-1 text-xs text-[#617069]">
+                            Shared {file.uploadedAt ? new Date(file.uploadedAt).toLocaleDateString() : "with this project"}
+                          </p>
+                        </div>
+                        <a
+                          href={file.webViewLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={secondaryActionClass}
+                        >
+                          <span>View file</span>
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        </a>
+                      </article>
+                    ))
+                  ) : (
+                    <p className="px-5 py-6 text-sm text-[#617069] sm:px-6">No deliverables have been shared yet.</p>
+                  )}
                 </div>
               </section>
 

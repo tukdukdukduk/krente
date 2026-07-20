@@ -126,6 +126,10 @@ export function isQuotaError(error: unknown): error is ApiError & { code: "quota
   return error instanceof ApiError && error.code === "quota_exceeded";
 }
 
+export function isPermanentMutationError(error: unknown) {
+  return error instanceof ApiError && error.status < 500 && error.status !== 429;
+}
+
 async function parseResponse<T>(response: Response): Promise<T> {
   const body = (await response.json()) as ApiSuccess<T> | { error: { code?: string; message: string; details?: Record<string, unknown> }; requestId: string };
 
@@ -170,13 +174,19 @@ export function apiGet<T>(path: string, token?: string): Promise<T> {
   return singleFlight(readFlights, `GET:${path}`, () => performGet<T>(path, token));
 }
 
-async function performPost<T>(path: string, body: unknown, token?: string): Promise<T> {
-  const requestKey = idempotencyKey();
+type PreparedMutation = {
+  record: MutationOutboxRecord;
+  queued: Promise<void>;
+};
+
+async function performPost<T>(path: string, body: unknown, token?: string, prepared?: PreparedMutation): Promise<T> {
+  const requestKey = prepared?.record.idempotencyKey ?? idempotencyKey();
   let activeToken = await getValidToken(token);
-  const record = outboxRecord("POST", path, body, requestKey, Boolean(activeToken));
+  const record = prepared?.record ?? outboxRecord("POST", path, body, requestKey, Boolean(activeToken));
   const replayable = isReplayableMutation(path);
-  const queued = replayable ? queueMutation(record) : Promise.resolve();
-  const initialRequest = fetch(`${apiBaseUrl}${path}`, {
+  const queued = prepared?.queued ?? (replayable ? queueMutation(record) : Promise.resolve());
+  await queued;
+  let response = await fetch(`${apiBaseUrl}${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -185,8 +195,6 @@ async function performPost<T>(path: string, body: unknown, token?: string): Prom
     },
     body: JSON.stringify(body)
   });
-  await queued;
-  let response = await initialRequest;
 
   if (response.status === 401 && token) {
     const refreshedToken = await forceRefreshToken();
@@ -214,12 +222,25 @@ export function apiPost<T>(path: string, body: unknown, token?: string): Promise
   return singleFlight(mutationFlights, mutationKey("POST", path, body), () => performPost<T>(path, body, token));
 }
 
-async function performPatch<T>(path: string, body: unknown, token?: string): Promise<T> {
+export async function apiPostLocalFirst<T>(path: string, body: unknown, token?: string) {
+  if (!isReplayableMutation(path)) {
+    throw new Error("This action must be confirmed by the server before it can be shown as saved.");
+  }
   const requestKey = idempotencyKey();
+  const record = outboxRecord("POST", path, body, requestKey, Boolean(token));
+  await queueMutation(record);
+  return {
+    completion: performPost<T>(path, body, token, { record, queued: Promise.resolve() })
+  };
+}
+
+async function performPatch<T>(path: string, body: unknown, token?: string, prepared?: PreparedMutation): Promise<T> {
+  const requestKey = prepared?.record.idempotencyKey ?? idempotencyKey();
   let activeToken = await getValidToken(token);
-  const record = outboxRecord("PATCH", path, body, requestKey, Boolean(activeToken));
-  const queued = queueMutation(record);
-  const initialRequest = fetch(`${apiBaseUrl}${path}`, {
+  const record = prepared?.record ?? outboxRecord("PATCH", path, body, requestKey, Boolean(activeToken));
+  const queued = prepared?.queued ?? queueMutation(record);
+  await queued;
+  let response = await fetch(`${apiBaseUrl}${path}`, {
     method: "PATCH",
     headers: {
       "content-type": "application/json",
@@ -228,8 +249,6 @@ async function performPatch<T>(path: string, body: unknown, token?: string): Pro
     },
     body: JSON.stringify(body)
   });
-  await queued;
-  let response = await initialRequest;
 
   if (response.status === 401 && token) {
     const refreshedToken = await forceRefreshToken();
@@ -257,20 +276,31 @@ export function apiPatch<T>(path: string, body: unknown, token?: string): Promis
   return singleFlight(mutationFlights, mutationKey("PATCH", path, body), () => performPatch<T>(path, body, token));
 }
 
+export async function apiPatchLocalFirst<T>(path: string, body: unknown, token?: string) {
+  if (!isReplayableMutation(path)) {
+    throw new Error("This action must be confirmed by the server before it can be shown as saved.");
+  }
+  const requestKey = idempotencyKey();
+  const record = outboxRecord("PATCH", path, body, requestKey, Boolean(token));
+  await queueMutation(record);
+  return {
+    completion: performPatch<T>(path, body, token, { record, queued: Promise.resolve() })
+  };
+}
+
 async function performDelete<T>(path: string, token?: string): Promise<T> {
   const requestKey = idempotencyKey();
   let activeToken = await getValidToken(token);
   const record = outboxRecord("DELETE", path, undefined, requestKey, Boolean(activeToken));
   const queued = queueMutation(record);
-  const initialRequest = fetch(`${apiBaseUrl}${path}`, {
+  await queued;
+  let response = await fetch(`${apiBaseUrl}${path}`, {
     method: "DELETE",
     headers: {
       "x-idempotency-key": requestKey,
       ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {})
     }
   });
-  await queued;
-  let response = await initialRequest;
 
   if (response.status === 401 && token) {
     const refreshedToken = await forceRefreshToken();

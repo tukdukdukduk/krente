@@ -108,7 +108,7 @@ export function LoginPage() {
       setMessage("");
       setIsSubmitting(true);
       await signInWithGoogle();
-      await finishAuth();
+      // The browser redirects to Google and returns to Centralee.
     } catch (error: any) {
       if (error.code === "auth/account-exists-with-different-credential") {
         setConflictEmail(error.customData?.email || "");

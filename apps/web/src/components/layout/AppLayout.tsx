@@ -3,12 +3,14 @@ import { appRoutes, type AppRoutePath } from "@centralee/config";
 import {
   BriefcaseBusiness,
   Bell,
+  CheckCircle2,
   CloudOff,
   ChevronRight,
   ContactRound,
   FileSignature,
   FileText,
   FolderKanban,
+  HardDrive,
   Gauge,
   Landmark,
   LayoutDashboard,
@@ -51,6 +53,7 @@ const routeIcons: Record<AppRoutePath, LucideIcon> = {
   "/proposals": FileText,
   "/clients": UsersRound,
   "/projects": FolderKanban,
+  "/storage": HardDrive,
   "/invoices": ReceiptText,
   "/contracts": FileSignature,
   "/payments": Landmark,
@@ -62,7 +65,7 @@ const navigationGroups: Array<{ label: string; paths: AppRoutePath[] }> = [
   { label: "Today", paths: ["/dashboard"] },
   { label: "Find work", paths: ["/crm", "/pipeline", "/leads", "/clients"] },
   { label: "Win work", paths: ["/proposals", "/contracts"] },
-  { label: "Do the work", paths: ["/projects"] },
+  { label: "Do the work", paths: ["/projects", "/storage"] },
   { label: "Get paid", paths: ["/invoices", "/payments"] },
   { label: "System", paths: ["/notifications", "/settings"] },
 ];
@@ -193,12 +196,19 @@ function WorkspaceCommandMenu({ open, onOpenChange }: { open: boolean; onOpenCha
 function WorkspaceSyncIndicator() {
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
+  const [savedLocally, setSavedLocally] = useState(false);
+  const savedTimerRef = useRef<number>();
 
   useEffect(() => {
     const refreshCount = (event?: Event) => {
-      const detail = (event as CustomEvent<{ pendingCount?: number }> | undefined)?.detail;
+      const detail = (event as CustomEvent<{ pendingCount?: number; savedLocally?: boolean }> | undefined)?.detail;
       if (typeof detail?.pendingCount === "number") setPendingCount(detail.pendingCount);
       else void queuedMutationCount().then(setPendingCount);
+      if (detail?.savedLocally) {
+        setSavedLocally(true);
+        window.clearTimeout(savedTimerRef.current);
+        savedTimerRef.current = window.setTimeout(() => setSavedLocally(false), 2500);
+      }
     };
     const online = () => { setIsOnline(true); refreshCount(); };
     const offline = () => setIsOnline(false);
@@ -207,17 +217,20 @@ function WorkspaceSyncIndicator() {
     window.addEventListener("offline", offline);
     window.addEventListener("centralee:sync-state", refreshCount);
     return () => {
+      window.clearTimeout(savedTimerRef.current);
       window.removeEventListener("online", online);
       window.removeEventListener("offline", offline);
       window.removeEventListener("centralee:sync-state", refreshCount);
     };
   }, []);
 
-  if (isOnline && pendingCount === 0) return null;
+  if (isOnline && pendingCount === 0 && !savedLocally) return null;
   return (
-    <div className={`hidden min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold sm:flex ${isOnline ? "bg-primary/10 text-primary" : "bg-amber-100 text-amber-800"}`} role="status" aria-live="polite">
-      {isOnline ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CloudOff className="h-3.5 w-3.5" />}
-      {isOnline ? `Syncing ${pendingCount}` : pendingCount ? `${pendingCount} saved offline` : "Offline"}
+    <div className={`flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${isOnline ? "bg-primary/10 text-primary" : "bg-amber-100 text-amber-800"}`} role="status" aria-live="polite">
+      {savedLocally ? <CheckCircle2 className="h-3.5 w-3.5" /> : isOnline ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <CloudOff className="h-3.5 w-3.5" />}
+      {savedLocally
+        ? pendingCount ? `Saved · syncing ${pendingCount}` : "Saved in browser"
+        : isOnline ? `Syncing ${pendingCount}` : pendingCount ? `${pendingCount} saved offline` : "Offline"}
     </div>
   );
 }

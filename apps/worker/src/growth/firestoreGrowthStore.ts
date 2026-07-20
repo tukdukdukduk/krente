@@ -1980,13 +1980,14 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
     },
 
     async getPublicProjectPortal(workspaceId, projectSlugValue) {
-      const [projectDocuments, settings, workspaceDocument, invoiceDocs, contractDocs, proposalDocs] = await Promise.all([
+      const [projectDocuments, settings, workspaceDocument, invoiceDocs, contractDocs, proposalDocs, driveFileDocs] = await Promise.all([
         listDocuments(env, `workspaces/${workspaceId}/projects`),
         this.getInvoiceSettings(workspaceId),
         getWorkspaceDocument(env, workspaceId),
         listDocuments(env, `workspaces/${workspaceId}/invoices`),
         listDocuments(env, `workspaces/${workspaceId}/contracts`),
-        listDocuments(env, `workspaces/${workspaceId}/proposals`)
+        listDocuments(env, `workspaces/${workspaceId}/proposals`),
+        listDocuments(env, `workspaces/${workspaceId}/integrations/googleDrive/files`)
       ]);
       const project = projectDocuments
         .map(projectFromDocument)
@@ -2008,6 +2009,30 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         .map(proposalFromDocument)
         .filter((p) => p.projectId === project.id && p.status !== "draft");
 
+      const deliverables = driveFileDocs
+        .map((document) => ({
+          id: readString(document.fields, "id") ?? documentId(document),
+          name: readString(document.fields, "name") ?? "Deliverable",
+          mimeType: readString(document.fields, "mimeType") ?? "application/octet-stream",
+          webViewLink: readString(document.fields, "webViewLink") ?? "",
+          size: readString(document.fields, "size"),
+          uploadedAt: readString(document.fields, "uploadedAt") ?? "",
+          projectId: readString(document.fields, "projectId"),
+          kind: readString(document.fields, "kind") ?? "general"
+        }))
+        .filter((file) => file.projectId === project.id && file.kind === "deliverable" && Boolean(file.webViewLink))
+        .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
+        .map(({ projectId: _projectId, kind: _kind, ...file }) => file);
+
+      const deliverablesFolderLink = driveFileDocs
+        .map((document) => ({
+          projectId: readString(document.fields, "projectId"),
+          kind: readString(document.fields, "kind"),
+          webViewLink: readString(document.fields, "webViewLink")
+        }))
+        .find((file) => file.projectId === project.id && file.kind === "project_folder")
+        ?.webViewLink;
+
       return {
         projectId: project.id,
         projectName: project.name,
@@ -2019,6 +2044,8 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         invoices,
         contracts,
         proposals,
+        deliverables,
+        deliverablesFolderLink,
         settings
       };
     },
@@ -3465,14 +3492,16 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       const proposalIds = new Set(clientProposals.map((proposal) => proposal.id));
       const clientProjects = projects.filter((project) => project.clientId === clientId || (project.proposalId ? proposalIds.has(project.proposalId) : false));
       const projectIds = new Set(clientProjects.map((project) => project.id));
-      const clientInvoices = invoices.filter((invoice) => invoice.clientId === clientId || (invoice.proposalId ? proposalIds.has(invoice.proposalId) : false) || (invoice.projectId ? projectIds.has(invoice.projectId) : false));
+      const directContracts = contracts.filter((contract) => contract.clientId === clientId || (contract.proposalId ? proposalIds.has(contract.proposalId) : false) || (contract.projectId ? projectIds.has(contract.projectId) : false));
+      const contractIds = new Set(directContracts.map((contract) => contract.id));
+      const clientInvoices = invoices.filter((invoice) => invoice.clientId === clientId || (invoice.proposalId ? proposalIds.has(invoice.proposalId) : false) || (invoice.projectId ? projectIds.has(invoice.projectId) : false) || (invoice.contractId ? contractIds.has(invoice.contractId) : false));
       const invoiceIds = new Set(clientInvoices.map((invoice) => invoice.id));
 
       return {
         client,
         lead: clientLead,
         proposals: clientProposals,
-        contracts: contracts.filter((contract) => contract.clientId === clientId || (contract.proposalId ? proposalIds.has(contract.proposalId) : false) || (contract.projectId ? projectIds.has(contract.projectId) : false)),
+        contracts: contracts.filter((contract) => contract.clientId === clientId || (contract.proposalId ? proposalIds.has(contract.proposalId) : false) || (contract.projectId ? projectIds.has(contract.projectId) : false) || (contract.invoiceId ? invoiceIds.has(contract.invoiceId) : false)),
         projects: clientProjects,
         invoices: clientInvoices,
         payments: payments.filter((entry) => entry.clientId === clientId || (entry.invoiceId ? invoiceIds.has(entry.invoiceId) : false)),

@@ -44,6 +44,8 @@ Recommended first endpoints:
 - `POST /v1/clients`
 - `GET /v1/leads`
 - `POST /v1/leads`
+- `POST /v1/integrations/wordpress` creates or rotates a workspace WordPress connection.
+- `POST /v1/public/integrations/wordpress/leads` accepts a lead from the installed WordPress plugin using its workspace ID and connection key.
 - `PATCH /v1/leads/:leadId`
 - `GET /v1/invoices`
 - `POST /v1/invoices`
@@ -126,3 +128,16 @@ Responsibilities:
 - Avoid receiving the actual file body.
 
 The browser uploads directly to ImageKit after receiving the signature.
+
+## Google Drive Integration
+
+- `GET|POST /v1/integrations/google-drive/folder` reads or stores the
+  workspace's Centralee root folder ID.
+- `GET|POST /v1/integrations/google-drive/files` lists or stores Drive metadata.
+  Project records use `projects_root`, `project_folder`, and `deliverable`
+  kinds, with `projectId` set for project-scoped items.
+- File bytes travel directly from the browser to Google Drive. Centralee stores
+  only Drive IDs, links, MIME types, sizes, and project associations.
+- Project folders and deliverables receive an `anyone`/`reader` Drive
+  permission. The public project portal exposes only deliverables associated
+  with that project.

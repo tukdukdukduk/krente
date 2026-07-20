@@ -6,6 +6,7 @@ export const appRoutes = [
   { path: "/proposals", label: "Proposals", section: "documents" },
   { path: "/clients", label: "Clients", section: "relationships" },
   { path: "/projects", label: "Projects", section: "delivery" },
+  { path: "/storage", label: "Storage", section: "delivery" },
   { path: "/invoices", label: "Invoices", section: "money" },
   { path: "/contracts", label: "Contracts", section: "documents" },
   { path: "/payments", label: "Payments", section: "money" },
@@ -20,6 +21,7 @@ export const publicRoutes = [
 
 export const apiRouteGroups = [
   "/v1/auth/session",
+  "/v1/integrations",
   "/v1/workspaces",
   "/v1/crm",
   "/v1/clients",

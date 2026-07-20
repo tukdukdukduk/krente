@@ -1,7 +1,15 @@
 import type { LeadSource, PipelineSourcePerformance, SourceSpendPlan } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPatchLocalFirst,
+  apiPost,
+  apiPostLocalFirst,
+  isPermanentMutationError
+} from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { blockNonNumericKeystrokes } from "../lib/inputValidation";
 import {
@@ -197,6 +205,19 @@ export function PipelinePage() {
     }
   }
 
+  function updateSources(update: (current: LeadSource[]) => LeadSource[]) {
+    setSources((current) => {
+      const next = update(current);
+      if (performance) {
+        saveWorkspaceSnapshot(snapshotScope, PIPELINE_PAGE_SNAPSHOT_NAME, {
+          sources: next,
+          performance
+        });
+      }
+      return next;
+    });
+  }
+
   async function loadSpendPlans(sourceId: string, authToken: string) {
     setSpendPlans(await apiGet<SourceSpendPlan[]>(`/v1/lead-sources/${sourceId}/spend-plans`, authToken));
   }
@@ -272,35 +293,53 @@ export function PipelinePage() {
     setSourceError("");
     setSpendError("");
     setIsSavingSource(true);
+    const payload = {
+      name: createName,
+      category: createCategory,
+      costType: createCostType,
+      defaultCurrency: "INR",
+      defaultCost: createNeedsSpendSetup ? Number(createSpendAmount) : 0
+    };
+    const now = new Date().toISOString();
+    const localId = `local_${crypto.randomUUID()}`;
+    const localSource: LeadSource = {
+      id: localId,
+      ...payload,
+      status: "active",
+      createdAt: now,
+      updatedAt: now
+    };
     try {
-      const created = await apiPost<LeadSource>(
-        "/v1/lead-sources",
-        {
-          name: createName,
-          category: createCategory,
-          costType: createCostType,
-          defaultCurrency: "INR",
-          defaultCost: createNeedsSpendSetup ? Number(createSpendAmount) : 0
-        },
-        token
-      );
-      if (createNeedsSpendSetup) {
-        await apiPost(
-          `/v1/lead-sources/${created.id}/spend-plans`,
-          {
-            frequency: createSpendFrequency,
-            amount: Number(createSpendAmount),
-            currency: "INR",
-            startDate: createSpendStartDate,
-            ...(createSpendEndDate ? { endDate: createSpendEndDate } : {})
-          },
-          token
-        );
-      }
-      await loadData(token);
+      updateSources((current) => [localSource, ...current]);
       setEditorOpen(false);
-      setSelectedSourceId(created.id);
+      setSelectedSourceId(localId);
+      const { completion } = await apiPostLocalFirst<LeadSource>("/v1/lead-sources", payload, token);
+      void completion
+        .then(async (created) => {
+          updateSources((current) => current.map((source) => source.id === localId ? created : source));
+          setSelectedSourceId((current) => current === localId ? created.id : current);
+          if (createNeedsSpendSetup) {
+            await apiPost(
+              `/v1/lead-sources/${created.id}/spend-plans`,
+              {
+                frequency: createSpendFrequency,
+                amount: Number(createSpendAmount),
+                currency: "INR",
+                startDate: createSpendStartDate,
+                ...(createSpendEndDate ? { endDate: createSpendEndDate } : {})
+              },
+              token
+            );
+          }
+          await loadData(token);
+        })
+        .catch((err) => {
+          if (!isPermanentMutationError(err)) return;
+          updateSources((current) => current.filter((source) => source.id !== localId));
+          setSourceError(err instanceof Error ? err.message : "Could not create source.");
+        });
     } catch (err) {
+      updateSources((current) => current.filter((source) => source.id !== localId));
       const message = err instanceof Error ? err.message : "Could not create source.";
       if (createNeedsSpendSetup) {
         setSpendError(message);
@@ -317,19 +356,31 @@ export function PipelinePage() {
 
     setSourceError("");
     setIsSavingSource(true);
+    const original = selectedSource;
+    const payload = {
+      name: editSourceName,
+      category: editSourceCategory,
+      costType: editSourceCostType
+    };
     try {
-      await apiPatch<LeadSource>(
-        `/v1/lead-sources/${selectedSource.id}`,
-        {
-          name: editSourceName,
-          category: editSourceCategory,
-          costType: editSourceCostType
-        },
+      updateSources((current) => current.map((source) =>
+        source.id === original.id ? { ...source, ...payload, updatedAt: new Date().toISOString() } : source
+      ));
+      setEditorOpen(false);
+      const { completion } = await apiPatchLocalFirst<LeadSource>(
+        `/v1/lead-sources/${original.id}`,
+        payload,
         token
       );
-      await loadData(token);
-      setEditorOpen(false);
+      void completion
+        .then((saved) => updateSources((current) => current.map((source) => source.id === original.id ? saved : source)))
+        .catch((err) => {
+          if (!isPermanentMutationError(err)) return;
+          updateSources((current) => current.map((source) => source.id === original.id ? original : source));
+          setSourceError(err instanceof Error ? err.message : "Could not update source.");
+        });
     } catch (err) {
+      updateSources((current) => current.map((source) => source.id === original.id ? original : source));
       setSourceError(err instanceof Error ? err.message : "Could not update source.");
     } finally {
       setIsSavingSource(false);

@@ -1,10 +1,18 @@
 import type { Lead, LeadSource } from "@centralee/shared";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { useBilling } from "../billing/BillingProvider";
 import { UsageMeter } from "../components/billing/UsageMeter";
-import { isEntitlementError, isQuotaError } from "../lib/apiClient";
-import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
+import {
+  apiDelete,
+  apiGet,
+  apiPatchLocalFirst,
+  apiPost,
+  apiPostLocalFirst,
+  isEntitlementError,
+  isPermanentMutationError,
+  isQuotaError
+} from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import { sanitizePersonNameInput, sanitizePhoneInput } from "../lib/inputValidation";
 import { motion } from "motion/react";
@@ -33,6 +41,8 @@ import {
   Mail,
   UserCheck
 } from "lucide-react";
+import { authorizeGoogleDrive } from "../auth/authActions";
+import { findGoogleDriveImportFiles, importLeadsFromText, readGoogleDriveImportFile, type GoogleDriveImportFile } from "../lib/googleDrive";
 
 const LEAD_STATUS_OPTIONS: Array<{ value: Lead["leadStatus"]; label: string; color: string; bg: string; border: string }> = [
   { value: "new", label: "New", color: "text-blue-700", bg: "bg-blue-50 dark:bg-blue-950/40", border: "border-blue-200 dark:border-blue-800" },
@@ -52,6 +62,13 @@ export function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [leadError, setLeadError] = useState("");
   const [isSavingLead, setIsSavingLead] = useState(false);
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [driveAccessToken, setDriveAccessToken] = useState("");
+  const [driveFiles, setDriveFiles] = useState<GoogleDriveImportFile[]>([]);
+  const [driveSearch, setDriveSearch] = useState("");
+  const [isLoadingDriveFiles, setIsLoadingDriveFiles] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   // Dialog & Filtering states
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -101,6 +118,14 @@ export function LeadsPage() {
     if (!selectedSourceId && nextSources[0]) {
       setSelectedSourceId(nextSources[0].id);
     }
+  }
+
+  function updateLeads(update: (current: Lead[]) => Lead[]) {
+    setLeads((current) => {
+      const next = update(current);
+      saveWorkspaceSnapshot(snapshotScope, LEADS_PAGE_SNAPSHOT_NAME, { sources, leads: next });
+      return next;
+    });
   }
 
   useEffect(() => {
@@ -207,27 +232,37 @@ export function LeadsPage() {
 
     const sourceNameValue = selectedSource?.name ?? customSourceName;
     const sourceCostValue = selectedSource?.costType ?? customSourceCostType;
+    const payload = {
+      title: leadTitle,
+      ...(contactName ? { contactName } : {}),
+      ...(email ? { email } : {}),
+      ...(phone ? { phone } : {}),
+      ...(selectedSource?.id ? { sourceId: selectedSource.id } : {}),
+      sourceName: sourceNameValue,
+      sourceCostType: sourceCostValue as Lead["sourceCostType"],
+      leadStatus,
+      value: leadValue ? Number(leadValue) : 0,
+      notes: notes || undefined
+    };
+    const now = new Date().toISOString();
+    const localId = `local_${crypto.randomUUID()}`;
+    const localLead: Lead = {
+      id: localId,
+      ...payload,
+      acquisitionCost: 0,
+      currency: "INR",
+      pipelineStatus: "not_started",
+      pipelineStage: null,
+      enteredPipelineAt: null,
+      wonAt: null,
+      createdAt: now,
+      updatedAt: now
+    };
 
     setLeadError("");
     setIsSavingLead(true);
     try {
-      const lead = await apiPost<Lead>(
-        "/v1/leads",
-        {
-          title: leadTitle,
-          ...(contactName ? { contactName } : {}),
-          ...(email ? { email } : {}),
-          ...(phone ? { phone } : {}),
-          ...(selectedSource?.id ? { sourceId: selectedSource.id } : {}),
-          sourceName: sourceNameValue,
-          sourceCostType: sourceCostValue,
-          leadStatus,
-          value: leadValue ? Number(leadValue) : 0,
-          notes: notes || undefined
-        },
-        token
-      );
-      setLeads((current) => [lead, ...current]);
+      updateLeads((current) => [localLead, ...current]);
       setLeadTitle("");
       setContactName("");
       setEmail("");
@@ -237,10 +272,68 @@ export function LeadsPage() {
       setNotes("");
       setLeadStatus("new");
       setIsAddDialogOpen(false);
+      const { completion } = await apiPostLocalFirst<Lead>("/v1/leads", payload, token);
+      void completion
+        .then((saved) => updateLeads((current) => current.map((lead) => lead.id === localId ? saved : lead)))
+        .catch((err) => {
+          if (!isPermanentMutationError(err)) return;
+          updateLeads((current) => current.filter((lead) => lead.id !== localId));
+          setLeadError(err instanceof Error ? err.message : "Could not create lead.");
+        });
     } catch (err) {
+      updateLeads((current) => current.filter((lead) => lead.id !== localId));
       setLeadError(err instanceof Error ? err.message : "Could not create lead.");
     } finally {
       setIsSavingLead(false);
+    }
+  }
+
+  async function connectDriveForImport(search = "") {
+    setIsLoadingDriveFiles(true);
+    setLeadError("");
+    try {
+      const accessToken = driveAccessToken || await authorizeGoogleDrive();
+      setDriveAccessToken(accessToken);
+      setDriveFiles(await findGoogleDriveImportFiles(accessToken, search));
+    } catch (err) {
+      setLeadError(err instanceof Error ? err.message : "Could not connect Google Drive.");
+    } finally {
+      setIsLoadingDriveFiles(false);
+    }
+  }
+
+  async function importDriveFile(file: GoogleDriveImportFile) {
+    if (!token || !driveAccessToken || isImporting) return;
+    setIsImporting(true);
+    setLeadError("");
+    try {
+      const imported = importLeadsFromText(await readGoogleDriveImportFile(driveAccessToken, file));
+      if (!imported.length) throw new Error("No lead rows found. Use a header row with fields such as Name, Email, Company, Status, or Budget.");
+      const created = await Promise.all(imported.map((lead) => apiPost<Lead>("/v1/leads", { ...lead, sourceName: `Google Drive: ${file.name}`, sourceCostType: "free" }, token)));
+      setLeads((current) => [...created, ...current]);
+      setIsImportDialogOpen(false);
+    } catch (err) {
+      setLeadError(err instanceof Error ? err.message : "Could not import leads.");
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
+  async function importCsvFile(file?: File) {
+    if (!token || !file || isImporting) return;
+    setIsImporting(true);
+    setLeadError("");
+    try {
+      const imported = importLeadsFromText(await file.text());
+      if (!imported.length) throw new Error("No lead rows found. Add a header row with fields such as Name, Email, Company, Status, or Budget.");
+      const created = await Promise.all(imported.map((lead) => apiPost<Lead>("/v1/leads", { ...lead, sourceName: `CSV: ${file.name}`, sourceCostType: "free" }, token)));
+      setLeads((current) => [...created, ...current]);
+      setIsImportDialogOpen(false);
+    } catch (err) {
+      setLeadError(err instanceof Error ? err.message : "Could not import the CSV file.");
+    } finally {
+      setIsImporting(false);
+      if (csvInputRef.current) csvInputRef.current.value = "";
     }
   }
 
@@ -276,25 +369,32 @@ export function LeadsPage() {
 
     setLeadError("");
     setIsSavingLead(true);
+    const original = editingLead;
+    const payload = {
+      title: editingTitle,
+      contactName: editingContactName || undefined,
+      email: editingEmail || undefined,
+      phone: editingPhone || undefined,
+      leadStatus: editingLeadStatus,
+      value: editingLeadValue ? Number(editingLeadValue) : 0,
+      notes: editingNotes || undefined
+    };
 
     try {
-      const updated = await apiPatch<Lead>(
-        `/v1/leads/${editingLead.id}`,
-        {
-          title: editingTitle,
-          contactName: editingContactName || undefined,
-          email: editingEmail || undefined,
-          phone: editingPhone || undefined,
-          leadStatus: editingLeadStatus,
-          value: editingLeadValue ? Number(editingLeadValue) : 0,
-          notes: editingNotes || undefined
-        },
-        token
-      );
-
-      setLeads((current) => current.map((lead) => (lead.id === editingLead.id ? updated : lead)));
+      updateLeads((current) => current.map((lead) =>
+        lead.id === original.id ? { ...lead, ...payload, updatedAt: new Date().toISOString() } : lead
+      ));
       setEditingLead(null);
+      const { completion } = await apiPatchLocalFirst<Lead>(`/v1/leads/${original.id}`, payload, token);
+      void completion
+        .then((saved) => updateLeads((current) => current.map((lead) => lead.id === original.id ? saved : lead)))
+        .catch((err) => {
+          if (!isPermanentMutationError(err)) return;
+          updateLeads((current) => current.map((lead) => lead.id === original.id ? original : lead));
+          setLeadError(err instanceof Error ? err.message : "Could not update lead.");
+        });
     } catch (err) {
+      updateLeads((current) => current.map((lead) => lead.id === original.id ? original : lead));
       setLeadError(err instanceof Error ? err.message : "Could not update lead.");
     } finally {
       setIsSavingLead(false);
@@ -307,11 +407,27 @@ export function LeadsPage() {
     }
 
     setLeadError("");
+    const original = leads.find((lead) => lead.id === leadId);
+    if (!original) return;
+    updateLeads((current) => current.map((lead) =>
+      lead.id === leadId ? { ...lead, leadStatus: nextStatus, updatedAt: new Date().toISOString() } : lead
+    ));
 
     try {
-      const updated = await apiPatch<Lead>(`/v1/leads/${leadId}`, { leadStatus: nextStatus }, token);
-      setLeads((current) => current.map((lead) => (lead.id === leadId ? updated : lead)));
+      const { completion } = await apiPatchLocalFirst<Lead>(
+        `/v1/leads/${leadId}`,
+        { leadStatus: nextStatus },
+        token
+      );
+      void completion
+        .then((saved) => updateLeads((current) => current.map((lead) => lead.id === leadId ? saved : lead)))
+        .catch((err) => {
+          if (!isPermanentMutationError(err)) return;
+          updateLeads((current) => current.map((lead) => lead.id === leadId ? original : lead));
+          setLeadError(err instanceof Error ? err.message : "Could not update lead status.");
+        });
     } catch (err) {
+      updateLeads((current) => current.map((lead) => lead.id === leadId ? original : lead));
       setLeadError(err instanceof Error ? err.message : "Could not update lead status.");
     }
   }
@@ -359,15 +475,10 @@ export function LeadsPage() {
           </p>
         </div>
 
-        <button
-          data-tour="leads-create"
-          onClick={() => setIsAddDialogOpen(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0"
-          type="button"
-        >
-          <Plus className="h-4 w-4" />
-          Add New Lead
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => { setIsImportDialogOpen(true); if (!driveFiles.length) void connectDriveForImport(); }} className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground hover:bg-muted transition-all shrink-0" type="button">Import from Google Drive</button>
+          <button data-tour="leads-create" onClick={() => setIsAddDialogOpen(true)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary/90 transition-all duration-200 active:scale-95 shrink-0" type="button"><Plus className="h-4 w-4" /> Add New Lead</button>
+        </div>
       </div>
 
       {leadError ? (
@@ -726,6 +837,19 @@ export function LeadsPage() {
       </div>
 
       {/* CREATE LEAD MODAL DIALOG */}
+      <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
+        <DialogContent className="sm:max-w-xl rounded-2xl border-border bg-card p-6 shadow-2xl">
+          <DialogHeader><DialogTitle>Import leads</DialogTitle><DialogDescription>Upload a CSV or choose a Google Sheet, Google Doc, or CSV from Drive. Headers are mapped automatically.</DialogDescription></DialogHeader>
+          <div className="mt-4 space-y-3">
+            <input ref={csvInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void importCsvFile(event.target.files?.[0])} />
+            <button type="button" onClick={() => csvInputRef.current?.click()} disabled={isImporting} className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-60">{isImporting ? "Importing…" : "Upload a CSV file"}</button>
+            <p className="text-center text-xs text-muted-foreground">or choose from Google Drive</p>
+            <form onSubmit={(event) => { event.preventDefault(); void connectDriveForImport(driveSearch); }} className="flex gap-2"><input value={driveSearch} onChange={(event) => setDriveSearch(event.target.value)} placeholder="Find a Drive file" className="min-w-0 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm" /><button type="submit" className="rounded-xl border border-border px-3 text-sm font-semibold" disabled={isLoadingDriveFiles}>{isLoadingDriveFiles ? "Loading…" : "Search"}</button></form>
+            <div className="max-h-80 divide-y divide-border overflow-y-auto rounded-xl border border-border">{driveFiles.map((file) => <button key={file.id} type="button" onClick={() => void importDriveFile(file)} disabled={isImporting} className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-muted disabled:opacity-60"><span className="min-w-0"><span className="block truncate text-sm font-semibold">{file.name}</span><span className="text-xs text-muted-foreground">{file.mimeType.includes("spreadsheet") ? "Google Sheet" : file.mimeType.includes("document") ? "Google Doc" : "CSV"}</span></span><span className="text-xs font-semibold text-primary">{isImporting ? "Importing…" : "Import"}</span></button>)}{!isLoadingDriveFiles && !driveFiles.length && <p className="p-5 text-sm text-muted-foreground">No compatible files found.</p>}</div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
         <DialogContent className="sm:max-w-2xl rounded-2xl border-border bg-card p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>

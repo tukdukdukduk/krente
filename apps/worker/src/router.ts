@@ -7,6 +7,8 @@ import { readIdempotentResponse, saveIdempotentResponse } from "./idempotencySto
 import { routeBillingRequest, routePublicBillingRequest } from "./billing/billingRoutes";
 import { routeAutomationSettingsRequest } from "./billing/automationSettingsRoutes";
 import { routeAdminRequest } from "./admin/adminRoutes";
+import { routeWordPressIntegrationRequest, routePublicWordPressLeadRequest } from "./integrations/wordpress";
+import { routeGoogleDriveRequest } from "./integrations/googleDrive";
 
 function isKnownRouteGroup(pathname: string) {
   return apiRouteGroups.some((routeGroup) => pathname === routeGroup || pathname.startsWith(`${routeGroup}/`));
@@ -39,6 +41,18 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
 
     if (url.pathname.startsWith("/v1/auth/")) {
       return await routeAuthRequest(request, env);
+    }
+
+    if (url.pathname === "/v1/public/integrations/wordpress/leads") {
+      return await routePublicWordPressLeadRequest(request, env);
+    }
+
+    if (url.pathname === "/v1/integrations/wordpress") {
+      return await routeWordPressIntegrationRequest(request, env);
+    }
+
+    if (url.pathname === "/v1/integrations/google-drive/files" || url.pathname === "/v1/integrations/google-drive/folder") {
+      return await routeGoogleDriveRequest(request, env);
     }
 
     if (url.pathname.startsWith("/v1/admin/")) {

@@ -666,6 +666,13 @@ export function ClientsPage() {
                         {/* Actions */}
                         <td className="px-5 py-4 text-right">
                           <div className="flex min-w-[176px] items-center justify-end gap-2">
+                            <Link
+                              to={`/crm?client=${encodeURIComponent(client.id)}`}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                              aria-label={`Open ${client.name}'s connected workspace`}
+                            >
+                              <ExternalLink className="h-4 w-4" /> Workspace
+                            </Link>
                             <button
                               onClick={() => openComposer(client)}
                               className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"

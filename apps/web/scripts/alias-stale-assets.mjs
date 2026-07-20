@@ -1,38 +1,46 @@
-import { copyFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const assets = path.resolve(import.meta.dirname, "../dist/assets");
 const files = await readdir(assets);
-const css = files.find((file) => /^index-.*\.css$/.test(file));
-const js = files.find((file) => /^index-.*\.js$/.test(file));
+const liveAssets = new Set(files);
+const liveApp = "https://app.centralee.com";
+const knownMissingAssets = ["FreelancerTypePage-Oyz4Ov5r.js"];
 
-if (!css || !js) throw new Error("Web app build assets were not found.");
+async function keepLiveAsset(name) {
+  if (liveAssets.has(name)) return;
+  liveAssets.add(name);
 
-// Cloudflare can briefly serve an older HTML shell while a new deployment
-// propagates. Keep the recent entry filenames alive so those clients still
-// receive CSS/JS instead of the SPA HTML fallback.
-const oldCss = [
-  "index-C8pvSsJ6.css",
-  "index-DT3b5K_u.css",
-  "index-Bvv1CfkF.css",
-  "index-Dih_Iesd.css",
-  "index-CFA_fhgE.css",
-];
-const oldJs = [
-  "index-ldvrVGzp.js",
-  "index-2733YTgK.js",
-  "index-DW8OdP8R.js",
-  "index-VcGDJhtW.js",
-  "index-HGHjf1Bl.js",
-];
+  const response = await fetch(`${liveApp}/assets/${name}`);
+  if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
+    const match = name.match(/^(.*)-[A-Za-z0-9_-]{8}\.(js|css)$/);
+    const replacement = match
+      ? files.find((file) => file !== name && file.startsWith(`${match[1]}-`) && file.endsWith(`.${match[2]}`))
+      : undefined;
+    if (!replacement) throw new Error(`Could not preserve or replace live asset ${name}`);
+    const contents = await readFile(path.join(assets, replacement));
+    await writeFile(path.join(assets, name), contents);
+    if (name.endsWith(".js")) {
+      const imports = new TextDecoder().decode(contents).matchAll(/(?:["']\.\/|assets\/)([A-Za-z0-9_-]+\.(?:js|css))/g);
+      await Promise.all([...imports].map((importMatch) => keepLiveAsset(importMatch[1])));
+    }
+    return;
+  }
 
-const aliases = [
-  ...oldCss.filter((file) => file !== css).map((file) => [css, file]),
-  ...oldJs.filter((file) => file !== js).map((file) => [js, file]),
-];
+  const contents = await response.arrayBuffer();
+  await writeFile(path.join(assets, name), new Uint8Array(contents));
 
-await Promise.all(
-  aliases.map(([source, target]) =>
-    copyFile(path.join(assets, source), path.join(assets, target)),
-  ),
-);
+  if (!name.endsWith(".js")) return;
+  const imports = new TextDecoder().decode(contents).matchAll(/(?:["']\.\/|assets\/)([A-Za-z0-9_-]+\.(?:js|css))/g);
+  await Promise.all([...imports].map((match) => keepLiveAsset(match[1])));
+}
+
+const response = await fetch(liveApp);
+if (!response.ok) throw new Error("Could not read the live app before deployment.");
+const html = await response.text();
+const entries = [...html.matchAll(/(?:src|href)="\/assets\/([^"?]+)"/g)];
+if (!entries.length) throw new Error("The live app did not expose any build assets.");
+await Promise.all([
+  ...knownMissingAssets.map(keepLiveAsset),
+  ...entries.map((match) => keepLiveAsset(match[1]))
+]);

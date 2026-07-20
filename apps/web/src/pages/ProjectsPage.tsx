@@ -29,6 +29,14 @@ import { Button } from "../components/ui/button";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
+  createGoogleDriveFolder,
+  getGoogleDriveFile,
+  makeGoogleDriveFilePublic,
+  type GoogleDriveFileRecord,
+  uploadToGoogleDrive
+} from "../lib/googleDrive";
+import { authorizeGoogleDrive } from "../auth/authActions";
+import {
   FolderKanban,
   DollarSign,
   CheckCircle2,
@@ -56,7 +64,10 @@ import {
   Share2,
   ExternalLink,
   MessageSquare,
-  Send
+  Send,
+  HardDrive,
+  Upload,
+  FolderOpen
 } from "lucide-react";
 
 type ComposerMode = "create" | "edit";
@@ -184,6 +195,13 @@ export function ProjectsPage() {
   const [activeTab, setActiveTab] = useState<string>("all");
   const [copiedProjectId, setCopiedProjectId] = useState<string | null>(null);
   const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const [driveFiles, setDriveFiles] = useState<GoogleDriveFileRecord[]>([]);
+  const [deliverablesProject, setDeliverablesProject] = useState<Project | null>(null);
+  const [driveAccessToken, setDriveAccessToken] = useState("");
+  const [projectDriveFolderId, setProjectDriveFolderId] = useState("");
+  const [isConnectingDrive, setIsConnectingDrive] = useState(false);
+  const [isUploadingDeliverable, setIsUploadingDeliverable] = useState(false);
+  const deliverableInputRef = useRef<HTMLInputElement>(null);
 
   function getProjectClientPortalUrl(project: Project) {
     const username = session?.workspace?.slug || session?.workspace?.id || "workspace";
@@ -293,11 +311,142 @@ export function ProjectsPage() {
           setError(err instanceof Error ? err.message : "Could not load projects.");
         }
       });
+    apiGet<GoogleDriveFileRecord[]>("/v1/integrations/google-drive/files", token)
+      .then((files) => {
+        if (isCurrent) setDriveFiles(files);
+      })
+      .catch(() => {});
 
     return () => {
       isCurrent = false;
     };
   }, [clientManagementEnabled, signaturesEnabled, snapshotScope, token]);
+
+  function projectDeliverables(projectId: string) {
+    return driveFiles.filter((file) => file.kind === "deliverable" && file.projectId === projectId);
+  }
+
+  function openDeliverables(project: Project) {
+    const folder = driveFiles.find(
+      (file) => file.kind === "project_folder" && file.projectId === project.id
+    );
+    setDeliverablesProject(project);
+    setProjectDriveFolderId(folder?.id ?? "");
+    setError("");
+  }
+
+  async function folderStillExists(accessToken: string, folder?: GoogleDriveFileRecord) {
+    if (!folder) return false;
+    try {
+      const item = await getGoogleDriveFile(accessToken, folder.id);
+      return !item.trashed;
+    } catch {
+      return false;
+    }
+  }
+
+  async function saveDriveRecord(
+    record: Omit<GoogleDriveFileRecord, "uploadedAt">,
+    authToken: string
+  ) {
+    const saved = await apiPost<GoogleDriveFileRecord>(
+      "/v1/integrations/google-drive/files",
+      record,
+      authToken
+    );
+    setDriveFiles((files) => [saved, ...files.filter((file) => file.id !== saved.id)]);
+    return saved;
+  }
+
+  async function ensureProjectDriveFolder(accessToken: string, project: Project, authToken: string) {
+    let root = await apiGet<{ id: string } | null>(
+      "/v1/integrations/google-drive/folder",
+      authToken
+    );
+    if (root) {
+      try {
+        const current = await getGoogleDriveFile(accessToken, root.id);
+        if (current.trashed) root = null;
+      } catch {
+        root = null;
+      }
+    }
+    if (!root) {
+      root = await createGoogleDriveFolder(accessToken, "Centralee");
+      await apiPost("/v1/integrations/google-drive/folder", { id: root.id }, authToken);
+    }
+
+    let projectsFolder = driveFiles.find((file) => file.kind === "projects_root");
+    if (!projectsFolder || !(await folderStillExists(accessToken, projectsFolder))) {
+      const created = await createGoogleDriveFolder(accessToken, "Projects", root.id);
+      await makeGoogleDriveFilePublic(accessToken, created.id);
+      projectsFolder = await saveDriveRecord(
+        { ...created, kind: "projects_root" },
+        authToken
+      );
+    }
+    if (!projectsFolder) throw new Error("Could not prepare the Projects folder.");
+
+    let projectFolder = driveFiles.find(
+      (file) => file.kind === "project_folder" && file.projectId === project.id
+    );
+    if (!projectFolder || !(await folderStillExists(accessToken, projectFolder))) {
+      const created = await createGoogleDriveFolder(accessToken, project.name, projectsFolder.id);
+      await makeGoogleDriveFilePublic(accessToken, created.id);
+      projectFolder = await saveDriveRecord(
+        { ...created, projectId: project.id, kind: "project_folder" },
+        authToken
+      );
+    }
+    if (!projectFolder) throw new Error("Could not prepare this project's Drive folder.");
+
+    setProjectDriveFolderId(projectFolder.id);
+    return projectFolder;
+  }
+
+  async function connectProjectDrive() {
+    if (!token || !deliverablesProject) return;
+    setIsConnectingDrive(true);
+    setError("");
+    try {
+      const accessToken = await authorizeGoogleDrive();
+      setDriveAccessToken(accessToken);
+      await ensureProjectDriveFolder(accessToken, deliverablesProject, token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not prepare Google Drive.");
+    } finally {
+      setIsConnectingDrive(false);
+    }
+  }
+
+  async function uploadDeliverable(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    if (!files.length || !token || !driveAccessToken || !deliverablesProject) return;
+    setIsUploadingDeliverable(true);
+    setError("");
+    try {
+      const folder = projectDriveFolderId
+        ? { id: projectDriveFolderId }
+        : await ensureProjectDriveFolder(driveAccessToken, deliverablesProject, token);
+      for (const file of files) {
+        const uploaded = await uploadToGoogleDrive(driveAccessToken, folder.id, file);
+        await makeGoogleDriveFilePublic(driveAccessToken, uploaded.id);
+        await saveDriveRecord(
+          {
+            ...uploaded,
+            projectId: deliverablesProject.id,
+            kind: "deliverable"
+          },
+          token
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload this deliverable.");
+    } finally {
+      event.target.value = "";
+      setIsUploadingDeliverable(false);
+    }
+  }
 
   const totals = useMemo(() => {
     return {
@@ -661,6 +810,7 @@ export function ProjectsPage() {
                 const clientName = project.clientName ?? "Standalone Project";
                 const avatarBg = project.clientName ? getAvatarColor(project.clientName) : "hsl(215, 20%, 50%)";
                 const initials = project.clientName ? getInitials(project.clientName) : "SA";
+                const deliverableCount = projectDeliverables(project.id).length;
 
                 return (
                   <tr key={project.id} className="group hover:bg-muted/40 transition-colors duration-300">
@@ -742,7 +892,12 @@ export function ProjectsPage() {
                             <Receipt className="h-3 w-3" /> {project.linkedInvoiceCount} Invoice{project.linkedInvoiceCount > 1 ? "s" : ""}
                           </span>
                         )}
-                        {project.linkedContractCount === 0 && project.linkedInvoiceCount === 0 && (
+                        {deliverableCount > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                            <HardDrive className="h-3 w-3" /> {deliverableCount} Deliverable{deliverableCount === 1 ? "" : "s"}
+                          </span>
+                        )}
+                        {project.linkedContractCount === 0 && project.linkedInvoiceCount === 0 && deliverableCount === 0 && (
                           <span className="text-xs text-muted-foreground/60 italic">No docs linked</span>
                         )}
                       </div>
@@ -750,7 +905,15 @@ export function ProjectsPage() {
 
                     {/* Actions */}
                     <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                      <div className="flex items-center justify-end gap-1.5 opacity-100 transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100">
+                        <button
+                          onClick={() => openDeliverables(project)}
+                          aria-label={`Manage deliverables for ${project.name}`}
+                          className="p-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
+                          title="Upload & Share Deliverables"
+                        >
+                          <HardDrive className="h-4 w-4" />
+                        </button>
                         <button
                           onClick={() => copyProjectLink(project)}
                           aria-label={`Copy client portal link for ${project.name}`}
@@ -839,6 +1002,113 @@ export function ProjectsPage() {
           </table>
         </div>
       </div>
+
+      <Dialog
+        open={Boolean(deliverablesProject)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeliverablesProject(null);
+            setProjectDriveFolderId("");
+            setError("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-xl rounded-2xl border-border bg-card p-6 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold text-foreground">
+              <HardDrive className="h-5 w-5 text-primary" />
+              Project deliverables
+            </DialogTitle>
+            <DialogDescription>
+              Files for {deliverablesProject?.name} are stored in Google Drive and can be opened by anyone with the client portal link.
+            </DialogDescription>
+          </DialogHeader>
+
+          <input
+            ref={deliverableInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={uploadDeliverable}
+          />
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={connectProjectDrive}
+              disabled={isConnectingDrive}
+              isLoading={isConnectingDrive}
+            >
+              {!isConnectingDrive && <HardDrive className="h-4 w-4" />}
+              {driveAccessToken ? "Reconnect Drive" : "Connect Google Drive"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => deliverableInputRef.current?.click()}
+              disabled={!driveAccessToken || !projectDriveFolderId || isUploadingDeliverable}
+              isLoading={isUploadingDeliverable}
+            >
+              {!isUploadingDeliverable && <Upload className="h-4 w-4" />}
+              Upload files
+            </Button>
+            {deliverablesProject
+              ? driveFiles
+                  .filter((file) => file.kind === "project_folder" && file.projectId === deliverablesProject.id)
+                  .slice(0, 1)
+                  .map((folder) => (
+                    <a
+                      key={folder.id}
+                      href={folder.webViewLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-10 items-center gap-2 rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                    >
+                      <FolderOpen className="h-4 w-4" />
+                      Open Drive folder
+                    </a>
+                  ))
+              : null}
+          </div>
+
+          {!driveAccessToken ? (
+            <p className="rounded-xl border border-border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
+              Connect once here. Centralee will automatically create the Projects and project folders, then set client-safe view permissions.
+            </p>
+          ) : null}
+
+          {error ? (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>
+          ) : null}
+
+          <div className="max-h-72 space-y-2 overflow-y-auto">
+            {deliverablesProject && projectDeliverables(deliverablesProject.id).length ? (
+              projectDeliverables(deliverablesProject.id).map((file) => (
+                <a
+                  key={file.id}
+                  href={file.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-between gap-4 rounded-xl border border-border p-3 transition-colors hover:bg-muted/50"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-foreground">{file.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Anyone with the link can view
+                    </span>
+                  </span>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </a>
+              ))
+            ) : (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center">
+                <p className="text-sm font-semibold text-foreground">No deliverables yet</p>
+                <p className="mt-1 text-xs text-muted-foreground">Connect Drive, then upload one or more files.</p>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* CREATE / EDIT PROJECT STUDIO MODAL */}
       <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>

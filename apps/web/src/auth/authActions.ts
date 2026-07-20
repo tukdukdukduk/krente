@@ -5,10 +5,13 @@ import {
   signInWithEmailAndPassword,
   signInWithEmailLink,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut,
   updatePassword,
   fetchSignInMethodsForEmail,
   linkWithPopup,
+  reauthenticateWithPopup,
   unlink,
   verifyBeforeUpdateEmail
 } from "firebase/auth";
@@ -16,14 +19,43 @@ import { apiPost } from "../lib/apiClient";
 import { firebaseAuth } from "../lib/firebase";
 
 const storedEmailKey = "centralee_auth_email";
+const googleDriveAccessTokenKey = "centralee.google_drive_access_token";
+const googleRedirectIntentKey = "centralee.google_redirect_intent";
 
-export function signInWithGoogle() {
-  return signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+function googleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.addScope("https://www.googleapis.com/auth/drive.file");
+  provider.addScope("https://www.googleapis.com/auth/drive.readonly");
+  return provider;
+}
+
+function rememberGoogleDriveAccess(credential: Awaited<ReturnType<typeof signInWithPopup>>) {
+  const accessToken = GoogleAuthProvider.credentialFromResult(credential)?.accessToken;
+  if (accessToken) sessionStorage.setItem(googleDriveAccessTokenKey, accessToken);
+  return accessToken;
+}
+
+export function storedGoogleDriveAccessToken() {
+  return sessionStorage.getItem(googleDriveAccessTokenKey) ?? "";
+}
+
+export async function signInWithGoogle() {
+  sessionStorage.setItem(googleRedirectIntentKey, "login");
+  return signInWithRedirect(firebaseAuth, googleProvider());
 }
 
 export async function signUpWithGoogleAndConsent() {
-  const credential = await signInWithGoogle();
+  sessionStorage.setItem(googleRedirectIntentKey, "signup");
+  return signInWithRedirect(firebaseAuth, googleProvider());
+}
 
+export async function completeGoogleRedirect() {
+  const credential = await getRedirectResult(firebaseAuth);
+  if (!credential) return null;
+  rememberGoogleDriveAccess(credential);
+  const intent = sessionStorage.getItem(googleRedirectIntentKey);
+  sessionStorage.removeItem(googleRedirectIntentKey);
+  if (intent !== "signup") return credential;
   try {
     const token = await credential.user.getIdToken();
     await apiPost<{ recorded: true }>("/v1/auth/policy-consent", {
@@ -95,13 +127,29 @@ export async function fetchAuthMethods(email: string): Promise<string[]> {
   }
 }
 
-export function linkGoogleAccount() {
+export async function linkGoogleAccount() {
   if (!firebaseAuth.currentUser) {
     throw new Error("You must be signed in to link an account.");
   }
-  const provider = new GoogleAuthProvider();
+  const provider = googleProvider();
   provider.setCustomParameters({ prompt: "select_account" }); // Forces account selector
-  return linkWithPopup(firebaseAuth.currentUser, provider);
+  const credential = await linkWithPopup(firebaseAuth.currentUser, provider);
+  rememberGoogleDriveAccess(credential);
+  return credential;
+}
+
+export async function authorizeGoogleDrive() {
+  if (!firebaseAuth.currentUser) throw new Error("You must be signed in to connect Google Drive.");
+  const storedAccessToken = storedGoogleDriveAccessToken();
+  if (storedAccessToken) return storedAccessToken;
+  const provider = googleProvider();
+  provider.setCustomParameters({ prompt: "consent" });
+  const credential = firebaseAuth.currentUser.providerData.some((item) => item.providerId === "google.com")
+    ? await reauthenticateWithPopup(firebaseAuth.currentUser, provider)
+    : await linkWithPopup(firebaseAuth.currentUser, provider);
+  const accessToken = rememberGoogleDriveAccess(credential);
+  if (!accessToken) throw new Error("Google Drive did not return an access token.");
+  return accessToken;
 }
 
 export function unlinkGoogleAccount() {
