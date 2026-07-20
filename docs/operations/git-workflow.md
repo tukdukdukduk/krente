@@ -1,26 +1,25 @@
 # Project Git Workflow
 
-The project should use a normal repository-local git history as the shared
-internal memory for Codex and future chat sessions.
+The project should use a normal repository-local git history as its source of
+truth.
 
 ## Goal
 
-Every meaningful planning or implementation session should leave a clear commit.
-This gives future sessions a reliable source of truth beyond chat history.
+Every meaningful change should leave a clear commit.
 
 ## Setup
 
-This repository has been initialized with git. If git identity is missing on a
-future machine, configure it locally for this repo:
+If git identity is missing on a future machine, configure it locally for this
+repo with the contributor's GitHub identity.
 
 ```sh
-git config user.name "Centralee Codex"
-git config user.email "codex@centralee.local"
+git config user.name "sandilyapoorv"
+git config user.email "sandilyapoorv@users.noreply.github.com"
 ```
 
 ## Session Rules
 
-- Start each session by checking `git status`.
+- Start work by checking `git status`.
 - Read relevant docs before changing code.
 - Keep commits small and named by outcome.
 - Do not rewrite history unless Apoorv explicitly asks for it.
@@ -48,15 +47,3 @@ Suggested later branches:
 - `feature/lead-pipeline`
 - `feature/invoices`
 - `feature/client-links`
-
-## Codex Continuity
-
-Future Codex sessions should treat git plus the docs directory as the durable
-project context:
-
-1. Check current branch and status.
-2. Read the latest relevant docs.
-3. Inspect recent commits.
-4. Make scoped changes.
-5. Run available verification.
-6. Commit only when the requested unit of work is complete.

@@ -37,7 +37,7 @@ export function Footer() {
             <a className="transition-colors hover:text-foreground" href="/shipping/">Shipping Policy</a>
             <a className="transition-colors hover:text-foreground" href="/cancellation-and-refunds/">Cancellation and Refunds</a>
             <a className="transition-colors hover:text-foreground" href="/security">Security</a>
-            <a className="transition-colors hover:text-foreground" href="mailto:support@centralee.com">Contact</a>
+            <a className="transition-colors hover:text-foreground" href="mailto:hello@centralee.com">Contact</a>
           </nav>
         </div>
       </div>

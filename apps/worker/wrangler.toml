@@ -8,7 +8,7 @@ routes = [
 ]
 
 [vars]
-ADMIN_UID = "s3ZaLBGshwMJ8YyYza0gMJwvmLm1"
+ADMIN_UID = "BqNpD84mRTZCdo1gpvTmlfBDlHq2"
 API_VERSION = "v1"
 FIREBASE_PROJECT_ID = "centralee-app"
 AUTH_EMAIL_FROM = "auth@auth.centralee.com"

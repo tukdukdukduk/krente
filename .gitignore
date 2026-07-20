@@ -35,6 +35,10 @@ apps/landing/public/sitemap.xml
 # Scratch and local workspace state
 scratch/
 apps/landing/scratch/
+.agents/
+.codex/
+.impeccable/
+skills-lock.json
 .obsidian/
 docs/superpowers/
 taste-skill/

@@ -10,7 +10,7 @@ import {
 import { firebaseAuth } from "./lib/firebase";
 import { adminApi } from "./lib/api";
 
-const ADMIN_UID = "s3ZaLBGshwMJ8YyYza0gMJwvmLm1";
+const ADMIN_UID = "BqNpD84mRTZCdo1gpvTmlfBDlHq2";
 
 type View = "overview" | "users" | "emails" | "documents" | "billing" | "settings" | "audit";
 type Row = Record<string, unknown>;

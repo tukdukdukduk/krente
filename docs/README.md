@@ -2,11 +2,6 @@
 
 This folder holds the durable project context for Centralee Freelancer.
 
-## Project Context
-
-- [Project Context](project-context.md) — compact handoff brief for future
-  ChatGPT/Codex sessions.
-
 ## Strategy
 
 - [Vision and Mission](strategy/vision-and-mission.md)

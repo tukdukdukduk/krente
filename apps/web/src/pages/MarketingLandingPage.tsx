@@ -439,7 +439,7 @@ export function MarketingLandingPage() {
             <a className="hover:text-foreground transition-colors" href="/privacy">Privacy</a>
             <a className="hover:text-foreground transition-colors" href="/terms">Terms</a>
             <a className="hover:text-foreground transition-colors" href="/security">Security</a>
-            <a className="hover:text-foreground transition-colors" href="mailto:support@centralee.com">Contact</a>
+            <a className="hover:text-foreground transition-colors" href="mailto:hello@centralee.com">Contact</a>
           </nav>
         </div>
       </footer>

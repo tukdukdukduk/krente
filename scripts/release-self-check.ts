@@ -60,7 +60,7 @@ assert.equal(planEntitlements.free.digitalSignatures, false, "Free plan has no d
 assert.equal(isReplayableMutation("/v1/billing/checkout"), false, "checkout must never replay after auth refresh");
 assert.equal(isReplayableMutation("/v1/billing/cancel"), false, "billing controls must require a live user action");
 assert.equal(isReplayableMutation("/v1/projects/project_1/send"), true, "ordinary workspace mutations remain replayable");
-assert.equal(isAdminUid("s3ZaLBGshwMJ8YyYza0gMJwvmLm1"), true, "the designated Firebase UID must be accepted by the admin boundary");
+assert.equal(isAdminUid("BqNpD84mRTZCdo1gpvTmlfBDlHq2"), true, "the designated Firebase UID must be accepted by the admin boundary");
 assert.equal(isAdminUid("another-user"), false, "every other Firebase UID must be rejected by the admin boundary");
 const razorpaySecret = "checkout_test_secret";
 const subscriptionSignature = createHmac("sha256", razorpaySecret).update("pay_test|sub_test").digest("hex");

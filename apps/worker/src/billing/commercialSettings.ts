@@ -14,7 +14,7 @@ export const defaultCommercialSettings = {
   internationalOperationalMonthly: 15,
   internationalProMonthly: 29,
   internationalAgencyMonthly: 59,
-  supportEmail: "support@centralee.com",
+  supportEmail: "hello@centralee.com",
   maintenanceMode: false,
   announcement: ""
 };

@@ -13,7 +13,7 @@ import {
 } from "./adminStore";
 import { defaultCommercialSettings, getCommercialSettings } from "../billing/commercialSettings";
 
-const DEFAULT_ADMIN_UID = "s3ZaLBGshwMJ8YyYza0gMJwvmLm1";
+const DEFAULT_ADMIN_UID = "BqNpD84mRTZCdo1gpvTmlfBDlHq2";
 const PLANS = new Set<PlanId>(["free", "basic", "operational", "pro", "founder"]);
 const STATUSES = new Set(["active", "trialing", "past_due", "cancelled", "expired"]);
 
