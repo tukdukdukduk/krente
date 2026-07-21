@@ -12,7 +12,7 @@ import {
 } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { z } from "zod";
 import { useAuth } from "../auth/AuthProvider";
 import { useBilling } from "../billing/BillingProvider";
@@ -67,8 +67,10 @@ import {
   Send,
   HardDrive,
   Upload,
-  FolderOpen
+  FolderOpen,
+  LayoutDashboard
 } from "lucide-react";
+import { TaskBoardDrawer } from "./tasks/TaskBoardDrawer";
 
 type ComposerMode = "create" | "edit";
 
@@ -130,8 +132,14 @@ function taskDraftFromProject(project: Project): CreateProjectTask[] {
     estimatedHours: task.estimatedHours,
     subtasks: task.subtasks.map((subtask) => ({
       title: subtask.title,
-      estimatedHours: subtask.estimatedHours
-    }))
+      estimatedHours: subtask.estimatedHours,
+      dueDate: subtask.dueDate
+    })),
+    dueDate: task.dueDate,
+    phase: task.phase,
+    priority: task.priority ?? "medium",
+    dependsOnTaskIds: task.dependsOnTaskIds ?? [],
+    assignedTo: task.assignedTo
   }));
 }
 
@@ -201,6 +209,7 @@ export function ProjectsPage() {
   const [projectDriveFolderId, setProjectDriveFolderId] = useState("");
   const [isConnectingDrive, setIsConnectingDrive] = useState(false);
   const [isUploadingDeliverable, setIsUploadingDeliverable] = useState(false);
+  const [boardProject, setBoardProject] = useState<Project | null>(null);
   const deliverableInputRef = useRef<HTMLInputElement>(null);
 
   function getProjectClientPortalUrl(project: Project) {
@@ -488,7 +497,7 @@ export function ProjectsPage() {
       projectWorth: String(proposal.value),
       currency: proposal.currency,
       description: [proposal.scope, proposal.timeline ? `Timeline: ${proposal.timeline}` : "", proposal.clientResponsibilities ? `Client responsibilities: ${proposal.clientResponsibilities}` : ""].filter(Boolean).join("\n\n"),
-      draftTasks: (proposal.lineItems.length ? proposal.lineItems : [{ description: proposal.title }]).map((item) => ({ title: item.description, estimatedHours: 0, subtasks: [] }))
+      draftTasks: (proposal.lineItems.length ? proposal.lineItems : [{ description: proposal.title }]).map((item) => ({ title: item.description, estimatedHours: 0, subtasks: [], priority: "medium" as const, dependsOnTaskIds: [] as string[] }))
     });
   }
 
@@ -575,7 +584,9 @@ export function ProjectsPage() {
         {
           title: draft.taskTitle.trim(),
           estimatedHours: draft.taskHours ? Number(draft.taskHours) : 0,
-          subtasks: draft.draftSubtasks
+          subtasks: draft.draftSubtasks,
+          priority: "medium" as const,
+          dependsOnTaskIds: []
         }
       ],
       taskTitle: "",
@@ -663,6 +674,7 @@ export function ProjectsPage() {
   }
 
   return (
+    <>
     <section className="space-y-8 pb-12">
       {/* Header & Primary Actions */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-6" data-tour="projects-header">
@@ -955,6 +967,16 @@ export function ProjectsPage() {
                           title="Edit Project Details & Tasks"
                         >
                           <Edit3 className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          onClick={() => setBoardProject(project)}
+                          aria-label={`Open task board for ${project.name}`}
+                          className="p-1.5 text-primary hover:text-primary hover:bg-primary/10 rounded-lg transition-colors"
+                          title="Open Task Board"
+                          id={`open-board-${project.id}`}
+                        >
+                          <LayoutDashboard className="h-4 w-4" />
                         </button>
                         <button
                           onClick={() => archiveProject(project)}
@@ -1429,5 +1451,21 @@ export function ProjectsPage() {
         </DialogContent>
       </Dialog>
     </section>
+
+    {/* Task Board Drawer */}
+    <AnimatePresence>
+      {boardProject && (
+        <TaskBoardDrawer
+          project={boardProject}
+          onClose={() => setBoardProject(null)}
+          onProjectUpdate={(updated) => {
+            setProjects((prev) => prev.map((p) => p.id === updated.id ? updated : p));
+            setBoardProject(updated);
+          }}
+          token={token ?? undefined}
+        />
+      )}
+    </AnimatePresence>
+    </>
   );
 }

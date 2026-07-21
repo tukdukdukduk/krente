@@ -29,7 +29,8 @@ export const FEATURE_LABELS: Partial<Record<keyof BillingContextResponse["entitl
   advancedWorkflowRecipes: "Advanced Workflow Recipes",
   customBranding:       "Custom Branding",
   advancedReports:      "Advanced Reports",
-  collaborators:        "Team Collaborators"
+  collaborators:        "Team Collaborators",
+  taskManagement:       "Task Board & Project Views"
 };
 
 export function planLabel(planId: PlanId): string {

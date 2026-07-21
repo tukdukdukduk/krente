@@ -15,6 +15,8 @@ import {
   createDashboardReminderSchema,
   createProjectSchema,
   updateProjectSchema,
+  updateProjectTaskSchema,
+  updateProjectSubtaskSchema,
   crmSummarySchema,
   dashboardReminderSchema,
   dashboardSummarySchema,
@@ -87,6 +89,8 @@ import {
   type UpdateInvoice,
   type UpdateInvoiceSettings,
   type UpdateProject,
+  type UpdateProjectTask,
+  type UpdateProjectSubtask,
   type UpdateDashboardReminder,
   updateDashboardReminderSchema,
   type UpdateSourceSpendPlan,
@@ -210,6 +214,8 @@ export type GrowthStore = {
   createProject(workspaceId: string, userId: string, input: CreateProject): Promise<Project>;
   updateProject(workspaceId: string, projectId: string, userId: string, input: UpdateProject): Promise<Project>;
   deleteProject(workspaceId: string, projectId: string, userId: string): Promise<Project>;
+  updateProjectTask(workspaceId: string, projectId: string, taskId: string, userId: string, input: UpdateProjectTask): Promise<Project>;
+  updateProjectSubtask(workspaceId: string, projectId: string, taskId: string, subtaskId: string, userId: string, input: UpdateProjectSubtask): Promise<Project>;
   listClients(workspaceId: string): Promise<ClientSummary>;
   getClientWorkspace(workspaceId: string, clientId: string): Promise<ClientWorkspace | null>;
   createClient(workspaceId: string, userId: string, input: CreateClient): Promise<ClientSummary["items"][number]>;
@@ -701,6 +707,34 @@ export async function routeGrowthRequest(
       }
 
       return errorResponse("method_not_allowed", "Use PATCH or DELETE for a project.", 405);
+    }
+
+    // PATCH /v1/projects/:projectId/tasks/:taskId/subtasks/:subtaskId
+    if (parts[0] === "v1" && parts[1] === "projects" && parts[2] && parts[3] === "tasks" && parts[4] && parts[5] === "subtasks" && parts[6] && parts.length === 7) {
+      if (request.method !== "PATCH") {
+        return errorResponse("method_not_allowed", "Use PATCH to update a subtask.", 405);
+      }
+      const taskMgmtError = checkEntitlement(await billingCtx(), "taskManagement", "Task board & project views");
+      if (taskMgmtError) return taskMgmtError;
+      const parsed = updateProjectSubtaskSchema.safeParse(await jsonBody(request));
+      if (!parsed.success) {
+        return errorResponse("validation_error", "Check the subtask fields and try again.", 400);
+      }
+      return jsonResponse(await store.updateProjectSubtask(workspaceId, parts[2], parts[4], parts[6], user.uid, parsed.data));
+    }
+
+    // PATCH /v1/projects/:projectId/tasks/:taskId
+    if (parts[0] === "v1" && parts[1] === "projects" && parts[2] && parts[3] === "tasks" && parts[4] && parts.length === 5) {
+      if (request.method !== "PATCH") {
+        return errorResponse("method_not_allowed", "Use PATCH to update a task.", 405);
+      }
+      const taskMgmtError = checkEntitlement(await billingCtx(), "taskManagement", "Task board & project views");
+      if (taskMgmtError) return taskMgmtError;
+      const parsed = updateProjectTaskSchema.safeParse(await jsonBody(request));
+      if (!parsed.success) {
+        return errorResponse("validation_error", "Check the task fields and try again.", 400);
+      }
+      return jsonResponse(await store.updateProjectTask(workspaceId, parts[2], parts[4], user.uid, parsed.data));
     }
 
     if (url.pathname === "/v1/dashboard") {

@@ -451,7 +451,8 @@ function projectSubtaskValue(subtask: CreateProject["tasks"][number]["subtasks"]
         id: { stringValue: "id" in subtask ? subtask.id : crypto.randomUUID() },
         title: { stringValue: subtask.title },
         status: { stringValue: "status" in subtask ? subtask.status : "todo" },
-        estimatedHours: numberValue(subtask.estimatedHours)
+        estimatedHours: numberValue(subtask.estimatedHours),
+        ...(subtask.dueDate ? { dueDate: { stringValue: subtask.dueDate } } : {})
       }
     }
   };
@@ -469,7 +470,12 @@ function projectTaskValue(task: CreateProject["tasks"][number] | ProjectTask): F
           arrayValue: {
             values: task.subtasks.map(projectSubtaskValue)
           }
-        }
+        },
+        ...(task.dueDate ? { dueDate: { stringValue: task.dueDate } } : {}),
+        ...(task.phase ? { phase: { stringValue: task.phase } } : {}),
+        priority: { stringValue: ("priority" in task && task.priority) ? task.priority : "medium" },
+        dependsOnTaskIds: { arrayValue: { values: (("dependsOnTaskIds" in task && task.dependsOnTaskIds) ? task.dependsOnTaskIds : []).map((id) => ({ stringValue: id })) } },
+        ...(task.assignedTo ? { assignedTo: { stringValue: task.assignedTo } } : {})
       }
     }
   };
@@ -486,7 +492,8 @@ function projectSubtaskFromValue(value: FirestoreValue): ProjectSubtask | null {
     id: readString(fields, "id") ?? crypto.randomUUID(),
     title: readString(fields, "title") ?? "Untitled subtask",
     status: (readString(fields, "status") as ProjectSubtask["status"] | undefined) ?? "todo",
-    estimatedHours: readNumber(fields, "estimatedHours") ?? 0
+    estimatedHours: readNumber(fields, "estimatedHours") ?? 0,
+    dueDate: readString(fields, "dueDate")
   };
 }
 
@@ -501,13 +508,23 @@ function projectTaskFromValue(value: FirestoreValue): ProjectTask | null {
     subtasksValue && "arrayValue" in subtasksValue
       ? (subtasksValue.arrayValue.values ?? []).map(projectSubtaskFromValue).filter((item): item is ProjectSubtask => Boolean(item))
       : [];
+  const depsValue = fields?.dependsOnTaskIds;
+  const dependsOnTaskIds =
+    depsValue && "arrayValue" in depsValue
+      ? (depsValue.arrayValue.values ?? []).map((v) => ("stringValue" in v ? v.stringValue : "")).filter(Boolean)
+      : [];
 
   return {
     id: readString(fields, "id") ?? crypto.randomUUID(),
     title: readString(fields, "title") ?? "Untitled task",
     status: (readString(fields, "status") as ProjectTask["status"] | undefined) ?? "todo",
     estimatedHours: readNumber(fields, "estimatedHours") ?? 0,
-    subtasks
+    subtasks,
+    dueDate: readString(fields, "dueDate"),
+    phase: readString(fields, "phase"),
+    priority: (readString(fields, "priority") as ProjectTask["priority"] | undefined) ?? "medium",
+    dependsOnTaskIds,
+    assignedTo: readString(fields, "assignedTo")
   };
 }
 
@@ -1467,8 +1484,14 @@ function projectFields(workspaceId: string, projectId: string, userId: string, i
         id: crypto.randomUUID(),
         title: subtask.title,
         status: "todo",
-        estimatedHours: subtask.estimatedHours
-      }))
+        estimatedHours: subtask.estimatedHours,
+        dueDate: subtask.dueDate
+      })),
+      dueDate: task.dueDate,
+      phase: task.phase,
+      priority: task.priority ?? "medium",
+      dependsOnTaskIds: task.dependsOnTaskIds ?? [],
+      assignedTo: task.assignedTo
     })),
     linkedContractCount: 0,
     linkedInvoiceCount: 0,
@@ -3296,14 +3319,20 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           ? input.tasks.map((task) => ({
               id: crypto.randomUUID(),
               title: task.title,
-              status: "todo",
+              status: "todo" as const,
               estimatedHours: task.estimatedHours,
               subtasks: task.subtasks.map((subtask) => ({
                 id: crypto.randomUUID(),
                 title: subtask.title,
-                status: "todo",
-                estimatedHours: subtask.estimatedHours
-              }))
+                status: "todo" as const,
+                estimatedHours: subtask.estimatedHours,
+                dueDate: subtask.dueDate
+              })),
+              dueDate: task.dueDate,
+              phase: task.phase,
+              priority: task.priority ?? ("medium" as const),
+              dependsOnTaskIds: task.dependsOnTaskIds ?? [],
+              assignedTo: task.assignedTo
             }))
           : existing.tasks,
         updatedAt: now
@@ -3371,6 +3400,56 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       );
 
       await commit(env, writes);
+      invalidateGrowthCache(workspaceId);
+      return requireProject(env, workspaceId, projectId);
+    },
+
+    async updateProjectTask(workspaceId, projectId, taskId, userId, input) {
+      const existing = await requireProject(env, workspaceId, projectId);
+      const now = new Date().toISOString();
+
+      const nextTasks = existing.tasks.map((task) => {
+        if (task.id !== taskId) return task;
+        return {
+          ...task,
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.status !== undefined ? { status: input.status } : {}),
+          ...(input.estimatedHours !== undefined ? { estimatedHours: input.estimatedHours } : {}),
+          ...(input.dueDate !== undefined ? { dueDate: input.dueDate ?? undefined } : {}),
+          ...(input.phase !== undefined ? { phase: input.phase ?? undefined } : {}),
+          ...(input.priority !== undefined ? { priority: input.priority } : {}),
+          ...(input.dependsOnTaskIds !== undefined ? { dependsOnTaskIds: input.dependsOnTaskIds } : {}),
+          ...(input.assignedTo !== undefined ? { assignedTo: input.assignedTo ?? undefined } : {})
+        };
+      });
+
+      const next: Project = { ...existing, tasks: nextTasks, updatedAt: now };
+      await commit(env, [patchWrite(env, `workspaces/${workspaceId}/projects/${projectId}`, projectRecordFields(workspaceId, projectId, userId, next, now))]);
+      invalidateGrowthCache(workspaceId);
+      return requireProject(env, workspaceId, projectId);
+    },
+
+    async updateProjectSubtask(workspaceId, projectId, taskId, subtaskId, userId, input) {
+      const existing = await requireProject(env, workspaceId, projectId);
+      const now = new Date().toISOString();
+
+      const nextTasks = existing.tasks.map((task) => {
+        if (task.id !== taskId) return task;
+        const nextSubtasks = task.subtasks.map((subtask) => {
+          if (subtask.id !== subtaskId) return subtask;
+          return {
+            ...subtask,
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.status !== undefined ? { status: input.status } : {}),
+            ...(input.estimatedHours !== undefined ? { estimatedHours: input.estimatedHours } : {}),
+            ...(input.dueDate !== undefined ? { dueDate: input.dueDate ?? undefined } : {})
+          };
+        });
+        return { ...task, subtasks: nextSubtasks };
+      });
+
+      const next: Project = { ...existing, tasks: nextTasks, updatedAt: now };
+      await commit(env, [patchWrite(env, `workspaces/${workspaceId}/projects/${projectId}`, projectRecordFields(workspaceId, projectId, userId, next, now))]);
       invalidateGrowthCache(workspaceId);
       return requireProject(env, workspaceId, projectId);
     },
@@ -4122,7 +4201,9 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           tasks: (existing.lineItems.length ? existing.lineItems : [{ description: existing.title }]).map((item) => ({
             title: item.description,
             estimatedHours: 0,
-            subtasks: []
+            subtasks: [] as never[],
+            priority: "medium" as const,
+            dependsOnTaskIds: [] as string[]
           }))
         };
         

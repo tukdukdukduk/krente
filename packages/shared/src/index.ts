@@ -72,6 +72,7 @@ export const updateClientSchema = createClientSchema.partial().extend({
 
 export const clientQualitySchema = z.enum(["new", "active", "paid"]);
 export const projectTaskStatusSchema = z.enum(["todo", "in_progress", "done"]);
+export const taskPrioritySchema = z.enum(["low", "medium", "high"]);
 export const projectStatusSchema = z.enum(["new", "active", "on_hold", "completed", "archived"]);
 export const projectKindSchema = z.enum(["client_linked", "standalone"]);
 export const invoiceStatusSchema = z.enum(["draft", "sent", "paid", "overdue", "void"]);
@@ -318,12 +319,21 @@ export const projectSubtaskSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
   status: projectTaskStatusSchema.default("todo"),
-  estimatedHours: z.number().nonnegative().default(0)
+  estimatedHours: z.number().nonnegative().default(0),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 });
 
 export const createProjectSubtaskSchema = z.object({
   title: z.string().trim().min(1),
-  estimatedHours: z.number().nonnegative().default(0)
+  estimatedHours: z.number().nonnegative().default(0),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+});
+
+export const updateProjectSubtaskSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  status: projectTaskStatusSchema.optional(),
+  estimatedHours: z.number().nonnegative().optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional()
 });
 
 export const projectTaskSchema = z.object({
@@ -331,13 +341,39 @@ export const projectTaskSchema = z.object({
   title: z.string().min(1),
   status: projectTaskStatusSchema.default("todo"),
   estimatedHours: z.number().nonnegative().default(0),
-  subtasks: z.array(projectSubtaskSchema).default([])
+  subtasks: z.array(projectSubtaskSchema).default([]),
+  /** Optional due date for timeline / Gantt views (YYYY-MM-DD). */
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Phase label (e.g. "Design", "Development", "Review"). */
+  phase: z.string().trim().optional(),
+  /** Task priority level. */
+  priority: taskPrioritySchema.default("medium"),
+  /** IDs of tasks that must be completed before this one can start. */
+  dependsOnTaskIds: z.array(z.string()).default([]),
+  /** Free-text assignee label (for future collaborator support). */
+  assignedTo: z.string().trim().optional()
 });
 
 export const createProjectTaskSchema = z.object({
   title: z.string().trim().min(1),
   estimatedHours: z.number().nonnegative().default(0),
-  subtasks: z.array(createProjectSubtaskSchema).default([])
+  subtasks: z.array(createProjectSubtaskSchema).default([]),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  phase: z.string().trim().optional(),
+  priority: taskPrioritySchema.default("medium"),
+  dependsOnTaskIds: z.array(z.string()).default([]),
+  assignedTo: z.string().trim().optional()
+});
+
+export const updateProjectTaskSchema = z.object({
+  title: z.string().trim().min(1).optional(),
+  status: projectTaskStatusSchema.optional(),
+  estimatedHours: z.number().nonnegative().optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  phase: z.string().trim().nullable().optional(),
+  priority: taskPrioritySchema.optional(),
+  dependsOnTaskIds: z.array(z.string()).optional(),
+  assignedTo: z.string().trim().nullable().optional()
 });
 
 export const projectSchema = z.object({
@@ -1109,8 +1145,11 @@ export type ClientSummaryItem = z.infer<typeof clientSummaryItemSchema>;
 export type ClientSummary = z.infer<typeof clientSummarySchema>;
 export type ProjectSubtask = z.infer<typeof projectSubtaskSchema>;
 export type CreateProjectSubtask = z.infer<typeof createProjectSubtaskSchema>;
+export type UpdateProjectSubtask = z.infer<typeof updateProjectSubtaskSchema>;
 export type ProjectTask = z.infer<typeof projectTaskSchema>;
 export type CreateProjectTask = z.infer<typeof createProjectTaskSchema>;
+export type UpdateProjectTask = z.infer<typeof updateProjectTaskSchema>;
+export type TaskPriority = z.infer<typeof taskPrioritySchema>;
 export type Project = z.infer<typeof projectSchema>;
 export type CreateProject = z.infer<typeof createProjectSchema>;
 export type UpdateProject = z.infer<typeof updateProjectSchema>;
