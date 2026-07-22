@@ -103,6 +103,12 @@ export async function setAdminDocument(env: Env, path: string, value: Record<str
   return decodeDocument(await response.json() as FirestoreDocument);
 }
 
+export async function deleteAdminDocument(env: Env, path: string) {
+  const response = await firestoreFetch(env, `/documents/${path}`, { method: "DELETE" });
+  if (response.status === 404) return;
+  if (!response.ok) throw new Error(`Firestore delete ${path} failed with ${response.status}`);
+}
+
 export async function addAdminDocument(env: Env, collection: string, value: Record<string, unknown>, id = crypto.randomUUID()) {
   const response = await firestoreFetch(env, `/documents/${collection}?documentId=${encodeURIComponent(id)}`, {
     method: "POST",

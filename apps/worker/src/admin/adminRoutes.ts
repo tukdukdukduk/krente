@@ -5,6 +5,7 @@ import type { Env } from "../env";
 import { errorResponse, jsonResponse } from "../responses";
 import {
   getAdminDocument,
+  addAdminDocument,
   listAdminCollection,
   queryCollectionGroup,
   recordAdminAudit,
@@ -183,6 +184,47 @@ export async function routeAdminRequest(request: Request, env: Env): Promise<Res
 
   try {
     if (section === "overview" && request.method === "GET") return jsonResponse(await overview(env));
+
+    if (section === "community" && parts[3] === "posts" && request.method === "GET") {
+      return jsonResponse(recent(await listAdminCollection(env, "communityPosts", 500), 500));
+    }
+    if (section === "community" && parts[3] === "posts" && request.method === "POST") {
+      const input = await request.json() as Record<string, unknown>;
+      const title = String(input.title ?? "").trim();
+      const body = String(input.body ?? "").trim();
+      if (!title || title.length > 160 || !body || body.length > 20000) return errorResponse("validation_error", "Title and body are required within their character limits.", 400);
+      const slug = String(input.slug ?? title).trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || crypto.randomUUID();
+      const status = input.status === "published" ? "published" : "draft";
+      const now = new Date().toISOString();
+      const post = await addAdminDocument(env, "communityPosts", { slug, title, body, coverImageUrl: input.coverImageUrl ? String(input.coverImageUrl).slice(0, 1000) : undefined, status, publishedAt: status === "published" ? now : undefined, upvotes: 0, downvotes: 0, commentCount: 0, createdAt: now, updatedAt: now, authorUid: admin.uid });
+      await recordAdminAudit(env, { actorUid: admin.uid, actorEmail: admin.email, action: "community.post.create", targetType: "communityPost", targetId: post.id, after: post });
+      return jsonResponse(post, { status: 201 });
+    }
+    if (section === "community" && parts[3] === "posts" && parts[4] && request.method === "PATCH") {
+      const path = `communityPosts/${parts[4]}`;
+      const before = await getAdminDocument(env, path);
+      if (!before) return errorResponse("not_found", "Community post not found.", 404);
+      const input = await request.json() as Record<string, unknown>;
+      const title = input.title === undefined ? String(before.title ?? "") : String(input.title).trim();
+      const body = input.body === undefined ? String(before.body ?? "") : String(input.body).trim();
+      if (!title || title.length > 160 || !body || body.length > 20000) return errorResponse("validation_error", "Title and body are required within their character limits.", 400);
+      const status = input.status === undefined ? String(before.status ?? "draft") : input.status === "published" ? "published" : "draft";
+      const now = new Date().toISOString();
+      const after = await setAdminDocument(env, path, { ...before, title, body, slug: input.slug ? String(input.slug).trim() : before.slug, coverImageUrl: input.coverImageUrl === undefined ? before.coverImageUrl : String(input.coverImageUrl).slice(0, 1000), status, publishedAt: status === "published" ? (before.publishedAt ?? now) : null, updatedAt: now, updatedBy: admin.uid });
+      await recordAdminAudit(env, { actorUid: admin.uid, actorEmail: admin.email, action: "community.post.update", targetType: "communityPost", targetId: before.id, before, after });
+      return jsonResponse(after);
+    }
+    if (section === "community" && parts[3] === "flags" && request.method === "GET") {
+      return jsonResponse(recent(await listAdminCollection(env, "communityFlags", 500), 500));
+    }
+    if (section === "community" && parts[3] === "flags" && parts[4] && request.method === "PATCH") {
+      const path = `communityFlags/${parts[4]}`;
+      const before = await getAdminDocument(env, path);
+      if (!before) return errorResponse("not_found", "Flag not found.", 404);
+      const after = await setAdminDocument(env, path, { ...before, status: "reviewed", reviewedAt: new Date().toISOString(), reviewedBy: admin.uid });
+      await recordAdminAudit(env, { actorUid: admin.uid, actorEmail: admin.email, action: "community.flag.review", targetType: "communityFlag", targetId: before.id, before, after });
+      return jsonResponse(after);
+    }
 
     if (section === "users" && parts.length === 3 && request.method === "GET") {
       const query = (url.searchParams.get("q") ?? "").trim().toLowerCase();

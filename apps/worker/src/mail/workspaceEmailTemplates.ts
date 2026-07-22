@@ -24,6 +24,20 @@ type InvoiceSendEmailInput = {
   dueDate: string;
 };
 
+type FeedbackRequestEmailInput = {
+  clientName: string;
+  senderName: string;
+  projectName?: string;
+  feedbackUrl: string;
+};
+
+type FeedbackFormEmailInput = {
+  clientName: string;
+  senderName: string;
+  formName: string;
+  formUrl: string;
+};
+
 function escapeHtml(value: string) {
   return value
     .replace(/&/g, "&amp;")
@@ -77,6 +91,40 @@ export function getInvoiceSendEmailTemplate(input: InvoiceSendEmailInput) {
       `Amount due: ${amount}`,
       `Due date: ${input.dueDate}`
     ].join("\n")
+  };
+}
+
+export function getFeedbackRequestEmailTemplate(input: FeedbackRequestEmailInput) {
+  const clientName = escapeHtml(input.clientName);
+  const senderName = escapeHtml(input.senderName);
+  const project = input.projectName ? ` about <strong>${escapeHtml(input.projectName)}</strong>` : "";
+  return {
+    subject: `A quick feedback request from ${input.senderName}`,
+    html: renderEmailLayout({
+      headline: "How did we do?",
+      bodyHtml: `<p>Hi ${clientName},</p><p>${senderName} would love to hear your feedback${project}. It only takes a minute.</p>`,
+      buttonLabel: "Share feedback",
+      actionLink: input.feedbackUrl,
+      footerHtml: CLIENT_FOOTER_HTML
+    }),
+    text: `Hi ${input.clientName},\n\n${input.senderName} would love to hear your feedback${input.projectName ? ` about ${input.projectName}` : ""}. Share it here: ${input.feedbackUrl}`
+  };
+}
+
+export function getFeedbackFormEmailTemplate(input: FeedbackFormEmailInput) {
+  const clientName = escapeHtml(input.clientName);
+  const senderName = escapeHtml(input.senderName);
+  const formName = escapeHtml(input.formName);
+  return {
+    subject: `${input.formName} from ${input.senderName}`,
+    html: renderEmailLayout({
+      headline: formName,
+      bodyHtml: `<p>Hi ${clientName},</p><p>${senderName} would love your input. Please take a moment to complete this short form.</p>`,
+      buttonLabel: "Open form",
+      actionLink: input.formUrl,
+      footerHtml: CLIENT_FOOTER_HTML
+    }),
+    text: `Hi ${input.clientName},\n\n${input.senderName} would love your input in ${input.formName}. Open the form: ${input.formUrl}`
   };
 }
 

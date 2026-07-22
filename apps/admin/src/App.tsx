@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, BadgeDollarSign, BarChart3, CheckCircle2,
   ChevronRight, CircleDollarSign, ClipboardList, FileSignature, FileText, LayoutDashboard,
-  LogOut, Mail, Menu, ReceiptText, RefreshCw, Search, Settings2, ShieldCheck, Users, X
+  LogOut, Mail, Menu, ReceiptText, RefreshCw, Search, Settings2, ShieldCheck, Users, X, MessageSquare
 } from "lucide-react";
 import {
   GoogleAuthProvider, User, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut
@@ -12,7 +12,7 @@ import { adminApi } from "./lib/api";
 
 const ADMIN_UID = "BqNpD84mRTZCdo1gpvTmlfBDlHq2";
 
-type View = "overview" | "users" | "emails" | "documents" | "billing" | "settings" | "audit";
+type View = "overview" | "users" | "emails" | "documents" | "billing" | "community" | "settings" | "audit";
 type Row = Record<string, unknown>;
 type AdminUser = {
   uid: string; email?: string; displayName?: string; workspaceId?: string; plan: string;
@@ -40,6 +40,7 @@ const nav: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
   { id: "emails", label: "Email delivery", icon: Mail },
   { id: "documents", label: "Documents", icon: FileText },
   { id: "billing", label: "Billing", icon: BadgeDollarSign },
+  { id: "community", label: "Community", icon: MessageSquare },
   { id: "settings", label: "Commercial settings", icon: Settings2 },
   { id: "audit", label: "Audit trail", icon: ClipboardList }
 ];
@@ -206,6 +207,15 @@ function DocumentsView({ rows, type, setType }: { rows: Row[]; type: string; set
     <section className="panel table-panel"><table><thead><tr><th>Document</th><th>Workspace</th><th>Client</th><th>Status</th><th>Value</th><th>Updated</th></tr></thead><tbody>{rows.map((row) => <tr key={String(row.path)}><td className="strong-cell">{String(row.invoiceNumber ?? row.title ?? row.name ?? row.id)}</td><td>{String(row.workspaceId ?? String(row.path).split("/")[1] ?? "—")}</td><td>{String(row.clientName ?? row.contactName ?? row.clientId ?? "—")}</td><td><Status value={row.status} /></td><td>{typeof row.total === "number" || typeof row.value === "number" ? money(row.total ?? row.value, String(row.currency ?? "INR")) : "—"}</td><td>{date(row.updatedAt ?? row.updateTime)}</td></tr>)}</tbody></table>{!rows.length && <Empty>No {type} were found.</Empty>}</section></>;
 }
 
+function CommunityView({ posts, flags, refresh }: { posts: Row[]; flags: Row[]; refresh: () => Promise<void> }) {
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  function open(row?: Row) { setEditing(row ?? {}); setTitle(String(row?.title ?? "")); setBody(String(row?.body ?? "")); setError(""); }
+  async function save(status?: string) { setBusy(true); setError(""); try { const path = editing?.id ? `/v1/admin/community/posts/${editing.id}` : "/v1/admin/community/posts"; await adminApi(path, { method: editing?.id ? "PATCH" : "POST", body: JSON.stringify({ title, body, status: status ?? editing?.status ?? "draft" }) }); setEditing(null); await refresh(); } catch (reason) { setError(reason instanceof Error ? reason.message : "The post could not be saved."); } finally { setBusy(false); } }
+  async function review(id: string) { await adminApi(`/v1/admin/community/flags/${id}`, { method: "PATCH" }); await refresh(); }
+  return <><PageHeader eyebrow="Editorial control" title="Community publishing." description="Publish team-written posts and review member flags." action={<button className="primary" onClick={() => open()}>New post</button>} /><section className="panel table-panel"><table><thead><tr><th>Post</th><th>Status</th><th>Votes</th><th>Comments</th><th /></tr></thead><tbody>{posts.map((row) => <tr key={String(row.id)}><td className="strong-cell">{String(row.title)}</td><td><Status value={row.status} /></td><td>{Number(row.upvotes ?? 0) - Number(row.downvotes ?? 0)}</td><td>{String(row.commentCount ?? 0)}</td><td><button className="row-action" onClick={() => open(row)}>Edit<ChevronRight size={15} /></button></td></tr>)}</tbody></table>{!posts.length && <Empty>No community posts yet.</Empty>}</section><section className="panel table-panel"><div className="panel-head"><div><p className="eyebrow">Moderation</p><h2>Flags to review</h2></div></div><table><thead><tr><th>Target</th><th>Reason</th><th>Status</th><th /></tr></thead><tbody>{flags.map((row) => <tr key={String(row.id)}><td>{String(row.targetType)} · {String(row.postId)}</td><td>{String(row.reason ?? "No reason")}</td><td><Status value={row.status} /></td><td>{row.status === "open" && <button className="row-action" onClick={() => review(String(row.id))}>Mark reviewed</button>}</td></tr>)}</tbody></table>{!flags.length && <Empty>No flags have been submitted.</Empty>}</section>{editing && <div className="drawer-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setEditing(null)}><aside className="drawer"><button className="icon-button drawer-close" onClick={() => setEditing(null)} aria-label="Close"><X size={19} /></button><p className="eyebrow">Community post</p><h2>{editing.id ? "Edit post" : "Create post"}</h2><label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} /></label><label>Body<textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={20000} rows={12} /></label>{error && <p className="form-error">{error}</p>}<div className="drawer-actions"><button className="secondary" onClick={() => setEditing(null)}>Cancel</button><button className="secondary" onClick={() => save("draft")} disabled={busy}>Save draft</button><button className="primary" onClick={() => save("published")} disabled={busy}>Publish</button></div></aside></div>}</>;
+}
+
 function BillingView({ rows }: { rows: Row[] }) {
   return <><PageHeader eyebrow="Revenue operations" title="Billing transactions." description="A single ledger for payments and subscription events received from Razorpay and Dodo Payments." />
     <section className="panel table-panel"><table><thead><tr><th>Transaction</th><th>Workspace</th><th>Provider</th><th>Plan</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody>{rows.map((row) => <tr key={String(row.id)}><td className="mono">{String(row.providerPaymentId ?? row.id)}</td><td className="strong-cell">{String(row.workspaceId ?? "—")}</td><td>{titleCase(row.provider)}</td><td>{titleCase(row.plan)}</td><td>{money(Number(row.amountMinor ?? 0) / 100, String(row.currency ?? "INR"))}</td><td><Status value={row.status} /></td><td>{date(row.paidAt ?? row.createdAt)}</td></tr>)}</tbody></table>{!rows.length && <Empty>Payment events will appear here after provider confirmation.</Empty>}</section></>;
@@ -261,6 +271,8 @@ export function App() {
   const [overviewData, setOverviewData] = useState<Overview | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
+  const [communityPosts, setCommunityPosts] = useState<Row[]>([]);
+  const [communityFlags, setCommunityFlags] = useState<Row[]>([]);
   const [settings, setSettings] = useState<CommercialSettings | null>(null);
   const [documentType, setDocumentType] = useState("invoices");
 
@@ -281,6 +293,7 @@ export function App() {
       if (target === "audit") setRows(await adminApi<Row[]>("/v1/admin/audit"));
       if (target === "settings") setSettings(await adminApi<CommercialSettings>("/v1/admin/settings"));
       if (target === "documents") setRows(await adminApi<Row[]>(`/v1/admin/documents?type=${documentType}`));
+      if (target === "community") { setCommunityPosts(await adminApi<Row[]>("/v1/admin/community/posts")); setCommunityFlags(await adminApi<Row[]>("/v1/admin/community/flags")); }
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The control plane could not load this view."); }
     finally { setLoading(false); }
   }
@@ -305,6 +318,7 @@ export function App() {
         {view === "users" && <UsersView users={users} refresh={() => load("users")} />}
         {view === "emails" && <EmailsView rows={rows} />}
         {view === "documents" && <DocumentsView rows={rows} type={documentType} setType={setDocumentType} />}
+        {view === "community" && <CommunityView posts={communityPosts} flags={communityFlags} refresh={() => load("community")} />}
         {view === "billing" && <BillingView rows={rows} />}
         {view === "settings" && settings && <SettingsView initial={settings} refresh={() => load("settings")} />}
         {view === "audit" && <AuditView rows={rows} />}

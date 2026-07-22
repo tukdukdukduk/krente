@@ -5,6 +5,7 @@ import { sendWorkspaceEmail } from "./mail/zeptomail";
 import { getGoogleAccessToken } from "./auth/googleAccessToken";
 import { checkEmailQuota, getWorkspaceBillingContext, consumeEmail } from "./billing/entitlements";
 import { getAutomationSettings } from "./billing/automationSettingsRoutes";
+import { getFeedbackRequestEmailTemplate } from "./mail/workspaceEmailTemplates";
 
 function h(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
@@ -60,6 +61,28 @@ async function deliverAutomation(env: Env, workspaceId: string, canEmail: boolea
   try { await consumeEmail(env, workspaceId); await sendWorkspaceEmail(env, message); } catch (error) { await releaseAutomation(env, key); throw error; }
 }
 
+async function dispatchFeedback(env: Env, store: ReturnType<typeof createFirestoreGrowthStore>, workspaceId: string, userId: string, client: any, projectId: string | undefined, trigger: "monthly" | "project_completed", key: string, recipientName: string, canEmail: boolean) {
+  if (!canEmail || !client.email || !await claimAutomation(env, key)) return;
+  let requestId: string | undefined;
+  try {
+    const feedbackRequest = await store.createFeedbackRequest(workspaceId, userId, client.id, projectId, trigger);
+    requestId = feedbackRequest.id;
+    const template = getFeedbackRequestEmailTemplate({
+      clientName: feedbackRequest.clientName,
+      senderName: recipientName,
+      projectName: feedbackRequest.projectName,
+      feedbackUrl: `${env.PUBLIC_APP_URL}/feedback/${workspaceId}/${feedbackRequest.publicToken}`
+    });
+    await consumeEmail(env, workspaceId);
+    await sendWorkspaceEmail(env, { workspaceId, category: "feedback", to: client.email, subject: template.subject, html: template.html, text: template.text });
+    await store.markFeedbackSent(workspaceId, feedbackRequest.id);
+  } catch (error) {
+    if (requestId) await store.markFeedbackSent(workspaceId, requestId, error instanceof Error ? error.message : "Delivery failed").catch(() => undefined);
+    await releaseAutomation(env, key);
+    console.error(`[scheduled] Feedback delivery failed for ${workspaceId}:`, error instanceof Error ? error.message : error);
+  }
+}
+
 export async function processWorkflowAutomations(env: Env) {
   const store = createFirestoreGrowthStore(env);
   const workspaces = await store.listWorkspaces();
@@ -73,11 +96,13 @@ export async function processWorkflowAutomations(env: Env) {
       ]);
       if (!ctx.entitlements.automatedFollowUps) continue;
       const canEmail = !checkEmailQuota(ctx);
-      const [recipient, invoices, proposals, contracts] = await Promise.all([
+      const [recipient, invoices, proposals, contracts, clients, projects] = await Promise.all([
         store.getWorkspaceNotificationRecipient(workspaceId),
         store.listInvoices(workspaceId),
         store.listProposals(workspaceId),
-        store.listContracts(workspaceId)
+        store.listContracts(workspaceId),
+        store.listClients(workspaceId),
+        store.listProjects(workspaceId)
       ]);
 
       if (ctx.entitlements.recurringInvoices && automationSettings.recurringInvoicesEnabled) {
@@ -154,6 +179,19 @@ export async function processWorkflowAutomations(env: Env) {
           html: `<p>Hi ${h(contract.recipientName ?? "there")},</p><p>This is a reminder that <strong>${h(contract.title)}</strong> is waiting for your signature. Please use the secure signing link in the original email.</p><p>— ${h(recipient.name)}</p>`,
           text: `Hi ${contract.recipientName ?? "there"}, ${contract.title} is waiting for your signature. Please use the secure link in the original email. — ${recipient.name}`
         });
+      }
+
+      const today = now.toISOString().slice(0, 7);
+      for (const client of clients.items) {
+        if (!client.monthlyFeedbackEnabled) continue;
+        await dispatchFeedback(env, store, workspaceId, workspaceId, client, undefined, "monthly", `${workspaceId}_feedback_monthly_${client.id}_${today}`, recipient.name, canEmail);
+      }
+      const clientsById = new Map(clients.items.map((client) => [client.id, client]));
+      for (const project of projects) {
+        if (project.status !== "completed" || !project.clientId) continue;
+        const client = clientsById.get(project.clientId);
+        if (!client?.projectCompletionFeedbackEnabled) continue;
+        await dispatchFeedback(env, store, workspaceId, workspaceId, client, project.id, "project_completed", `${workspaceId}_feedback_project_${project.id}`, recipient.name, canEmail);
       }
     } catch (error) {
       console.error(`[scheduled] Workflow automation failed for ${workspaceId}:`, error);

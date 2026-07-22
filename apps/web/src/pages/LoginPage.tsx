@@ -100,7 +100,8 @@ export function LoginPage() {
     setIsNavigating(true);
     touchActivity();
     const session = await refreshSession();
-    navigate(session?.nextRoute ?? "/dashboard", { replace: true });
+    const next = new URLSearchParams(window.location.search).get("next");
+    navigate(next?.startsWith("/") ? next : session?.nextRoute ?? "/dashboard", { replace: true });
   }
 
   async function handleGoogle() {

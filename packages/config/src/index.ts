@@ -5,6 +5,7 @@ export const appRoutes = [
   { path: "/leads", label: "Leads", section: "growth" },
   { path: "/proposals", label: "Proposals", section: "documents" },
   { path: "/clients", label: "Clients", section: "relationships" },
+  { path: "/feedback", label: "Feedback", section: "relationships" },
   { path: "/projects", label: "Projects", section: "delivery" },
   { path: "/storage", label: "Storage", section: "delivery" },
   { path: "/invoices", label: "Invoices", section: "money" },
@@ -38,7 +39,8 @@ export const apiRouteGroups = [
   "/v1/email",
   "/v1/uploads/imagekit-signature",
   "/v1/settings",
-  "/v1/billing"
+  "/v1/billing",
+  "/v1/community"
 ] as const;
 
 export type AppRoutePath = (typeof appRoutes)[number]["path"];

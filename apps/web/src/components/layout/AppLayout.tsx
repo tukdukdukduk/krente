@@ -15,6 +15,7 @@ import {
   Landmark,
   LayoutDashboard,
   LockKeyhole,
+  MessageSquareQuote,
   LogOut,
   Menu,
   ReceiptText,
@@ -52,6 +53,7 @@ const routeIcons: Record<AppRoutePath, LucideIcon> = {
   "/leads": BriefcaseBusiness,
   "/proposals": FileText,
   "/clients": UsersRound,
+  "/feedback": MessageSquareQuote,
   "/projects": FolderKanban,
   "/storage": HardDrive,
   "/invoices": ReceiptText,
@@ -63,7 +65,7 @@ const routeIcons: Record<AppRoutePath, LucideIcon> = {
 
 const navigationGroups: Array<{ label: string; paths: AppRoutePath[] }> = [
   { label: "Today", paths: ["/dashboard"] },
-  { label: "Find work", paths: ["/crm", "/pipeline", "/leads", "/clients"] },
+  { label: "Find work", paths: ["/crm", "/pipeline", "/leads", "/clients", "/feedback"] },
   { label: "Win work", paths: ["/proposals", "/contracts"] },
   { label: "Do the work", paths: ["/projects", "/storage"] },
   { label: "Get paid", paths: ["/invoices", "/payments"] },

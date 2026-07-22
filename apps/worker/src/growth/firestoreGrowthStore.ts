@@ -25,6 +25,12 @@ import type {
   DashboardEvent,
   DashboardReminder,
   DashboardSummary,
+  FeedbackRequest,
+  FeedbackResponse,
+  FeedbackForm,
+  FeedbackFormField,
+  FeedbackFormSubmission,
+  CreateFeedbackForm,
   Invoice,
   InvoiceDefaultsSnapshot,
   InvoiceParty,
@@ -347,7 +353,64 @@ function clientFromDocument(document: FirestoreDocument): Client {
     phone: readString(fields, "phone"),
     status: (readString(fields, "status") as Client["status"] | undefined) ?? "active",
     projectNames:
-      projectNames.length > 0 ? projectNames : [readString(fields, "primaryProjectName")].filter((value): value is string => Boolean(value))
+      projectNames.length > 0 ? projectNames : [readString(fields, "primaryProjectName")].filter((value): value is string => Boolean(value)),
+    monthlyFeedbackEnabled: readBoolean(fields, "monthlyFeedbackEnabled") ?? false,
+    projectCompletionFeedbackEnabled: readBoolean(fields, "projectCompletionFeedbackEnabled") ?? false
+  };
+}
+
+function feedbackRequestFromDocument(document: FirestoreDocument): FeedbackRequest {
+  const fields = document.fields;
+  const responseJson = readString(fields, "responseJson");
+  let response: FeedbackResponse | undefined;
+  if (responseJson) {
+    try { response = JSON.parse(responseJson) as FeedbackResponse; } catch { response = undefined; }
+  }
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    clientId: readString(fields, "clientId") ?? "",
+    clientName: readString(fields, "clientName") ?? "Client",
+    projectId: readString(fields, "projectId"),
+    projectName: readString(fields, "projectName"),
+    trigger: (readString(fields, "trigger") as FeedbackRequest["trigger"] | undefined) ?? "manual",
+    status: (readString(fields, "status") as FeedbackRequest["status"] | undefined) ?? "pending",
+    publicToken: readString(fields, "publicToken") ?? "",
+    createdAt: readString(fields, "createdAt") ?? new Date(0).toISOString(),
+    sentAt: readString(fields, "sentAt"),
+    expiresAt: readString(fields, "expiresAt") ?? new Date(0).toISOString(),
+    respondedAt: readString(fields, "respondedAt"),
+    error: readString(fields, "error"),
+    response
+  };
+}
+
+function feedbackFormFromDocument(document: FirestoreDocument): FeedbackForm {
+  const fields = document.fields;
+  let formFields: FeedbackFormField[] = [];
+  try { formFields = JSON.parse(readString(fields, "fieldsJson") ?? "[]") as FeedbackFormField[]; } catch { formFields = []; }
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    name: readString(fields, "name") ?? "Untitled form",
+    description: readString(fields, "description"),
+    fields: formFields,
+    publicToken: readString(fields, "publicToken") ?? "",
+    responseCount: readNumber(fields, "responseCount") ?? 0,
+    createdAt: readString(fields, "createdAt") ?? new Date(0).toISOString(),
+    updatedAt: readString(fields, "updatedAt") ?? new Date(0).toISOString()
+  };
+}
+
+function feedbackFormSubmissionFromDocument(document: FirestoreDocument): FeedbackFormSubmission {
+  const fields = document.fields;
+  let answers: Record<string, string | number> = {};
+  try { answers = JSON.parse(readString(fields, "answersJson") ?? "{}") as Record<string, string | number>; } catch { answers = {}; }
+  return {
+    id: readString(fields, "id") ?? documentId(document),
+    formId: readString(fields, "formId") ?? "",
+    clientId: readString(fields, "clientId"),
+    clientName: readString(fields, "clientName"),
+    answers,
+    submittedAt: readString(fields, "submittedAt") ?? new Date(0).toISOString()
   };
 }
 
@@ -1447,6 +1510,8 @@ function manualClientFields(workspaceId: string, clientId: string, userId: strin
     status: { stringValue: "active" },
     primaryProjectName: { nullValue: null },
     projectNames: stringArrayValue([]),
+    monthlyFeedbackEnabled: { booleanValue: false },
+    projectCompletionFeedbackEnabled: { booleanValue: false },
     sourceName: { stringValue: input.sourceName },
     sourceCostType: { stringValue: input.sourceCostType },
     acquisitionCost: numberValue(input.acquisitionCost),
@@ -1534,6 +1599,43 @@ function projectRecordFields(
     createdAt: { stringValue: project.createdAt ?? now },
     updatedAt: { stringValue: now },
     updatedBy: { stringValue: userId }
+  };
+}
+
+function feedbackRequestFields(workspaceId: string, request: FeedbackRequest): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: request.id },
+    workspaceId: { stringValue: workspaceId },
+    clientId: { stringValue: request.clientId },
+    clientName: { stringValue: request.clientName },
+    projectId: stringValue(request.projectId),
+    projectName: stringValue(request.projectName),
+    trigger: { stringValue: request.trigger },
+    status: { stringValue: request.status },
+    publicToken: { stringValue: request.publicToken },
+    createdAt: { stringValue: request.createdAt },
+    sentAt: stringValue(request.sentAt),
+    expiresAt: { stringValue: request.expiresAt },
+    respondedAt: stringValue(request.respondedAt),
+    error: stringValue(request.error),
+    responseJson: stringValue(request.response ? JSON.stringify(request.response) : undefined)
+  };
+}
+
+function feedbackFormFields(workspaceId: string, form: FeedbackForm): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: form.id }, workspaceId: { stringValue: workspaceId }, name: { stringValue: form.name },
+    description: stringValue(form.description), fieldsJson: { stringValue: JSON.stringify(form.fields) },
+    publicToken: { stringValue: form.publicToken }, responseCount: { integerValue: String(form.responseCount) },
+    createdAt: { stringValue: form.createdAt }, updatedAt: { stringValue: form.updatedAt }
+  };
+}
+
+function feedbackFormSubmissionFields(workspaceId: string, submission: FeedbackFormSubmission): Record<string, FirestoreValue> {
+  return {
+    id: { stringValue: submission.id }, workspaceId: { stringValue: workspaceId }, formId: { stringValue: submission.formId },
+    clientId: stringValue(submission.clientId), clientName: stringValue(submission.clientName),
+    answersJson: { stringValue: JSON.stringify(submission.answers) }, submittedAt: { stringValue: submission.submittedAt }
   };
 }
 
@@ -3619,6 +3721,8 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
           ...input.email !== undefined && { email: { stringValue: input.email } },
           ...input.phone !== undefined && { phone: { stringValue: input.phone } },
           ...input.status && { status: { stringValue: input.status } },
+          ...input.monthlyFeedbackEnabled !== undefined && { monthlyFeedbackEnabled: { booleanValue: input.monthlyFeedbackEnabled } },
+          ...input.projectCompletionFeedbackEnabled !== undefined && { projectCompletionFeedbackEnabled: { booleanValue: input.projectCompletionFeedbackEnabled } },
           ...input.notes !== undefined && { notes: { stringValue: input.notes } },
           updatedAt: { stringValue: now },
           updatedBy: { stringValue: userId }
@@ -3641,6 +3745,106 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         totalOutstanding: input.totalExpectedRevenue ?? 0,
         quality: "active" as const
       } as any as ClientSummary["items"][number];
+    },
+
+    async listFeedbackRequests(workspaceId, clientId) {
+      return (await listDocuments(env, `workspaces/${workspaceId}/feedbackRequests`))
+        .map(feedbackRequestFromDocument)
+        .filter((request) => !clientId || request.clientId === clientId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+
+    async createFeedbackRequest(workspaceId, userId, clientId, projectId, trigger = "manual") {
+      const client = await requireClient(env, workspaceId, clientId);
+      if (!client.email) throw new Error("The client does not have an email address.");
+      const project = projectId ? await requireProject(env, workspaceId, projectId) : undefined;
+      if (project && project.clientId !== clientId) throw new Error("The selected project belongs to a different client.");
+      const now = new Date();
+      const request: FeedbackRequest = {
+        id: crypto.randomUUID(),
+        clientId,
+        clientName: client.name,
+        projectId: project?.id,
+        projectName: project?.name,
+        trigger,
+        status: "pending",
+        publicToken: `${crypto.randomUUID()}${crypto.randomUUID().replace(/-/g, "")}`,
+        createdAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + 90 * 86_400_000).toISOString()
+      };
+      await commit(env, [createWrite(env, `workspaces/${workspaceId}/feedbackRequests/${request.id}`, feedbackRequestFields(workspaceId, request))]);
+      return request;
+    },
+
+    async markFeedbackSent(workspaceId, requestId, error) {
+      const existing = await getDocument(env, `workspaces/${workspaceId}/feedbackRequests/${requestId}`);
+      if (!existing) throw new Error("Feedback request not found.");
+      const current = feedbackRequestFromDocument(existing);
+      const updated: FeedbackRequest = error
+        ? { ...current, status: "failed", error }
+        : { ...current, status: "sent", sentAt: new Date().toISOString(), error: undefined };
+      await commit(env, [patchWrite(env, `workspaces/${workspaceId}/feedbackRequests/${requestId}`, feedbackRequestFields(workspaceId, updated))]);
+      return updated;
+    },
+
+    async getPublicFeedback(workspaceId, token) {
+      // ponytail: O(n) workspace scan keeps the first version index-free; add a token lookup index if volume demands it.
+      const requests = await listDocuments(env, `workspaces/${workspaceId}/feedbackRequests`);
+      const match = requests.map(feedbackRequestFromDocument).find((request) => request.publicToken === token);
+      return match ?? null;
+    },
+
+    async submitFeedback(workspaceId, token, input) {
+      const current = await this.getPublicFeedback(workspaceId, token);
+      if (!current) throw new Error("Feedback request not found.");
+      if (current.status === "responded") throw new Error("Feedback has already been submitted.");
+      if (new Date(current.expiresAt).getTime() < Date.now()) throw new Error("This feedback link has expired.");
+      const response: FeedbackResponse = { ...input, submittedAt: new Date().toISOString() };
+      const updated: FeedbackRequest = { ...current, status: "responded", respondedAt: response.submittedAt, response };
+      await commit(env, [patchWrite(env, `workspaces/${workspaceId}/feedbackRequests/${current.id}`, feedbackRequestFields(workspaceId, updated))]);
+      return updated;
+    },
+
+    async listFeedbackForms(workspaceId) {
+      return (await listDocuments(env, `workspaces/${workspaceId}/feedbackForms`)).map(feedbackFormFromDocument).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
+
+    async createFeedbackForm(workspaceId, userId, input) {
+      const now = new Date().toISOString();
+      const form: FeedbackForm = {
+        id: crypto.randomUUID(), name: input.name, description: input.description, fields: input.fields,
+        publicToken: `${crypto.randomUUID()}${crypto.randomUUID().replace(/-/g, "")}`, responseCount: 0, createdAt: now, updatedAt: now
+      };
+      await commit(env, [createWrite(env, `workspaces/${workspaceId}/feedbackForms/${form.id}`, feedbackFormFields(workspaceId, form))]);
+      return form;
+    },
+
+    async listFeedbackFormSubmissions(workspaceId, formId) {
+      return (await listDocuments(env, `workspaces/${workspaceId}/feedbackFormSubmissions`)).map(feedbackFormSubmissionFromDocument).filter((submission) => submission.formId === formId).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+    },
+
+    async getPublicFeedbackForm(workspaceId, token) {
+      // ponytail: O(n) form scan keeps token links index-free; add a token index if form volume demands it.
+      return (await listDocuments(env, `workspaces/${workspaceId}/feedbackForms`)).map(feedbackFormFromDocument).find((form) => form.publicToken === token) ?? null;
+    },
+
+    async submitFeedbackForm(workspaceId, token, input) {
+      const form = await this.getPublicFeedbackForm(workspaceId, token);
+      if (!form) throw new Error("Form not found.");
+      const fieldsById = new Map(form.fields.map((field) => [field.id, field]));
+      for (const field of form.fields) {
+        const answer = input.answers[field.id];
+        if (field.required && (answer === undefined || answer === "")) throw new Error(`Please answer: ${field.label}`);
+        if (field.type === "rating" && answer !== undefined && (!Number.isInteger(Number(answer)) || Number(answer) < 1 || Number(answer) > 5)) throw new Error(`Choose a rating for: ${field.label}`);
+      }
+      const answers = Object.fromEntries(Object.entries(input.answers).filter(([key]) => fieldsById.has(key)));
+      const client = input.clientId ? await requireClient(env, workspaceId, input.clientId) : undefined;
+      const submission: FeedbackFormSubmission = { id: crypto.randomUUID(), formId: form.id, clientId: client?.id, clientName: client?.name, answers, submittedAt: new Date().toISOString() };
+      await commit(env, [
+        createWrite(env, `workspaces/${workspaceId}/feedbackFormSubmissions/${submission.id}`, feedbackFormSubmissionFields(workspaceId, submission)),
+        transformWrite(env, `workspaces/${workspaceId}/feedbackForms/${form.id}`, "responseCount", 1)
+      ]);
+      return submission;
     },
 
     async deleteClient(workspaceId, clientId, userId) {

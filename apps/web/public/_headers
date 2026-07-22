@@ -3,3 +3,13 @@
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Permissions-Policy: accelerometer=*, gyroscope=*, magnetometer=*, payment=*
   X-Robots-Tag: noindex, follow
+
+# Prevent browsers from caching the HTML entry point — ensures fresh asset hashes after every deploy
+/index.html
+  Cache-Control: no-store
+
+/login
+  Cache-Control: no-store
+
+/signup
+  Cache-Control: no-store

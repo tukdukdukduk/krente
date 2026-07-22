@@ -5,6 +5,11 @@ import {
   createInvoiceSchema,
   createAccountingAccountSchema,
   createClientSchema,
+  createFeedbackRequestSchema,
+  createFeedbackFormSchema,
+  feedbackRequestSchema,
+  feedbackResponseSchema,
+  submitFeedbackFormSchema,
   createContractSchema,
   createJournalEntrySchema,
   createMoneyEntrySchema,
@@ -51,6 +56,11 @@ import {
   type CreateInvoice,
   type CreateAccountingAccount,
   type CreateClient,
+  type FeedbackRequest,
+  type FeedbackResponse,
+  type FeedbackForm,
+  type FeedbackFormSubmission,
+  type CreateFeedbackForm,
   type CreateContract,
   type CreateDashboardReminder,
   type CreateJournalEntry,
@@ -126,7 +136,9 @@ import {
 import {
   getInvoiceSendEmailTemplate,
   getProposalSendEmailTemplate,
-  getProjectSendEmailTemplate
+  getProjectSendEmailTemplate,
+  getFeedbackRequestEmailTemplate,
+  getFeedbackFormEmailTemplate
 } from "../mail/workspaceEmailTemplates";
 import { getContractSendEmailTemplate } from "../contracts/emailTemplates";
 import { consumeEmail, releaseEmail, getWorkspaceBillingContext, checkEntitlement, checkEmailQuota, checkDocumentQuota, checkActiveClientQuota, incrementActiveClients, decrementActiveClients, consumeDocument } from "../billing/entitlements";
@@ -220,6 +232,16 @@ export type GrowthStore = {
   getClientWorkspace(workspaceId: string, clientId: string): Promise<ClientWorkspace | null>;
   createClient(workspaceId: string, userId: string, input: CreateClient): Promise<ClientSummary["items"][number]>;
   updateClient(workspaceId: string, clientId: string, userId: string, input: UpdateClient): Promise<ClientSummary["items"][number]>;
+  listFeedbackRequests(workspaceId: string, clientId?: string): Promise<FeedbackRequest[]>;
+  createFeedbackRequest(workspaceId: string, userId: string, clientId: string, projectId?: string, trigger?: FeedbackRequest["trigger"]): Promise<FeedbackRequest>;
+  markFeedbackSent(workspaceId: string, requestId: string, error?: string): Promise<FeedbackRequest>;
+  getPublicFeedback(workspaceId: string, token: string): Promise<FeedbackRequest | null>;
+  submitFeedback(workspaceId: string, token: string, input: FeedbackResponse): Promise<FeedbackRequest>;
+  listFeedbackForms(workspaceId: string): Promise<FeedbackForm[]>;
+  createFeedbackForm(workspaceId: string, userId: string, input: CreateFeedbackForm): Promise<FeedbackForm>;
+  listFeedbackFormSubmissions(workspaceId: string, formId: string): Promise<FeedbackFormSubmission[]>;
+  getPublicFeedbackForm(workspaceId: string, token: string): Promise<FeedbackForm | null>;
+  submitFeedbackForm(workspaceId: string, token: string, input: { clientId?: string; answers: Record<string, string | number> }): Promise<FeedbackFormSubmission>;
   deleteClient(workspaceId: string, clientId: string, userId: string): Promise<ClientSummary["items"][number]>;
   listLeadSources(workspaceId: string): Promise<LeadSource[]>;
   createLeadSource(workspaceId: string, userId: string, input: CreateLeadSource): Promise<LeadSource>;
@@ -377,6 +399,35 @@ export async function routePublicGrowthRequest(
   const parts = pathParts(url.pathname);
   const store = dependencies.store ?? createFirestoreGrowthStore(env);
   const sendMeetingEmail = dependencies.sendMeetingEmail ?? defaultSendMeetingEmail;
+
+  if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "feedback" && parts[3] && parts[4] && parts.length === 5) {
+    const requestRecord = await store.getPublicFeedback(parts[3], parts[4]);
+    if (!requestRecord) return errorResponse("not_found", "Feedback request not found.", 404);
+    if (new Date(requestRecord.expiresAt).getTime() < Date.now()) return errorResponse("validation_error", "This feedback link has expired.", 410);
+    if (request.method === "GET") {
+      const recipient = await store.getWorkspaceNotificationRecipient(parts[3]);
+      return jsonResponse({ clientName: requestRecord.clientName, projectName: requestRecord.projectName, senderName: recipient.name, status: requestRecord.status });
+    }
+    if (request.method !== "POST") return errorResponse("method_not_allowed", "Use GET or POST for feedback.", 405);
+    const parsed = feedbackResponseSchema.safeParse(await jsonBody(request));
+    if (!parsed.success) return errorResponse("validation_error", "Please complete the feedback form.", 400);
+    try {
+      return jsonResponse(await store.submitFeedback(parts[3], parts[4], parsed.data));
+    } catch (error) {
+      return errorResponse("validation_error", error instanceof Error ? error.message : "Could not submit feedback.", 400);
+    }
+  }
+
+  if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "feedback-forms" && parts[3] && parts[4] && parts.length === 5) {
+    const form = await store.getPublicFeedbackForm(parts[3], parts[4]);
+    if (!form) return errorResponse("not_found", "Feedback form not found.", 404);
+    if (request.method === "GET") return jsonResponse({ name: form.name, description: form.description, fields: form.fields });
+    if (request.method !== "POST") return errorResponse("method_not_allowed", "Use GET or POST for feedback forms.", 405);
+    const parsed = submitFeedbackFormSchema.safeParse(await jsonBody(request));
+    if (!parsed.success) return errorResponse("validation_error", "Please complete the form.", 400);
+    try { return jsonResponse(await store.submitFeedbackForm(parts[3], parts[4], parsed.data)); }
+    catch (error) { return errorResponse("validation_error", error instanceof Error ? error.message : "Could not submit this form.", 400); }
+  }
 
   if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "proposals" && parts[3] && parts[4] && parts[5] && parts.length === 6) {
     if (request.method !== "GET") {
@@ -956,6 +1007,73 @@ export async function routeGrowthRequest(
       }
 
       return errorResponse("method_not_allowed", "Use GET or POST for clients.", 405);
+    }
+
+    if (url.pathname === "/v1/feedback") {
+      if (request.method !== "GET") return errorResponse("method_not_allowed", "Use GET for feedback.", 405);
+      return jsonResponse(await store.listFeedbackRequests(workspaceId));
+    }
+
+    if (url.pathname === "/v1/feedback/forms") {
+      if (request.method === "GET") return jsonResponse(await store.listFeedbackForms(workspaceId));
+      if (request.method !== "POST") return errorResponse("method_not_allowed", "Use GET or POST for feedback forms.", 405);
+      const parsed = createFeedbackFormSchema.safeParse(await jsonBody(request));
+      if (!parsed.success) return errorResponse("validation_error", "Add a form name and at least one field.", 400);
+      return jsonResponse(await store.createFeedbackForm(workspaceId, user.uid, parsed.data));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "feedback" && parts[2] === "forms" && parts[3] && parts[4] === "submissions" && parts.length === 5) {
+      if (request.method !== "GET") return errorResponse("method_not_allowed", "Use GET for form submissions.", 405);
+      return jsonResponse(await store.listFeedbackFormSubmissions(workspaceId, parts[3]));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "feedback" && parts[2] === "forms" && parts[3] && parts[4] === "send" && parts.length === 5) {
+      if (request.method !== "POST") return errorResponse("method_not_allowed", "Use POST to send a feedback form.", 405);
+      const body = await jsonBody(request) as { clientId?: string } | null;
+      if (!body?.clientId) return errorResponse("validation_error", "Choose a client to email.", 400);
+      const client = (await store.listClients(workspaceId)).items.find((item) => item.id === body.clientId);
+      const form = (await store.listFeedbackForms(workspaceId)).find((item) => item.id === parts[3]);
+      if (!client || !form) return errorResponse("not_found", "Client or form not found.", 404);
+      if (!client.email) return errorResponse("validation_error", "The client does not have an email address.", 400);
+      try {
+        const recipient = await store.getWorkspaceNotificationRecipient(workspaceId);
+        const template = getFeedbackFormEmailTemplate({ clientName: client.name, senderName: recipient.name, formName: form.name, formUrl: appUrl(env, `/forms/${workspaceId}/${form.publicToken}`) + `?clientId=${encodeURIComponent(client.id)}` });
+        await deliverWorkspaceEmail(env, sendWorkspaceEmail, { to: client.email, subject: template.subject, html: template.html, text: template.text }, "feedback", workspaceId);
+        return jsonResponse({ sent: true });
+      } catch (error) {
+        if (error instanceof EntitlementRouteError) return error.response;
+        return errorResponse("provider_error", error instanceof Error ? error.message : "Could not send this form.", 502);
+      }
+    }
+
+    if (parts[0] === "v1" && parts[1] === "clients" && parts[2] && parts[3] === "feedback" && parts.length === 4) {
+      if (request.method !== "GET") return errorResponse("method_not_allowed", "Use GET for client feedback.", 405);
+      return jsonResponse(await store.listFeedbackRequests(workspaceId, parts[2]));
+    }
+
+    if (parts[0] === "v1" && parts[1] === "clients" && parts[2] && parts[3] === "feedback-requests" && parts.length === 4) {
+      if (request.method !== "POST") return errorResponse("method_not_allowed", "Use POST to request feedback.", 405);
+      const parsed = createFeedbackRequestSchema.safeParse(await jsonBody(request));
+      if (!parsed.success) return errorResponse("validation_error", "Check the feedback request fields.", 400);
+      let feedbackRequest: FeedbackRequest | undefined;
+      try {
+        feedbackRequest = await store.createFeedbackRequest(workspaceId, user.uid, parts[2], parsed.data.projectId, "manual");
+        const client = (await store.listClients(workspaceId)).items.find((item) => item.id === parts[2]);
+        if (!client?.email) throw new Error("The client does not have an email address.");
+        const recipient = await store.getWorkspaceNotificationRecipient(workspaceId);
+        const template = getFeedbackRequestEmailTemplate({
+          clientName: feedbackRequest.clientName,
+          senderName: recipient.name,
+          projectName: feedbackRequest.projectName,
+          feedbackUrl: appUrl(env, `/feedback/${workspaceId}/${feedbackRequest.publicToken}`)
+        });
+        await deliverWorkspaceEmail(env, sendWorkspaceEmail, { to: client.email, subject: template.subject, html: template.html, text: template.text }, "feedback", workspaceId);
+        return jsonResponse(await store.markFeedbackSent(workspaceId, feedbackRequest.id));
+      } catch (error) {
+        if (feedbackRequest!) await store.markFeedbackSent(workspaceId, feedbackRequest.id, error instanceof Error ? error.message : "Delivery failed").catch(() => undefined);
+        if (error instanceof EntitlementRouteError) return error.response;
+        return errorResponse("validation_error", error instanceof Error ? error.message : "Could not send feedback request.", 400);
+      }
     }
 
     if (url.pathname === "/v1/crm") {

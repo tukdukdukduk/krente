@@ -9,6 +9,7 @@ import { routeAutomationSettingsRequest } from "./billing/automationSettingsRout
 import { routeAdminRequest } from "./admin/adminRoutes";
 import { routeWordPressIntegrationRequest, routePublicWordPressLeadRequest } from "./integrations/wordpress";
 import { routeGoogleDriveRequest } from "./integrations/googleDrive";
+import { routeCommunityRequest } from "./community/communityRoutes";
 
 function isKnownRouteGroup(pathname: string) {
   return apiRouteGroups.some((routeGroup) => pathname === routeGroup || pathname.startsWith(`${routeGroup}/`));
@@ -59,6 +60,10 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
       return await routeAdminRequest(request, env);
     }
 
+    if (url.pathname === "/v1/community" || url.pathname.startsWith("/v1/community/")) {
+      return await routeCommunityRequest(request, env);
+    }
+
     if (url.pathname.startsWith("/v1/billing/")) {
       return await routeBillingRequest(request, env);
     }
@@ -74,7 +79,9 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
     if (
       url.pathname.startsWith("/v1/public/projects/") ||
       url.pathname.startsWith("/v1/public/contracts/") ||
-      url.pathname.startsWith("/v1/public/proposals/")
+      url.pathname.startsWith("/v1/public/proposals/") ||
+      url.pathname.startsWith("/v1/public/feedback/") ||
+      url.pathname.startsWith("/v1/public/feedback-forms/")
     ) {
       return await routePublicGrowthRequest(request, env);
     }
@@ -96,6 +103,8 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
       url.pathname.startsWith("/v1/proposals/") ||
       url.pathname === "/v1/clients" ||
       url.pathname.startsWith("/v1/clients/") ||
+      url.pathname === "/v1/feedback" ||
+      url.pathname.startsWith("/v1/feedback/") ||
       url.pathname === "/v1/settings" ||
       url.pathname === "/v1/settings/automation" ||
       url.pathname === "/v1/meetings" ||

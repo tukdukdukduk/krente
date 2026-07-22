@@ -51,7 +51,9 @@ export const clientSchema = z.object({
   email: z.string().email().optional(),
   phone: z.string().optional(),
   status: z.enum(["lead", "active", "archived"]).default("active"),
-  projectNames: z.array(z.string()).default([])
+  projectNames: z.array(z.string()).default([]),
+  monthlyFeedbackEnabled: z.boolean().default(false),
+  projectCompletionFeedbackEnabled: z.boolean().default(false)
 });
 
 export const createClientSchema = z.object({
@@ -67,7 +69,73 @@ export const createClientSchema = z.object({
 });
 
 export const updateClientSchema = createClientSchema.partial().extend({
-  status: z.enum(["lead", "active", "archived"]).optional()
+  status: z.enum(["lead", "active", "archived"]).optional(),
+  monthlyFeedbackEnabled: z.boolean().optional(),
+  projectCompletionFeedbackEnabled: z.boolean().optional()
+});
+
+export const feedbackTriggerSchema = z.enum(["manual", "monthly", "project_completed"]);
+export const feedbackRequestStatusSchema = z.enum(["pending", "sent", "responded", "failed"]);
+export const feedbackResponseSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  whatWentWell: z.string().trim().min(1).max(4000),
+  whatCouldImprove: z.string().trim().max(4000).optional(),
+  testimonial: z.string().trim().max(4000).optional(),
+  testimonialPermission: z.boolean().default(false),
+  submittedAt: z.string().optional()
+});
+export const feedbackRequestSchema = z.object({
+  id: z.string().min(1),
+  clientId: z.string().min(1),
+  clientName: z.string().min(1),
+  projectId: z.string().optional(),
+  projectName: z.string().optional(),
+  trigger: feedbackTriggerSchema,
+  status: feedbackRequestStatusSchema,
+  publicToken: z.string().min(20),
+  createdAt: z.string(),
+  sentAt: z.string().optional(),
+  expiresAt: z.string(),
+  respondedAt: z.string().optional(),
+  error: z.string().optional(),
+  response: feedbackResponseSchema.optional()
+});
+export const createFeedbackRequestSchema = z.object({
+  projectId: z.string().trim().min(1).optional()
+});
+export const feedbackFormFieldTypeSchema = z.enum(["rating", "short_text", "long_text"]);
+export const feedbackFormFieldSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().trim().min(1).max(120),
+  type: feedbackFormFieldTypeSchema,
+  required: z.boolean().default(true)
+});
+export const feedbackFormSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  fields: z.array(feedbackFormFieldSchema).min(1),
+  publicToken: z.string().min(20),
+  responseCount: z.number().int().nonnegative().default(0),
+  createdAt: z.string(),
+  updatedAt: z.string()
+});
+export const createFeedbackFormSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional(),
+  fields: z.array(feedbackFormFieldSchema).min(1).max(20)
+});
+export const feedbackFormSubmissionSchema = z.object({
+  id: z.string().min(1),
+  formId: z.string().min(1),
+  clientId: z.string().optional(),
+  clientName: z.string().optional(),
+  answers: z.record(z.union([z.string(), z.number()])),
+  submittedAt: z.string()
+});
+export const submitFeedbackFormSchema = z.object({
+  clientId: z.string().trim().min(1).optional(),
+  answers: z.record(z.union([z.string(), z.number()]))
 });
 
 export const clientQualitySchema = z.enum(["new", "active", "paid"]);
@@ -1141,6 +1209,17 @@ export const imageKitSignatureRequestSchema = z.object({
 export type Client = z.infer<typeof clientSchema>;
 export type CreateClient = z.infer<typeof createClientSchema>;
 export type UpdateClient = z.infer<typeof updateClientSchema>;
+export type FeedbackTrigger = z.infer<typeof feedbackTriggerSchema>;
+export type FeedbackRequestStatus = z.infer<typeof feedbackRequestStatusSchema>;
+export type FeedbackResponse = z.infer<typeof feedbackResponseSchema>;
+export type FeedbackRequest = z.infer<typeof feedbackRequestSchema>;
+export type CreateFeedbackRequest = z.infer<typeof createFeedbackRequestSchema>;
+export type FeedbackFormFieldType = z.infer<typeof feedbackFormFieldTypeSchema>;
+export type FeedbackFormField = z.infer<typeof feedbackFormFieldSchema>;
+export type FeedbackForm = z.infer<typeof feedbackFormSchema>;
+export type CreateFeedbackForm = z.infer<typeof createFeedbackFormSchema>;
+export type FeedbackFormSubmission = z.infer<typeof feedbackFormSubmissionSchema>;
+export type SubmitFeedbackForm = z.infer<typeof submitFeedbackFormSchema>;
 export type ClientSummaryItem = z.infer<typeof clientSummaryItemSchema>;
 export type ClientSummary = z.infer<typeof clientSummarySchema>;
 export type ProjectSubtask = z.infer<typeof projectSubtaskSchema>;

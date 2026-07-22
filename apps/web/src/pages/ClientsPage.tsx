@@ -1,4 +1,4 @@
-import type { ClientSummary, CreateClient, Lead, LeadSource } from "@centralee/shared";
+import type { ClientSummary, CreateClient, FeedbackRequest, Lead, LeadSource, Project } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
@@ -160,6 +160,13 @@ export function ClientsPage() {
   const [error, setError] = useState("");
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [feedbackClient, setFeedbackClient] = useState<ClientSummary["items"][number] | null>(null);
+  const [feedbackRequests, setFeedbackRequests] = useState<FeedbackRequest[]>([]);
+  const [feedbackProjects, setFeedbackProjects] = useState<Project[]>([]);
+  const [feedbackProjectId, setFeedbackProjectId] = useState("");
+  const [feedbackError, setFeedbackError] = useState("");
+  const [isFeedbackLoading, setIsFeedbackLoading] = useState(false);
+  const [isFeedbackSending, setIsFeedbackSending] = useState(false);
 
   // Search & Filter states
   const [searchTerm, setSearchTerm] = useState("");
@@ -300,6 +307,51 @@ export function ClientsPage() {
       await loadData(token);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not archive client.");
+    }
+  }
+
+  async function openFeedback(client: ClientSummary["items"][number]) {
+    if (!token) return;
+    setFeedbackClient(client);
+    setFeedbackError("");
+    setFeedbackProjectId("");
+    setIsFeedbackLoading(true);
+    try {
+      const [requests, projects] = await Promise.all([
+        apiGet<FeedbackRequest[]>(`/v1/clients/${client.id}/feedback`, token ?? undefined),
+        apiGet<Project[]>("/v1/projects", token ?? undefined)
+      ]);
+      setFeedbackRequests(requests);
+      setFeedbackProjects(projects.filter((project) => project.clientId === client.id));
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : "Could not load feedback.");
+    } finally {
+      setIsFeedbackLoading(false);
+    }
+  }
+
+  async function requestFeedback() {
+    if (!token || !feedbackClient) return;
+    setFeedbackError("");
+    setIsFeedbackSending(true);
+    try {
+      const request = await apiPost<FeedbackRequest>(`/v1/clients/${feedbackClient.id}/feedback-requests`, { projectId: feedbackProjectId || undefined }, token);
+      setFeedbackRequests((current) => [request, ...current]);
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : "Could not send feedback request.");
+    } finally {
+      setIsFeedbackSending(false);
+    }
+  }
+
+  async function updateFeedbackSetting(field: "monthlyFeedbackEnabled" | "projectCompletionFeedbackEnabled", value: boolean) {
+    if (!token || !feedbackClient) return;
+    try {
+      const updated = await apiPatch<ClientSummary["items"][number]>(`/v1/clients/${feedbackClient.id}`, { [field]: value }, token);
+      setFeedbackClient(updated);
+      setSummary((current) => current ? { ...current, items: current.items.map((item) => item.id === updated.id ? { ...item, [field]: value } : item) } : current);
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : "Could not update feedback settings.");
     }
   }
 
@@ -674,6 +726,13 @@ export function ClientsPage() {
                               <ExternalLink className="h-4 w-4" /> Workspace
                             </Link>
                             <button
+                              onClick={() => openFeedback(client)}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#A8D9BF] bg-[#E6F3EA] px-3 text-xs font-semibold text-[#0B3429] transition-colors hover:bg-[#D8F06F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+                              aria-label={`Open feedback for ${client.name}`}
+                            >
+                              <Sparkles className="h-4 w-4" /> Feedback
+                            </button>
+                            <button
                               onClick={() => openComposer(client)}
                               className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                               aria-label={`Edit ${client.name}`}
@@ -751,6 +810,27 @@ export function ClientsPage() {
           </div>
         </div>
       </div>
+
+      <Dialog open={Boolean(feedbackClient)} onOpenChange={(open) => { if (!open) setFeedbackClient(null); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-border bg-card p-6 shadow-2xl sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl font-bold"><Sparkles className="h-5 w-5 text-primary" /> Client feedback</DialogTitle>
+            <DialogDescription>{feedbackClient?.name} · send a one-minute feedback request or configure automation.</DialogDescription>
+          </DialogHeader>
+          {feedbackClient ? <div className="mt-3 space-y-5">
+            {!feedbackClient.email ? <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Add an email address to this client before sending feedback.</p> : null}
+            {feedbackProjects.length ? <label className="block text-xs font-semibold">Link to a project (optional)<select value={feedbackProjectId} onChange={(event) => setFeedbackProjectId(event.target.value)} className="mt-2 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm font-normal"><option value="">General client feedback</option>{feedbackProjects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label> : null}
+            <Button type="button" onClick={requestFeedback} disabled={!feedbackClient.email || isFeedbackSending} isLoading={isFeedbackSending} className="w-full"><Mail className="h-4 w-4" /> Send feedback request</Button>
+            <div className="space-y-3 border-t border-border pt-4">
+              <p className="text-sm font-semibold">Automatic requests</p>
+              <label className="flex items-center justify-between gap-4 rounded-lg border border-border p-3 text-sm"><span><strong className="block">Monthly feedback</strong><span className="text-xs text-muted-foreground">Send once each calendar month.</span></span><input type="checkbox" checked={feedbackClient.monthlyFeedbackEnabled} onChange={(event) => updateFeedbackSetting("monthlyFeedbackEnabled", event.target.checked)} /></label>
+              <label className="flex items-center justify-between gap-4 rounded-lg border border-border p-3 text-sm"><span><strong className="block">After project completion</strong><span className="text-xs text-muted-foreground">Send when a linked project is completed.</span></span><input type="checkbox" checked={feedbackClient.projectCompletionFeedbackEnabled} onChange={(event) => updateFeedbackSetting("projectCompletionFeedbackEnabled", event.target.checked)} /></label>
+            </div>
+            {feedbackError ? <p className="text-xs text-destructive">{feedbackError}</p> : null}
+            <div className="border-t border-border pt-4"><p className="text-sm font-semibold">Request history</p>{isFeedbackLoading ? <p className="mt-2 text-xs text-muted-foreground">Loading…</p> : feedbackRequests.length ? <div className="mt-2 divide-y divide-border rounded-lg border border-border">{feedbackRequests.map((request) => <div key={request.id} className="flex items-center justify-between gap-3 px-3 py-3 text-xs"><div><p className="font-semibold">{request.projectName || "General feedback"}</p><p className="text-muted-foreground">{new Date(request.createdAt).toLocaleDateString()} · {titleCase(request.trigger)}</p></div><span className="rounded-full bg-muted px-2 py-1 font-semibold">{titleCase(request.status)}</span></div>)}</div> : <p className="mt-2 text-xs text-muted-foreground">No feedback requests yet.</p>}</div>
+          </div> : null}
+        </DialogContent>
+      </Dialog>
 
       {/* ADD CLIENT / CONVERT LEAD MODAL DIALOG */}
       <Dialog onOpenChange={handleComposerOpenChange} open={isComposerOpen}>

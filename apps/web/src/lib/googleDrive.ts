@@ -188,7 +188,12 @@ export async function makeGoogleDriveFilePublic(accessToken: string, fileId: str
   );
 }
 
-export async function uploadToGoogleDrive(accessToken: string, folderId: string, file: File) {
+export async function uploadToGoogleDrive(
+  accessToken: string,
+  folderId: string,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<GoogleDriveFolderFile> {
   const boundary = `centralee_${crypto.randomUUID()}`;
   const body = new Blob([
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({
@@ -198,23 +203,49 @@ export async function uploadToGoogleDrive(accessToken: string, folderId: string,
     file,
     `\r\n--${boundary}--`
   ]);
-  const response = await fetch(
-    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink,size",
-    {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${accessToken}`,
-        "content-type": `multipart/related; boundary=${boundary}`
-      },
-      body
+
+  return new Promise<GoogleDriveFolderFile>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,webViewLink,size,modifiedTime"
+    );
+    xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    xhr.setRequestHeader("Content-Type", `multipart/related; boundary=${boundary}`);
+
+    if (onProgress) {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          onProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
     }
-  );
-  const uploaded = await driveResponse<GoogleDriveFile>(
-    response,
-    "Could not upload the file to Google Drive."
-  );
-  return {
-    ...uploaded,
-    webViewLink: uploaded.webViewLink || `https://drive.google.com/open?id=${uploaded.id}`
-  };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        let data: GoogleDriveFile;
+        try {
+          data = JSON.parse(xhr.responseText) as GoogleDriveFile;
+        } catch {
+          reject(new Error("Could not upload the file to Google Drive."));
+          return;
+        }
+        resolve({
+          ...data,
+          webViewLink: data.webViewLink || `https://drive.google.com/open?id=${data.id}`
+        });
+      } else {
+        let message = "Could not upload the file to Google Drive.";
+        try {
+          const err = JSON.parse(xhr.responseText) as { error?: { message?: string } };
+          if (err?.error?.message) message = err.error.message;
+        } catch { /* ignore */ }
+        reject(new Error(message));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Could not upload the file to Google Drive."));
+    xhr.onabort = () => reject(new Error("Upload was cancelled."));
+    xhr.send(body);
+  });
 }

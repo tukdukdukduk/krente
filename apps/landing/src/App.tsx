@@ -190,6 +190,7 @@ function Header() {
         <a href="#system" onClick={() => setOpen(false)}>The system</a>
         <a href="#flow" onClick={() => setOpen(false)}>The flow</a>
         <a href="/tools/" onClick={() => setOpen(false)}>Tools</a>
+        <a href="https://app.centralee.com/community" onClick={() => setOpen(false)}>Community</a>
         <a href="https://centralee.com/#pricing" onClick={() => setOpen(false)}>Pricing</a>
         <a href={appLinks.login}>Log in</a>
         <a className="nav-cta" href={appLinks.signup}>Enter Centralee <ArrowRight /></a>

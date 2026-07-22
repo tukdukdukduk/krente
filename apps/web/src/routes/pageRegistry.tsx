@@ -29,6 +29,7 @@ const pageLoaders = {
   leads: reloadStaleChunk("leads", () => import("../pages/LeadsPage").then((m) => ({ default: m.LeadsPage }))),
   proposals: reloadStaleChunk("proposals", () => import("../pages/ProposalsPage").then((m) => ({ default: m.ProposalsPage }))),
   clients: reloadStaleChunk("clients", () => import("../pages/ClientsPage").then((m) => ({ default: m.ClientsPage }))),
+  feedback: reloadStaleChunk("feedback", () => import("../pages/FeedbackPage").then((m) => ({ default: m.FeedbackPage }))),
   projects: reloadStaleChunk("projects", () => import("../pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage }))),
   storage: reloadStaleChunk("storage", () => import("../pages/StoragePage").then((m) => ({ default: m.StoragePage }))),
   invoices: reloadStaleChunk("invoices", () => import("../pages/InvoicesPage").then((m) => ({ default: m.InvoicesPage }))),
@@ -45,6 +46,7 @@ const PipelinePage = lazy(pageLoaders.pipeline);
 const LeadsPage = lazy(pageLoaders.leads);
 const ProposalsPage = lazy(pageLoaders.proposals);
 const ClientsPage = lazy(pageLoaders.clients);
+const FeedbackPage = lazy(pageLoaders.feedback);
 const ProjectsPage = lazy(pageLoaders.projects);
 const StoragePage = lazy(pageLoaders.storage);
 const InvoicesPage = lazy(pageLoaders.invoices);
@@ -61,6 +63,7 @@ export const pageRegistry: Record<AppRoutePath | "/theme" | "/settings/account",
   "/leads": LeadsPage,
   "/proposals": ProposalsPage,
   "/clients": ClientsPage,
+  "/feedback": FeedbackPage,
   "/projects": ProjectsPage,
   "/storage": StoragePage,
   "/invoices": InvoicesPage,

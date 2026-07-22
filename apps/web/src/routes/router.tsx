@@ -1,5 +1,5 @@
 import { appRoutes } from "@centralee/config";
-import { createElement, lazy, type ReactElement, Suspense, useEffect } from "react";
+import React, { createElement, lazy, type ReactElement, Suspense, useEffect, type ComponentType } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import { type PlanEntitlements } from "@centralee/shared";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -10,19 +10,47 @@ import { routeEntitlements } from "../billing/routeEntitlements";
 import { useBilling } from "../billing/BillingProvider";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 
-const LoginPage = lazy(() => import("../pages/LoginPage").then((module) => ({ default: module.LoginPage })));
-const SignupPage = lazy(() => import("../pages/SignupPage").then((module) => ({ default: module.SignupPage })));
-const AuthActionPage = lazy(() => import("../pages/AuthActionPage").then((module) => ({ default: module.AuthActionPage })));
-const PublicProjectPortalPage = lazy(() => import("../pages/PublicProjectPortalPage").then((module) => ({ default: module.PublicProjectPortalPage })));
-const PublicProposalPage = lazy(() => import("../pages/PublicProposalPage").then((module) => ({ default: module.PublicProposalPage })));
-const PublicContractSigningPage = lazy(() => import("../pages/PublicContractSigningPage").then((module) => ({ default: module.PublicContractSigningPage })));
-const ProfileOnboardingPage = lazy(() => import("../pages/onboarding/ProfileOnboardingPage").then((module) => ({ default: module.ProfileOnboardingPage })));
-const FreelancerTypePage = lazy(() => import("../pages/onboarding/FreelancerTypePage").then((module) => ({ default: module.FreelancerTypePage })));
-const UsernamePage = lazy(() => import("../pages/onboarding/UsernamePage").then((module) => ({ default: module.UsernamePage })));
-const AvatarPage = lazy(() => import("../pages/onboarding/AvatarPage").then((module) => ({ default: module.AvatarPage })));
-const PricingPage = lazy(() => import("../pages/PricingPage").then((module) => ({ default: module.PricingPage })));
-const RazorpayTestPage = lazy(() => import("../pages/RazorpayTestPage").then((module) => ({ default: module.RazorpayTestPage })));
-const RazorpayLiveSmokePage = lazy(() => import("../pages/RazorpayLiveSmokePage").then((module) => ({ default: module.RazorpayLiveSmokePage })));
+type PageModule = { default: ComponentType };
+type PageLoader = () => Promise<PageModule>;
+
+function reloadStaleChunk(key: string, load: PageLoader): PageLoader {
+  const reloadKey = `centralee:chunk-reload:${key}`;
+  return () =>
+    load()
+      .then((page) => {
+        sessionStorage.removeItem(reloadKey);
+        return page;
+      })
+      .catch((error) => {
+        if (!sessionStorage.getItem(reloadKey)) {
+          sessionStorage.setItem(reloadKey, "1");
+          const url = new URL(window.location.href);
+          url.searchParams.set("centralee-update", String(Date.now()));
+          window.location.replace(url);
+          return new Promise<PageModule>(() => {});
+        }
+        throw error;
+      });
+}
+
+
+const LoginPage = lazy(reloadStaleChunk("login", () => import("../pages/LoginPage").then((m) => ({ default: m.LoginPage }))));
+const SignupPage = lazy(reloadStaleChunk("signup", () => import("../pages/SignupPage").then((m) => ({ default: m.SignupPage }))));
+const AuthActionPage = lazy(reloadStaleChunk("auth-action", () => import("../pages/AuthActionPage").then((m) => ({ default: m.AuthActionPage }))));
+const PublicProjectPortalPage = lazy(reloadStaleChunk("public-project", () => import("../pages/PublicProjectPortalPage").then((m) => ({ default: m.PublicProjectPortalPage }))));
+const PublicProposalPage = lazy(reloadStaleChunk("public-proposal", () => import("../pages/PublicProposalPage").then((m) => ({ default: m.PublicProposalPage }))));
+const PublicContractSigningPage = lazy(reloadStaleChunk("public-contract", () => import("../pages/PublicContractSigningPage").then((m) => ({ default: m.PublicContractSigningPage }))));
+const PublicFeedbackPage = lazy(reloadStaleChunk("public-feedback", () => import("../pages/PublicFeedbackPage").then((m) => ({ default: m.PublicFeedbackPage }))));
+const PublicCustomFeedbackFormPage = lazy(reloadStaleChunk("public-feedback-form", () => import("../pages/PublicCustomFeedbackFormPage").then((m) => ({ default: m.PublicCustomFeedbackFormPage }))));
+const ProfileOnboardingPage = lazy(reloadStaleChunk("onboarding-profile", () => import("../pages/onboarding/ProfileOnboardingPage").then((m) => ({ default: m.ProfileOnboardingPage }))));
+const FreelancerTypePage = lazy(reloadStaleChunk("onboarding-type", () => import("../pages/onboarding/FreelancerTypePage").then((m) => ({ default: m.FreelancerTypePage }))));
+const UsernamePage = lazy(reloadStaleChunk("onboarding-username", () => import("../pages/onboarding/UsernamePage").then((m) => ({ default: m.UsernamePage }))));
+const AvatarPage = lazy(reloadStaleChunk("onboarding-avatar", () => import("../pages/onboarding/AvatarPage").then((m) => ({ default: m.AvatarPage }))));
+const PricingPage = lazy(reloadStaleChunk("pricing", () => import("../pages/PricingPage").then((m) => ({ default: m.PricingPage }))));
+const RazorpayTestPage = lazy(reloadStaleChunk("razorpay-test", () => import("../pages/RazorpayTestPage").then((m) => ({ default: m.RazorpayTestPage }))));
+const RazorpayLiveSmokePage = lazy(reloadStaleChunk("razorpay-live-smoke", () => import("../pages/RazorpayLiveSmokePage").then((m) => ({ default: m.RazorpayLiveSmokePage }))));
+const CommunityPage = lazy(reloadStaleChunk("community", () => import("../pages/CommunityPage").then((m) => ({ default: m.CommunityPage }))));
+const CommunityPostPage = lazy(reloadStaleChunk("community-post", () => import("../pages/CommunityPage").then((m) => ({ default: m.CommunityPostPage }))));
 
 function RouteFallback() {
   return (
@@ -110,7 +138,11 @@ export const router = createBrowserRouter([
       { path: "/projects/:username/:projectSlug", element: withSuspense(<PublicProjectPortalPage />) },
       { path: "/proposals/:username/:proposalId/:publicToken", element: withSuspense(<PublicProposalPage />) },
       { path: "/contracts/sign/:signingToken", element: withSuspense(<PublicContractSigningPage />) },
+      { path: "/feedback/:workspaceId/:token", element: withSuspense(<PublicFeedbackPage />) },
+      { path: "/forms/:workspaceId/:token", element: withSuspense(<PublicCustomFeedbackFormPage />) },
       { path: "/pricing", element: withSuspense(<PricingPage />) },
+      { path: "/community", element: withSuspense(<CommunityPage />) },
+      { path: "/community/:slug", element: withSuspense(<CommunityPostPage />) },
       ...(import.meta.env.DEV ? [{ path: "/razorpay-test", element: withSuspense(<RazorpayTestPage />) }] : []),
       { path: "/razorpay-live-smoke", element: withSuspense(<RazorpayLiveSmokePage />) },
 
