@@ -38,12 +38,25 @@ const razorpayLiveSmokePaymentSchema = z.object({
   razorpay_signature: z.string().min(1)
 });
 
+const trialVerificationIntentSchema = z.object({
+  product: z.enum(["freelancer", "agency"])
+});
+
+const trialVerificationSchema = z.object({
+  intentId: z.string().min(1),
+  razorpay_order_id: z.string().min(1),
+  razorpay_payment_id: z.string().min(1),
+  razorpay_signature: z.string().min(1)
+});
+
 type BillingProvider = "razorpay" | "dodo" | "system" | "admin";
 const checkoutEnabled = true;
 const razorpayCheckoutEnabled = true;
 const FOUNDER_MARKETING_SEATS_LEFT = 7;
 export const RAZORPAY_LIVE_SMOKE_AMOUNT = 1_000;
-type BillingStatus = "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
+const TRIAL_VERIFICATION_AMOUNT_MINOR = 200;
+const TRIAL_VERIFICATION_CURRENCY = "INR";
+type BillingStatus = "exploring" | "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
 
 export type BillingRecord = {
   workspaceId: string;
@@ -77,6 +90,86 @@ function safeId(value: string) {
 
 function documentUrl(env: Env, workspaceId: string) {
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/billingSubscriptions/${safeId(workspaceId)}`;
+}
+
+function trialVerificationUrl(env: Env, workspaceId: string) {
+  return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/trialVerifications/${safeId(workspaceId)}`;
+}
+
+type TrialVerification = {
+  workspaceId: string;
+  userId: string;
+  product: "freelancer" | "agency";
+  trialPlan: "pro" | "agency";
+  trialDays: 15 | 7;
+  amountMinor: number;
+  currency: "INR";
+  provider: "razorpay";
+  providerOrderId: string;
+  providerPaymentId?: string;
+  providerRefundId?: string;
+  status: "created" | "payment_pending" | "payment_verified" | "provisioned" | "refund_pending" | "refund_processed" | "refund_failed";
+  refundStatus?: "pending" | "processed" | "failed";
+  failureReason?: string;
+  createdAt: string;
+  verifiedAt?: string;
+  provisionedAt?: string;
+  refundRequestedAt?: string;
+  refundProcessedAt?: string;
+  updatedAt: string;
+};
+
+function readTrialVerificationFields(fields: Record<string, { stringValue?: string; integerValue?: string }> | undefined, workspaceId: string): TrialVerification | null {
+  if (!fields) return null;
+  const product = stringField(fields, "product") as TrialVerification["product"] | undefined;
+  const status = stringField(fields, "status") as TrialVerification["status"] | undefined;
+  const providerOrderId = stringField(fields, "providerOrderId");
+  const userId = stringField(fields, "userId");
+  if (!product || !status || !providerOrderId || !userId) return null;
+  return {
+    workspaceId,
+    userId,
+    product,
+    trialPlan: product === "agency" ? "agency" : "pro",
+    trialDays: product === "agency" ? 7 : 15,
+    amountMinor: Number(fields.amountMinor?.integerValue ?? TRIAL_VERIFICATION_AMOUNT_MINOR),
+    currency: "INR",
+    provider: "razorpay",
+    providerOrderId,
+    providerPaymentId: stringField(fields, "providerPaymentId"),
+    providerRefundId: stringField(fields, "providerRefundId"),
+    status,
+    refundStatus: stringField(fields, "refundStatus") as TrialVerification["refundStatus"],
+    failureReason: stringField(fields, "failureReason"),
+    createdAt: stringField(fields, "createdAt") ?? "",
+    verifiedAt: stringField(fields, "verifiedAt"),
+    provisionedAt: stringField(fields, "provisionedAt"),
+    refundRequestedAt: stringField(fields, "refundRequestedAt"),
+    refundProcessedAt: stringField(fields, "refundProcessedAt"),
+    updatedAt: stringField(fields, "updatedAt") ?? ""
+  };
+}
+
+async function readTrialVerification(env: Env, workspaceId: string) {
+  const response = await firestoreRequest(env, trialVerificationUrl(env, workspaceId));
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Trial verification read failed with ${response.status}`);
+  const body = await response.json() as { fields?: Record<string, { stringValue?: string; integerValue?: string }> };
+  return readTrialVerificationFields(body.fields, workspaceId);
+}
+
+async function saveTrialVerification(env: Env, verification: TrialVerification) {
+  const fields: Record<string, { stringValue?: string; integerValue?: string }> = {};
+  for (const [key, value] of Object.entries(verification)) {
+    if (typeof value === "number") fields[key] = { integerValue: String(value) };
+    else if (typeof value === "string") fields[key] = { stringValue: value };
+  }
+  const fieldPaths = Object.keys(fields);
+  const response = await firestoreRequest(env, `${trialVerificationUrl(env, verification.workspaceId)}?updateMask.fieldPaths=${fieldPaths.join("&updateMask.fieldPaths=")}`, {
+    method: "PATCH",
+    body: JSON.stringify({ fields })
+  });
+  if (!response.ok) throw new Error(`Trial verification write failed with ${response.status}`);
 }
 
 function stringField(fields: Record<string, { stringValue?: string }> | undefined, key: string) {
@@ -714,6 +807,82 @@ async function fetchRazorpayEntity(env: Env, path: string, label: string) {
   return body;
 }
 
+async function createTrialVerificationOrder(env: Env, workspaceId: string, userId: string, product: "freelancer" | "agency") {
+  const response = await razorpayRequest(env, "orders", {
+    method: "POST",
+    body: JSON.stringify({
+      amount: TRIAL_VERIFICATION_AMOUNT_MINOR,
+      currency: TRIAL_VERIFICATION_CURRENCY,
+      receipt: `trial_${safeId(workspaceId)}_${Date.now()}`.slice(0, 40),
+      notes: { workspace_id: workspaceId, user_id: userId, product, purpose: "trial_verification" }
+    })
+  });
+  const body = await response.json().catch(() => null) as { id?: string; amount?: number; currency?: string; status?: string; error?: { description?: string } } | null;
+  if (!response.ok || !body?.id || body.amount !== TRIAL_VERIFICATION_AMOUNT_MINOR || body.currency !== TRIAL_VERIFICATION_CURRENCY) {
+    throw new Error(body?.error?.description ?? "Razorpay could not create the trial verification payment.");
+  }
+  return body;
+}
+
+async function createTrialVerification(env: Env, verification: TrialVerification) {
+  const collection = trialVerificationUrl(env, verification.workspaceId).replace(/\/[^/]+$/, "");
+  const response = await firestoreRequest(env, `${collection}?documentId=${encodeURIComponent(safeId(verification.workspaceId))}`, {
+    method: "POST",
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(verification).filter(([, value]) => typeof value === "string" || typeof value === "number").map(([key, value]) => [key, typeof value === "number" ? { integerValue: String(value) } : { stringValue: value }])) })
+  });
+  if (response.status === 409) return;
+  if (!response.ok) throw new Error(`Trial verification create failed with ${response.status}`);
+}
+
+async function refundTrialVerification(env: Env, verification: TrialVerification) {
+  if (!verification.providerPaymentId || verification.refundStatus === "processed") return verification;
+  if (verification.providerRefundId && verification.refundStatus === "pending") return verification;
+  const payment = await fetchRazorpayEntity(env, `payments/${encodeURIComponent(verification.providerPaymentId)}`, "trial verification payment");
+  if (isFullyRefundedRazorpayPayment(payment)) {
+    const updated = { ...verification, refundStatus: "processed" as const, status: "refund_processed" as const, refundProcessedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    await saveTrialVerification(env, updated);
+    return updated;
+  }
+  if (!payment.captured && payment.status !== "captured") throw new Error("The trial verification payment is not captured and cannot be refunded yet.");
+  const response = await razorpayRequest(env, `payments/${encodeURIComponent(verification.providerPaymentId)}/refund`, {
+    method: "POST",
+    body: JSON.stringify({ amount: TRIAL_VERIFICATION_AMOUNT_MINOR, notes: { purpose: "trial_verification_refund", workspace_id: verification.workspaceId } })
+  });
+  const body = await response.json().catch(() => null) as { id?: string; status?: string; error?: { description?: string } } | null;
+  if (!response.ok || !body?.id) {
+    const failed = { ...verification, refundStatus: "failed" as const, status: "refund_failed" as const, failureReason: body?.error?.description ?? "Refund request failed.", updatedAt: new Date().toISOString() };
+    await saveTrialVerification(env, failed);
+    return failed;
+  }
+  const updated = { ...verification, providerRefundId: body.id, refundStatus: "pending" as const, status: "refund_pending" as const, refundRequestedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  await saveTrialVerification(env, updated);
+  return updated;
+}
+
+async function activateVerifiedTrial(env: Env, verification: TrialVerification, paymentId: string) {
+  const existing = await readBilling(env, verification.workspaceId);
+  if (!existing || existing.userId !== verification.userId) throw new Error("The trial verification is not attached to a valid workspace owner.");
+  if (["trialing", "active", "past_due"].includes(existing.status)) return verification;
+  if (existing.status !== ("exploring" as BillingStatus)) throw new Error("This workspace is not eligible for a verification trial.");
+  const startedAt = new Date().toISOString();
+  const endsAt = new Date(Date.parse(startedAt) + verification.trialDays * 86_400_000).toISOString();
+  await saveBilling(env, {
+    ...existing,
+    provider: "razorpay",
+    status: "trialing",
+    plan: verification.trialPlan,
+    trialPlan: verification.trialPlan,
+    trialStartedAt: startedAt,
+    trialEndsAt: endsAt,
+    currentPeriodEnd: endsAt,
+    providerSubscriptionId: undefined,
+    updatedAt: startedAt
+  }, ["providerSubscriptionId", "providerCustomerId"]);
+  const provisioned = { ...verification, providerPaymentId: paymentId, status: "provisioned" as const, verifiedAt: verification.verifiedAt ?? startedAt, provisionedAt: startedAt, updatedAt: startedAt };
+  await saveTrialVerification(env, provisioned);
+  return provisioned;
+}
+
 export function isFullyRefundedRazorpayPayment(payment: any) {
   return Number(payment?.amount ?? 0) > 0 && Number(payment?.amount_refunded ?? 0) >= Number(payment.amount);
 }
@@ -821,6 +990,28 @@ async function handleRazorpayFinancialReversal(env: Env, eventType: string, even
   return jsonResponse({ received: true, ...(!recorded ? { duplicate: true } : {}) });
 }
 
+async function handleTrialVerificationWebhook(env: Env, eventType: string, body: any) {
+  if (!['payment.captured', 'order.paid'].includes(eventType)) return null;
+  const payment = body?.payload?.payment?.entity;
+  const order = body?.payload?.order?.entity;
+  const orderId = payment?.order_id ?? order?.id;
+  if (!orderId) return null;
+  const orderEntity = order?.id ? order : await fetchRazorpayEntity(env, `orders/${encodeURIComponent(orderId)}`, "trial verification order");
+  if (orderEntity?.notes?.purpose !== "trial_verification" || !orderEntity?.notes?.workspace_id) return null;
+  const verification = await readTrialVerification(env, orderEntity.notes.workspace_id);
+  if (!verification || verification.providerOrderId !== orderId) return jsonResponse({ received: true, ignored: true });
+  if (["provisioned", "refund_pending", "refund_processed", "refund_failed"].includes(verification.status)) return jsonResponse({ received: true, duplicate: true });
+  if (!payment?.id) return jsonResponse({ received: true, pending: true });
+  const paymentEntity = payment;
+  const captured = paymentEntity?.order_id === orderId && Number(paymentEntity?.amount) === TRIAL_VERIFICATION_AMOUNT_MINOR && paymentEntity?.currency === TRIAL_VERIFICATION_CURRENCY && (paymentEntity?.captured === true || paymentEntity?.status === "captured");
+  if (!captured || orderEntity.status !== "paid") return jsonResponse({ received: true, pending: true });
+  const verified = { ...verification, providerPaymentId: paymentEntity.id, status: "payment_verified" as const, verifiedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  await saveTrialVerification(env, verified);
+  const provisioned = await activateVerifiedTrial(env, verified, paymentEntity.id);
+  const refunded = await refundTrialVerification(env, provisioned);
+  return jsonResponse({ received: true, trialActivated: true, status: refunded.status });
+}
+
 async function handleWebhook(request: Request, env: Env, provider: BillingProvider) {
   const rawBody = await request.text();
   const verified = provider === "razorpay"
@@ -833,6 +1024,11 @@ async function handleWebhook(request: Request, env: Env, provider: BillingProvid
   const eventId = request.headers.get("webhook-id") ?? request.headers.get("x-razorpay-event-id") ?? `${eventType}_${(body as any)?.created_at ?? "unknown"}_${rawBody.length}`;
   if (await webhookEventWasRecorded(env, provider, eventId)) return jsonResponse({ received: true, duplicate: true });
   if (provider === "razorpay") {
+    const trialResponse = await handleTrialVerificationWebhook(env, eventType, body);
+    if (trialResponse) {
+      await recordWebhookEvent(env, provider, eventId, eventType);
+      return trialResponse;
+    }
     const reversalResponse = await handleRazorpayFinancialReversal(env, eventType, eventId, body);
     if (reversalResponse) return reversalResponse;
   }
@@ -884,6 +1080,79 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
   let user;
   try { user = await verifyFirebaseToken(env, token); } catch { return errorResponse("invalid_authorization", "Your session is invalid.", 401); }
   const workspaceId = user.username ?? user.uid;
+
+  if (url.pathname === "/v1/billing/trial-verification/status" && request.method === "GET") {
+    const verification = await readTrialVerification(env, workspaceId);
+    return jsonResponse(verification ? {
+      status: verification.status,
+      refundStatus: verification.refundStatus ?? null,
+      trialStarted: ["provisioned", "refund_pending", "refund_processed", "refund_failed"].includes(verification.status),
+      providerOrderId: verification.providerOrderId
+    } : { status: "not_started", refundStatus: null, trialStarted: false });
+  }
+
+  if (url.pathname === "/v1/billing/trial-verification/intent" && request.method === "POST") {
+    const parsed = trialVerificationIntentSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return errorResponse("validation_error", "Choose a valid trial product.", 400);
+    const billing = await readBilling(env, workspaceId);
+    if (!billing || billing.status !== ("exploring" as BillingStatus)) {
+      return errorResponse("validation_error", "This workspace is not waiting for trial verification.", 409);
+    }
+    const existing = await readTrialVerification(env, workspaceId);
+    if (existing && existing.product === parsed.data.product && ["created", "payment_pending", "payment_verified", "provisioned", "refund_pending", "refund_processed", "refund_failed"].includes(existing.status)) {
+      return jsonResponse({ provider: "razorpay", intentId: workspaceId, checkout: { keyId: env.RAZORPAY_KEY_ID, orderId: existing.providerOrderId, amount: TRIAL_VERIFICATION_AMOUNT_MINOR, currency: TRIAL_VERIFICATION_CURRENCY, name: "Centralee" }, status: existing.status });
+    }
+    if (existing && existing.product !== parsed.data.product) return errorResponse("validation_error", "A trial verification is already in progress for this workspace.", 409);
+    try {
+      const order = await createTrialVerificationOrder(env, workspaceId, user.uid, parsed.data.product);
+      const now = new Date().toISOString();
+      const verification: TrialVerification = {
+        workspaceId,
+        userId: user.uid,
+        product: parsed.data.product,
+        trialPlan: parsed.data.product === "agency" ? "agency" : "pro",
+        trialDays: parsed.data.product === "agency" ? 7 : 15,
+        amountMinor: TRIAL_VERIFICATION_AMOUNT_MINOR,
+        currency: TRIAL_VERIFICATION_CURRENCY,
+        provider: "razorpay",
+        providerOrderId: order.id!,
+        status: "payment_pending",
+        createdAt: now,
+        updatedAt: now
+      };
+      await createTrialVerification(env, verification);
+      return jsonResponse({ provider: "razorpay", intentId: workspaceId, checkout: { keyId: env.RAZORPAY_KEY_ID, orderId: order.id, amount: TRIAL_VERIFICATION_AMOUNT_MINOR, currency: TRIAL_VERIFICATION_CURRENCY, name: "Centralee" }, status: verification.status });
+    } catch (error) {
+      return errorResponse("provider_error", error instanceof Error ? error.message : "Could not start trial verification.", 502);
+    }
+  }
+
+  if (url.pathname === "/v1/billing/trial-verification/verify" && request.method === "POST") {
+    const parsed = trialVerificationSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return errorResponse("validation_error", "Invalid trial verification response.", 400);
+    const verification = await readTrialVerification(env, workspaceId);
+    if (!verification || verification.userId !== user.uid || verification.providerOrderId !== parsed.data.razorpay_order_id) return errorResponse("validation_error", "This verification payment does not match the current workspace.", 400);
+    if (["provisioned", "refund_pending", "refund_processed", "refund_failed"].includes(verification.status)) return jsonResponse({ verified: true, status: verification.status });
+    if (!env.RAZORPAY_KEY_SECRET) return errorResponse("provider_error", "Razorpay is not configured.", 503);
+    if (!await verifyRazorpayCheckoutSignature(env.RAZORPAY_KEY_SECRET, verification.providerOrderId, parsed.data.razorpay_payment_id, parsed.data.razorpay_signature, "order")) return errorResponse("invalid_authorization", "Invalid payment signature.", 401);
+    try {
+      const [payment, order] = await Promise.all([
+        fetchRazorpayEntity(env, `payments/${encodeURIComponent(parsed.data.razorpay_payment_id)}`, "trial verification payment"),
+        fetchRazorpayEntity(env, `orders/${encodeURIComponent(verification.providerOrderId)}`, "trial verification order")
+      ]);
+      const captured = payment.order_id === verification.providerOrderId && Number(payment.amount) === TRIAL_VERIFICATION_AMOUNT_MINOR && payment.currency === TRIAL_VERIFICATION_CURRENCY && (payment.captured === true || payment.captured === 1 || payment.status === "captured");
+      if (!captured || order.status !== "paid" || Number(order.amount_paid) !== TRIAL_VERIFICATION_AMOUNT_MINOR) {
+        return jsonResponse({ verified: false, status: "payment_pending", confirmation: "capture_pending" }, { status: 202 });
+      }
+      const verified = { ...verification, providerPaymentId: payment.id, status: "payment_verified" as const, verifiedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      await saveTrialVerification(env, verified);
+      const provisioned = await activateVerifiedTrial(env, verified, payment.id);
+      const refunded = await refundTrialVerification(env, provisioned);
+      return jsonResponse({ verified: true, status: refunded.status, refundStatus: refunded.refundStatus ?? "pending", trialDays: verification.trialDays });
+    } catch (error) {
+      return errorResponse("provider_error", error instanceof Error ? error.message : "Payment confirmation is pending.", 202);
+    }
+  }
 
   if (url.pathname === "/v1/billing/razorpay-live-smoke" && request.method === "POST") {
     return createRazorpayLiveSmokeSubscription(env, workspaceId, user.uid);

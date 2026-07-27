@@ -59,7 +59,6 @@ type CachedAuthProfile = {
 
 const AUTH_PROFILE_TTL_MS = 1000 * 2;
 const authProfileCache = new Map<string, CachedAuthProfile>();
-const FREELANCER_TRIAL_DAYS = 15;
 
 function documentsBase(env: Env) {
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
@@ -322,7 +321,6 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       }
 
       const now = new Date().toISOString();
-      const trialEndsAt = new Date(Date.parse(now) + FREELANCER_TRIAL_DAYS * 86_400_000).toISOString();
 
       await commit(env, [
         createWrite(env, `usernames/${input.username}`, {
@@ -368,12 +366,9 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
           userId: { stringValue: input.uid },
           plan: { stringValue: "pro" },
           trialPlan: { stringValue: "pro" },
-          status: { stringValue: "trialing" },
+          status: { stringValue: "exploring" },
           provider: { stringValue: "system" },
           interval: { stringValue: "monthly" },
-          trialStartedAt: { stringValue: now },
-          trialEndsAt: { stringValue: trialEndsAt },
-          currentPeriodEnd: { stringValue: trialEndsAt },
           updatedAt: { stringValue: now }
         })
       ]);

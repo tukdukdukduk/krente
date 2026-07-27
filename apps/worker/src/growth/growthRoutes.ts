@@ -634,7 +634,8 @@ export async function routeGrowthRequest(
     return _billingCtx;
   };
 
-  if (request.method !== "GET") {
+  // Explore mode may personalize invoice/profile settings; side-effectful workspace mutations remain gated below.
+  if (request.method !== "GET" && url.pathname !== "/v1/settings") {
     const billingAccessError = checkBillingAccess(await billingCtx());
     if (billingAccessError) return billingAccessError;
   }

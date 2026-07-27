@@ -1,11 +1,11 @@
 import { planEntitlements } from "@centralee/shared";
-import { billingStatusAtPeriodEnd, checkActiveClientQuota, checkDocumentQuota, checkEmailQuota, checkEntitlement, type WorkspaceBillingContext } from "./entitlements";
+import { billingStatusAtPeriodEnd, checkActiveClientQuota, checkBillingAccess, checkDocumentQuota, checkEmailQuota, checkEntitlement, type WorkspaceBillingContext } from "./entitlements";
 
-function context(plan: WorkspaceBillingContext["plan"], usage: Partial<Pick<WorkspaceBillingContext, "usedEmails" | "usedDocuments" | "activeClients">> = {}): WorkspaceBillingContext {
+function context(plan: WorkspaceBillingContext["plan"], usage: Partial<Pick<WorkspaceBillingContext, "usedEmails" | "usedDocuments" | "activeClients">> = {}, status: WorkspaceBillingContext["status"] = "active"): WorkspaceBillingContext {
   return {
     workspaceId: "workspace_test",
     plan,
-    status: "active",
+    status,
     provider: "razorpay",
     interval: plan === "founder" ? "lifetime" : "monthly",
     billingCountry: "IN",
@@ -36,4 +36,5 @@ export function runEntitlementChecks() {
   equal(billingStatusAtPeriodEnd("active", "basic", "2000-01-01T00:00:00.000Z"), "expired", "Ended one-time access expires");
   equal(billingStatusAtPeriodEnd("active", "founder", "2000-01-01T00:00:00.000Z"), "active", "Founder access never expires");
   equal(billingStatusAtPeriodEnd("trialing", "pro", "2000-01-01T00:00:00.000Z"), "expired", "Ended trial expires");
+  equal(checkBillingAccess(context("pro", {}, "exploring"))?.status, 402, "Explore mode gates mutations");
 }

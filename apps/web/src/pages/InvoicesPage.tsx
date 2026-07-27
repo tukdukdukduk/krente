@@ -83,6 +83,7 @@ function formatCurrency(amount: number, currency = "INR") {
 }
 
 const INVOICES_PAGE_SNAPSHOT_NAME = "invoices-page-v2";
+const invoiceDraftKey = (scope: string | null) => scope ? `centralee:explore-draft:invoice:${scope}` : null;
 
 interface LineItemDraft {
   id: string;
@@ -457,6 +458,11 @@ export function InvoicesPage() {
       }
     };
 
+    if (billing?.status === "exploring") {
+      const key = invoiceDraftKey(snapshotScope);
+      if (key) localStorage.setItem(key, JSON.stringify({ savedAt: new Date().toISOString(), payload }));
+    }
+
     try {
       let created;
       if (editingId) {
@@ -479,6 +485,8 @@ export function InvoicesPage() {
       });
 
       setIsCreateModalOpen(false);
+      const draftKey = invoiceDraftKey(snapshotScope);
+      if (draftKey) localStorage.removeItem(draftKey);
       setStatusMessage(editingId ? "Invoice updated successfully." : "Invoice created successfully as Draft.");
       setTimeout(() => setStatusMessage(""), 4000);
     } catch (err) {

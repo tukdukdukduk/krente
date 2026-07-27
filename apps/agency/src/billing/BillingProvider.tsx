@@ -96,6 +96,15 @@ export function BillingProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, [load]);
 
+  useEffect(() => {
+    const openTrialGate = (event: Event) => {
+      const details = (event as CustomEvent<Record<string, unknown>>).detail ?? {};
+      setUpgradeTarget({ featureLabel: typeof details.actionLabel === "string" ? details.actionLabel : "this action" });
+    };
+    window.addEventListener("centralee:trial-required", openTrialGate);
+    return () => window.removeEventListener("centralee:trial-required", openTrialGate);
+  }, []);
+
   const context = state.status === "ready" ? state.context : null;
 
   const can = useCallback((feature: keyof PlanEntitlements): boolean => {

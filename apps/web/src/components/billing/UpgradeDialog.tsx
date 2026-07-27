@@ -3,7 +3,7 @@ import { ArrowRight, Check, CreditCard, LayoutList, LockKeyhole, ShieldCheck } f
 import { planEntitlements } from "@centralee/shared";
 import { useAuth } from "../../auth/AuthProvider";
 import { useBilling } from "../../billing/BillingProvider";
-import { launchCheckout } from "../../billing/checkout";
+import { launchCheckout, launchTrialVerification } from "../../billing/checkout";
 import { checkoutPlans, formatPlanPrice, originalPlanPrice, paidPlanIds, planComparisonSections, planPrice, type CheckoutPlanId } from "../../billing/pricing";
 import { apiPost } from "../../lib/apiClient";
 import { Button } from "../ui/button";
@@ -21,6 +21,7 @@ export function UpgradeDialog() {
   const [submittingPlan, setSubmittingPlan] = useState<CheckoutPlanId | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const exploring = context?.status === "exploring";
   const razorpayIntervalLocked = context?.provider === "razorpay" && ["active", "past_due"].includes(context.status);
 
   useEffect(() => {
@@ -66,6 +67,20 @@ export function UpgradeDialog() {
     setMessage("");
     setSubmittingPlan(plan);
     try {
+      if (exploring) {
+        await launchTrialVerification({
+          token,
+          email: firebaseUser?.email ?? session?.user.email,
+          product: context?.plan === "agency" ? "agency" : "freelancer",
+          onSuccess: () => {
+            setMessage("Trial activated. Your workspace is ready.");
+            refreshBilling();
+            closeUpgrade();
+          },
+          onError: setError
+        });
+        return;
+      }
       const activeBilling = Boolean(context && ["active", "past_due"].includes(context.status));
       if (activeBilling) {
         if (context?.plan === "founder") {
@@ -105,21 +120,21 @@ export function UpgradeDialog() {
         <header className="shrink-0 border-b border-[#d8dbd4] px-6 py-5 sm:px-8">
           <div className="grid gap-5 lg:grid-cols-[1fr_30rem] lg:items-end">
             <div className="max-w-3xl">
-              <span className="inline-flex items-center gap-2 text-xs font-bold text-[#15513f]"><LockKeyhole className="h-3.5 w-3.5" />Plan upgrade required</span>
-              <DialogTitle className="mt-2 pr-10 text-3xl font-bold leading-[1.05] tracking-[-0.035em] text-[#10231d] sm:text-4xl">Upgrade to use {requestedLabel}</DialogTitle>
-              <DialogDescription className="mt-3 max-w-2xl text-sm leading-6 text-[#52635d]">Checkout once to unlock this and everything else in your plan.</DialogDescription>
+              <span className="inline-flex items-center gap-2 text-xs font-bold text-[#15513f]"><LockKeyhole className="h-3.5 w-3.5" />{exploring ? "Start your trial" : "Plan upgrade required"}</span>
+              <DialogTitle className="mt-2 pr-10 text-3xl font-bold leading-[1.05] tracking-[-0.035em] text-[#10231d] sm:text-4xl">{exploring ? `Start your trial to use ${requestedLabel}` : `Upgrade to use ${requestedLabel}`}</DialogTitle>
+              <DialogDescription className="mt-3 max-w-2xl text-sm leading-6 text-[#52635d]">{exploring ? "Verify ₹2 through Razorpay. The full amount is refunded after confirmation, and your trial starts immediately." : "Checkout once to unlock this and everything else in your plan."}</DialogDescription>
             </div>
-            <div className="flex gap-2">
+            {!exploring && <div className="flex gap-2">
               <div className="flex flex-1 rounded-xl bg-[#0b3429] p-1.5" role="tablist" aria-label="Billing interval">
                 {(["monthly", "annual"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={interval === value} disabled={razorpayIntervalLocked} onClick={() => setInterval(value)} className={`min-h-12 flex-1 rounded-lg px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${interval === value ? "bg-[#fffef8] text-[#10231d]" : "text-[#c7ddd3] hover:bg-white/10"}`}>{value === "monthly" ? "Monthly" : "Yearly · 2 months free"}</button>)}
               </div>
               <button type="button" onClick={() => { closeUpgrade(); window.location.assign("/pricing#compare"); }} className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-xl border border-[#d8dbd4] bg-[#fffef8] px-4 text-sm font-bold text-[#15513f] transition-colors hover:bg-[#eaf0e7]"><LayoutList className="h-4 w-4" />Compare plans</button>
-            </div>
+            </div>}
           </div>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          {comparing ? <div className="overflow-x-auto rounded-xl border border-[#315248] bg-[#0b3429] text-[#f4f2ea]"><div className="min-w-[58rem] p-6 sm:p-8"><div className="mb-6"><h3 className="text-xl font-bold tracking-[-0.025em] text-white">Everything in every plan</h3><p className="mt-1 text-sm text-[#c7ddd3]">Compare limits, client operations, every automation, reporting, and support before checkout.</p></div><div className="grid grid-cols-[1.65fr_repeat(4,minmax(9rem,1fr))] border-b border-[#315248] pb-5"><span className="text-xs font-bold text-[#a8d9bf]">Feature</span>{(["basic", "operational", "pro", "founder"] as const).map((planId) => <div key={planId} className="px-3 text-center"><strong className="block text-sm text-white">{checkoutPlans[planId].label}</strong><span className="mt-1 block text-xs text-[#a8d9bf]">{country ? planId === "founder" ? `${formatPlanPrice(planPrice(planId, country), country)} once` : `${formatPlanPrice(interval === "annual" ? planPrice(planId, country, interval) / 12 : planPrice(planId, country), country, country === "IN" ? 0 : 2)} / month` : "—"}</span></div>)}</div>{planComparisonSections.map((section) => <section key={section.title} className="border-b border-[#315248] py-5 last:border-0"><h4 className="mb-2 text-sm font-bold text-[#d8f06f]">{section.title}</h4>{section.rows.map((row) => <div key={row[0]} className="grid grid-cols-[1.65fr_repeat(4,minmax(9rem,1fr))] border-t border-[#315248]/70 py-3 text-xs leading-5"><span className="pr-5 font-semibold text-[#e2eee8]">{row[0]}</span>{row.slice(1).map((value, index) => <span key={index} className={`px-3 text-center ${value === "—" ? "text-[#719187]" : "text-[#e2eee8]"}`}>{value}</span>)}</div>)}</section>)}<div className="grid grid-cols-[1.65fr_repeat(4,minmax(9rem,1fr))] pt-5"><span className="text-xs text-[#a8d9bf]">Secure checkout opens in one step.</span>{(["basic", "operational", "pro", "founder"] as const).map((planId) => { const isEligible = availablePlans.includes(planId as (typeof availablePlans)[number]) || (planId === "founder" && planRank[context?.plan ?? "basic"] < planRank.founder && !["active", "past_due"].includes(context?.status ?? "")); return <div key={planId} className="px-3"><Button className="w-full bg-[#d8f06f] text-[#031713] hover:bg-[#e7f78f]" disabled={!country || !isEligible || Boolean(submittingPlan)} isLoading={submittingPlan === planId} onClick={() => checkout(planId)}>{submittingPlan !== planId && <CreditCard className="h-4 w-4" />}{isEligible ? "Checkout" : "Not available"}</Button></div>; })}</div></div></div> : <><div className="grid gap-5 lg:grid-cols-[0.8fr_1.55fr]">
+          {exploring ? <section className="mx-auto flex w-full max-w-2xl flex-col gap-6 rounded-xl bg-[#0b3429] p-7 text-[#f4f2ea] sm:p-10"><div><p className="text-xs font-bold text-[#a8d9bf]">Refundable verification</p><h3 className="mt-2 text-3xl font-bold tracking-[-0.03em] text-white">Unlock your real workspace</h3><p className="mt-3 text-sm leading-6 text-[#c7ddd3]">Your account and settings are already saved. Verify ₹2 with any available Razorpay payment method to start your {context?.plan === "agency" ? "7-day Agency" : "15-day Pro"} trial.</p></div><ul className="grid gap-3 text-sm text-[#e2eee8]"><li>✓ Full ₹2 refund requested after payment confirmation</li><li>✓ Refund timing depends on your bank or payment provider</li><li>✓ No automatic subscription starts from this verification</li><li>✓ Your current workflow stays ready after activation</li></ul><Button className="min-h-12 bg-[#d8f06f] text-[#031713] hover:bg-[#e7f78f]" disabled={Boolean(submittingPlan)} isLoading={Boolean(submittingPlan)} onClick={() => checkout("pro")}>{submittingPlan ? "Opening secure checkout…" : "Verify ₹2 and start trial"}</Button>{error && <p className="text-sm font-semibold text-[#ffb4b4]" role="alert">{error}</p>}{message && <p className="text-sm font-semibold text-[#d8f06f]" role="status">{message}</p>}</section> : comparing ? <div className="overflow-x-auto rounded-xl border border-[#315248] bg-[#0b3429] text-[#f4f2ea]"><div className="min-w-[58rem] p-6 sm:p-8"><div className="mb-6"><h3 className="text-xl font-bold tracking-[-0.025em] text-white">Everything in every plan</h3><p className="mt-1 text-sm text-[#c7ddd3]">Compare limits, client operations, every automation, reporting, and support before checkout.</p></div><div className="grid grid-cols-[1.65fr_repeat(4,minmax(9rem,1fr))] border-b border-[#315248] pb-5"><span className="text-xs font-bold text-[#a8d9bf]">Feature</span>{(["basic", "operational", "pro", "founder"] as const).map((planId) => <div key={planId} className="px-3 text-center"><strong className="block text-sm text-white">{checkoutPlans[planId].label}</strong><span className="mt-1 block text-xs text-[#a8d9bf]">{country ? planId === "founder" ? `${formatPlanPrice(planPrice(planId, country), country)} once` : `${formatPlanPrice(interval === "annual" ? planPrice(planId, country, interval) / 12 : planPrice(planId, country), country, country === "IN" ? 0 : 2)} / month` : "—"}</span></div>)}</div>{planComparisonSections.map((section) => <section key={section.title} className="border-b border-[#315248] py-5 last:border-0"><h4 className="mb-2 text-sm font-bold text-[#d8f06f]">{section.title}</h4>{section.rows.map((row) => <div key={row[0]} className="grid grid-cols-[1.65fr_repeat(4,minmax(9rem,1fr))] border-t border-[#315248]/70 py-3 text-xs leading-5"><span className="pr-5 font-semibold text-[#e2eee8]">{row[0]}</span>{row.slice(1).map((value, index) => <span key={index} className={`px-3 text-center ${value === "—" ? "text-[#719187]" : "text-[#e2eee8]"}`}>{value}</span>)}</div>)}</section>)}<div className="grid grid-cols-[1.65fr_repeat(4,minmax(9rem,1fr))] pt-5"><span className="text-xs text-[#a8d9bf]">Secure checkout opens in one step.</span>{(["basic", "operational", "pro", "founder"] as const).map((planId) => { const isEligible = availablePlans.includes(planId as (typeof availablePlans)[number]) || (planId === "founder" && planRank[context?.plan ?? "basic"] < planRank.founder && !["active", "past_due"].includes(context?.status ?? "")); return <div key={planId} className="px-3"><Button className="w-full bg-[#d8f06f] text-[#031713] hover:bg-[#e7f78f]" disabled={!country || !isEligible || Boolean(submittingPlan)} isLoading={submittingPlan === planId} onClick={() => checkout(planId)}>{submittingPlan !== planId && <CreditCard className="h-4 w-4" />}{isEligible ? "Checkout" : "Not available"}</Button></div>; })}</div></div></div> : <><div className="grid gap-5 lg:grid-cols-[0.8fr_1.55fr]">
             <aside className="space-y-4">
               <div className="overflow-hidden rounded-xl border border-[#d8dbd4] bg-[#fffef8]">
                 <div className="border-b border-[#d8dbd4] px-5 py-4"><h3 className="text-sm font-bold">Plans for solo work</h3><p className="mt-1 text-xs text-[#52635d]">Checkout a plan to unlock {requestedLabel}.</p></div>

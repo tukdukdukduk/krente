@@ -1,4 +1,4 @@
-import type { AccountingAccount, CreateMoneyEntry, JournalEntry, MoneyEntry, MoneySummary, Project, Lead, Contract } from "@centralee/shared";
+import { exploreMoneyPreview, type AccountingAccount, type CreateMoneyEntry, type JournalEntry, type MoneyEntry, type MoneySummary, type Project, type Lead, type Contract } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -121,7 +121,7 @@ export function PaymentsPage() {
     });
 
     if (cached) {
-      setSummary(cached.summary);
+      setSummary(billing?.status === "exploring" ? exploreMoneyPreview : cached.summary);
       setEntries(cached.entries);
       setAccounts(cached.accounts);
       setJournals(cached.journals);
@@ -154,7 +154,8 @@ export function PaymentsPage() {
       signaturesEnabled ? apiGet<Contract[]>("/v1/contracts", token).catch(() => []) : Promise.resolve([])
     ])
       .then(([nextSummary, nextEntries, nextAccounts, nextJournals, fetchedProjects, fetchedPipeline, fetchedContracts]) => {
-        setSummary(nextSummary);
+        const visibleSummary = billing?.status === "exploring" ? exploreMoneyPreview : nextSummary;
+        setSummary(visibleSummary);
         setEntries(nextEntries);
         setAccounts(nextAccounts);
         setJournals(nextJournals);
@@ -163,14 +164,14 @@ export function PaymentsPage() {
         if (Array.isArray(fetchedContracts)) setContracts(fetchedContracts);
 
         saveWorkspaceSnapshot(snapshotScope, PAYMENTS_PAGE_SNAPSHOT_NAME, {
-          summary: nextSummary,
+          summary: visibleSummary,
           entries: nextEntries,
           accounts: nextAccounts,
           journals: nextJournals
         });
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load payments."));
-  }, [clientManagementEnabled, signaturesEnabled, snapshotScope, token]);
+  }, [billing?.status, clientManagementEnabled, signaturesEnabled, snapshotScope, token]);
 
   // Ecosystem Calculations
   const totalActiveProjectWorth = useMemo(() => {

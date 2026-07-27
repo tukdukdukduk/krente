@@ -428,6 +428,7 @@ export function AppLayout() {
         </header>
 
         {billingContext?.status === "trialing" ? <div className="mx-4 mt-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-semibold text-foreground sm:mx-6 lg:mx-8">15-day Pro trial · {billingContext.trialDaysRemaining ?? 0} days left · <Link className="underline" to="/pricing">Choose a plan</Link></div> : null}
+        {billingContext?.status === "exploring" ? <div className="mx-4 mt-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-semibold text-foreground sm:mx-6 lg:mx-8">Explore mode · Browse the workspace and start your 15-day Pro trial when you are ready · <Link className="underline" to="/pricing">Start trial</Link></div> : null}
         {billingContext?.status === "expired" ? <div className="mx-4 mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-foreground sm:mx-6 lg:mx-8">Your trial or subscription has ended. Your data is preserved · <Link className="underline" to="/pricing">Choose a plan</Link></div> : null}
         <div className="workspace-content safe-area-bottom mx-auto w-full max-w-[1480px] min-w-0 flex-1 p-4 sm:p-6 lg:p-8 xl:p-10">
           <motion.div

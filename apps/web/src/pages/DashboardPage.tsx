@@ -1,4 +1,4 @@
-import type { DashboardEvent, DashboardReminder, DashboardSummary, MeetingNotification } from "@centralee/shared";
+import { exploreDashboardPreview, type DashboardEvent, type DashboardReminder, type DashboardSummary, type MeetingNotification } from "@centralee/shared";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
@@ -254,7 +254,7 @@ export function DashboardPage() {
       meetingSchedulingEnabled ? apiGet<MeetingNotification[]>("/v1/meetings", token) : Promise.resolve([])
     ])
       .then(([data, meetings]) => {
-        const nextDashboard = withDerivedSlices(data);
+        const nextDashboard = billing?.status === "exploring" ? exploreDashboardPreview : withDerivedSlices(data);
         const pendingMeetings = meetings.filter(m => m.status === "pending").sort((a, b) => a.requestedStartAt.localeCompare(b.requestedStartAt));
         setDashboard(nextDashboard);
         setMeetingRequests(pendingMeetings);
@@ -513,6 +513,7 @@ export function DashboardPage() {
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
               <Zap className="h-3 w-3" /> Today
             </span>
+            {billing?.status === "exploring" && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">Example data</span>}
           </div>
           <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             Welcome back, {session?.user.name || session?.user.email?.split("@")[0] || "Freelancer"}

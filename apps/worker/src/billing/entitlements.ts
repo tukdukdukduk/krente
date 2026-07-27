@@ -57,7 +57,7 @@ function upgradePath(feature: string) {
 
 // ── resolve plan from billing record ─────────────────────────────────────────
 
-export type BillingStatus = "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
+export type BillingStatus = "exploring" | "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
 
 export function billingStatusAtPeriodEnd(status: BillingStatus, plan: PlanId, currentPeriodEnd?: string | null): BillingStatus {
   if (
@@ -196,8 +196,13 @@ export function toBillingContextResponse(ctx: WorkspaceBillingContext): BillingC
 
 export function checkBillingAccess(ctx: WorkspaceBillingContext): Response | undefined {
   if (ctx.hasAccess) return undefined;
-  return errorResponse("forbidden", "Your trial or subscription has ended. Choose a plan to continue.", 402, {
-    reason: "trial_expired",
+  const exploring = ctx.status === "exploring";
+  return errorResponse("forbidden", exploring ? "Start your trial to continue with real workspace data." : "Your trial or subscription has ended. Choose a plan to continue.", 402, {
+    reason: exploring ? "trial_not_started" : "trial_expired",
+    trialPlan: ctx.plan === "agency" ? "agency" : "pro",
+    trialDays: ctx.plan === "agency" ? 7 : 15,
+    verificationAmountMinor: 200,
+    currency: "INR",
     upgradePath: "/pricing"
   });
 }

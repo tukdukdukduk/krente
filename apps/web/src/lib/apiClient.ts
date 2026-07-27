@@ -135,6 +135,9 @@ async function parseResponse<T>(response: Response): Promise<T> {
 
   if (!response.ok || "error" in body) {
     if ("error" in body) {
+      if (response.status === 402 && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("centralee:trial-required", { detail: body.error.details ?? {} }));
+      }
       throw new ApiError(
         body.error.message,
         body.error.code ?? "internal_error",

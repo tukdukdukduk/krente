@@ -40,7 +40,7 @@ export function canUse(plan: PlanId, feature: keyof PlanEntitlements) {
 // ---------------------------------------------------------------------------
 
 export type BillingProvider = "razorpay" | "dodo" | "system" | "admin";
-export type BillingStatus = "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
+export type BillingStatus = "exploring" | "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
 export type BillingInterval = "monthly" | "annual" | "lifetime";
 
 export type BillingUsage = {

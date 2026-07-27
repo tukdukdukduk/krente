@@ -1,9 +1,10 @@
-import type { ClientWorkspace, CrmSummary } from "@centralee/shared";
+import { exploreCrmPreview, type ClientWorkspace, type CrmSummary } from "@centralee/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet } from "../lib/apiClient";
+import { useBilling } from "../billing/BillingProvider";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
   Dialog,
@@ -63,6 +64,7 @@ function titleCase(value: string) {
 
 export function CrmPage() {
   const { token, session } = useAuth();
+  const { context: billing } = useBilling();
   const [searchParams, setSearchParams] = useSearchParams();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [summary, setSummary] = useState<CrmSummary>(emptySummary);
@@ -116,11 +118,12 @@ export function CrmPage() {
     // 2. Silent background revalidation
     apiGet<CrmSummary>("/v1/crm", token)
       .then((nextSummary) => {
-        setSummary(nextSummary);
-        saveWorkspaceSnapshot(snapshotScope, CRM_PAGE_SNAPSHOT_NAME, nextSummary);
+        const visibleSummary = billing?.status === "exploring" ? exploreCrmPreview : nextSummary;
+        setSummary(visibleSummary);
+        saveWorkspaceSnapshot(snapshotScope, CRM_PAGE_SNAPSHOT_NAME, visibleSummary);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load CRM."));
-  }, [snapshotScope, token]);
+  }, [billing?.status, snapshotScope, token]);
 
   // Breakdown metrics
   const totals = useMemo(() => {
@@ -190,6 +193,7 @@ export function CrmPage() {
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-primary bg-primary/10 px-2.5 py-0.5 rounded-full">
               <Sparkles className="h-3 w-3" /> Your relationships
             </span>
+            {billing?.status === "exploring" && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">Example data</span>}
           </div>
           <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground">Relationship overview</h2>
           <p className="mt-1 text-sm text-muted-foreground max-w-2xl">

@@ -1294,3 +1294,4 @@ export type CrmTimelineEvent = z.infer<typeof crmTimelineEventSchema>;
 export type CrmSummary = z.infer<typeof crmSummarySchema>;
 export type ClientWorkspace = z.infer<typeof clientWorkspaceSchema>;
 export type ImageKitSignatureRequest = z.infer<typeof imageKitSignatureRequestSchema>;
+export { exploreDashboardPreview, exploreCrmPreview, exploreMoneyPreview } from "./explorePreview";

@@ -1,9 +1,10 @@
-import type { ClientWorkspace, CrmSummary } from "@centralee/shared";
+import { exploreCrmPreview, type ClientWorkspace, type CrmSummary } from "@centralee/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { useAuth } from "../auth/AuthProvider";
 import { apiGet } from "../lib/apiClient";
+import { useBilling } from "../billing/BillingProvider";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
 import {
   Dialog,
@@ -63,6 +64,7 @@ function titleCase(value: string) {
 
 export function CrmPage() {
   const { token, session } = useAuth();
+  const { context: billing } = useBilling();
   const [searchParams, setSearchParams] = useSearchParams();
   const snapshotScope = session?.workspace?.id ?? session?.user.uid ?? null;
   const [summary, setSummary] = useState<CrmSummary>(emptySummary);
@@ -116,11 +118,12 @@ export function CrmPage() {
     // 2. Silent background revalidation
     apiGet<CrmSummary>("/v1/crm", token)
       .then((nextSummary) => {
-        setSummary(nextSummary);
-        saveWorkspaceSnapshot(snapshotScope, CRM_PAGE_SNAPSHOT_NAME, nextSummary);
+        const visibleSummary = billing?.status === "exploring" ? exploreCrmPreview : nextSummary;
+        setSummary(visibleSummary);
+        saveWorkspaceSnapshot(snapshotScope, CRM_PAGE_SNAPSHOT_NAME, visibleSummary);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load CRM."));
-  }, [snapshotScope, token]);
+  }, [billing?.status, snapshotScope, token]);
 
   // Breakdown metrics
   const totals = useMemo(() => {
