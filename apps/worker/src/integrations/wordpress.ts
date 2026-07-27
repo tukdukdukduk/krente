@@ -2,7 +2,7 @@ import { createLeadSchema } from "@centralee/shared";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
 import { createFirestoreAuthStore } from "../auth/firestoreAuthStore";
 import { verifyFirebaseToken } from "../auth/firebaseIdentity";
-import { checkEntitlement, getWorkspaceBillingContext } from "../billing/entitlements";
+import { checkBillingAccess, checkEntitlement, getWorkspaceBillingContext } from "../billing/entitlements";
 import type { Env } from "../env";
 import { createFirestoreGrowthStore } from "../growth/firestoreGrowthStore";
 import { workspaceContext } from "../growth/growthRoutes";
@@ -30,7 +30,10 @@ export async function routeWordPressIntegrationRequest(request: Request, env: En
 
   const context = await workspaceContext(request, env, verifyFirebaseToken, createFirestoreAuthStore(env));
   if (context instanceof Response) return context;
-  const entitlementError = checkEntitlement(await getWorkspaceBillingContext(env, context.workspaceId), "clientManagement", "CRM, pipeline, leads, clients, and payment tracking");
+  const billingContext = await getWorkspaceBillingContext(env, context.workspaceId);
+  const billingAccessError = checkBillingAccess(billingContext);
+  if (billingAccessError) return billingAccessError;
+  const entitlementError = checkEntitlement(billingContext, "clientManagement", "CRM, pipeline, leads, clients, and payment tracking");
   if (entitlementError) return entitlementError;
 
   const secret = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
@@ -59,7 +62,10 @@ export async function routePublicWordPressLeadRequest(request: Request, env: Env
   const storedSecretHash = ((await config.json()) as { fields?: { secretHash?: { stringValue?: string } } }).fields?.secretHash?.stringValue;
   if (!storedSecretHash || storedSecretHash !== await sha256(secret)) return errorResponse("invalid_authorization", "Invalid WordPress connection credentials.", 401);
 
-  const entitlementError = checkEntitlement(await getWorkspaceBillingContext(env, workspaceId), "clientManagement", "CRM, pipeline, leads, clients, and payment tracking");
+  const billingContext = await getWorkspaceBillingContext(env, workspaceId);
+  const billingAccessError = checkBillingAccess(billingContext);
+  if (billingAccessError) return billingAccessError;
+  const entitlementError = checkEntitlement(billingContext, "clientManagement", "CRM, pipeline, leads, clients, and payment tracking");
   if (entitlementError) return entitlementError;
 
   const parsed = createLeadSchema.safeParse(await request.json().catch(() => null));

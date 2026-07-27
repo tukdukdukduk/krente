@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Centralee email templates</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7f5ef; color: #18181b; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    header { max-width: 1180px; margin: auto; padding: 28px 20px 16px; }
+    h1 { margin: 0; font-size: 24px; } p { margin: 6px 0 0; color: #52525b; }
+    main { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; max-width: 1180px; margin: auto; padding: 0 20px 28px; }
+    nav { display: grid; gap: 6px; align-content: start; }
+    button { appearance: none; width: 100%; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 12px; background: #fff; color: #18181b; font: inherit; text-align: left; cursor: pointer; }
+    button:hover, button[aria-current="true"] { border-color: #165c4a; background: #edf7f2; }
+    button small { display: block; color: #71717a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .preview { min-height: 700px; border: 1px solid #e4e4e7; border-radius: 12px; background: #fff; overflow: hidden; }
+    .meta { padding: 16px 20px; border-bottom: 1px solid #e4e4e7; } .meta strong { display: block; font-size: 16px; } .meta span { color: #71717a; }
+    iframe { width: 100%; height: 650px; border: 0; }
+    @media (max-width: 720px) { main { grid-template-columns: 1fr; } .preview { min-height: 550px; } iframe { height: 520px; } }
+  </style>
+</head>
+<body>
+  <header><h1>Centralee email templates</h1><p>All currently dispatched email variants, shown with sample data.</p></header>
+  <main><nav id="templates" aria-label="Email templates"></nav><section class="preview"><div class="meta"><strong id="name"></strong><span id="subject"></span></div><iframe id="email" title="Email preview"></iframe></section></main>
+  <script>
+    const templates = [
+      ["Signup", "Finish creating your Centralee workspace", "Welcome to Centralee", "You're one step away from setting up your workspace. Click the button below to verify your email and finish onboarding.", "Finish setup", "auth"],
+      ["Login", "Log in to Centralee", "Log in to your workspace", "Hey Alex, click the secure link below to access your @alex-studio. This link expires in 10 minutes.", "Log in", "auth"],
+      ["Password reset", "Access your Centralee account", "Account Access", "Hey Alex, a request was made to reset the password for your @alex-studio. Click below to continue and regain access.", "Reset password", "auth"],
+      ["Welcome", "Welcome to Centralee", "Welcome to Centralee", "Welcome, Alex! Your workspace @alex-studio is ready. Use Centralee to securely collaborate with clients, send invoices, and organize your freelance business. We're excited to have you on board.", "Open Dashboard", "auth"],
+      ["Proposal", "Proposal: Website redesign", "Proposal: Website redesign", "Hi Priya,<br><br>Your proposal <strong>Website redesign</strong> is ready to review.<br><br>Value: INR 75,000", "Review Proposal"],
+      ["Invoice", "Invoice INV-1042 from Alex Studio", "Invoice INV-1042", "Hi Priya,<br><br>Alex Studio sent invoice <strong>INV-1042</strong>.<br><br>Amount due: INR 75,000<br><br>Due date: August 15, 2026"],
+      ["Feedback request", "A quick feedback request from Alex", "How did we do?", "Hi Priya,<br><br>Alex would love to hear your feedback about <strong>Website redesign</strong>. It only takes a minute.", "Share feedback"],
+      ["Feedback form", "Project handoff feedback from Alex", "Project handoff feedback", "Hi Priya,<br><br>Alex would love your input. Please take a moment to complete this short form.", "Open form"],
+      ["Project portal", "Project Portal: Website redesign", "Project Portal: Website redesign", "Hi Priya,<br><br>Alex has invited you to the project portal for <strong>Website redesign</strong>.<br><br>You can track active deliveries, milestones, and linked documents all in one place.", "Open Project Portal"],
+      ["Team invite", "You've been invited to join Alex Studio on Centralee", "Welcome to Alex Studio", "Hi Sam,<br><br>Alex has invited you to join their workspace on Centralee.<br><br>Accept the invitation within 48 hours to set up your account and get started.", "Accept Invitation"],
+      ["Contract", "Sign Website redesign agreement on Centralee", "Sign Contract", "Hi Priya,<br><br>Your contract <strong>Website redesign agreement</strong> is ready to review and sign.<br><br>This signing link expires on August 20, 2026.", "Sign Contract"],
+      ["Meeting request", "New meeting request for Website redesign", "Meeting Request", "Priya requested a meeting for <strong>Website redesign</strong>.<br><br>August 5, 2026, 2:00 PM to 2:30 PM (Asia/Kolkata)", "Open Project Portal"],
+      ["Meeting confirmed", "Meeting confirmed for Website redesign", "Meeting Confirmed", "Your meeting for <strong>Website redesign</strong> is confirmed.<br><br>August 5, 2026, 2:00 PM to 2:30 PM (Asia/Kolkata)", "Join Google Meet"],
+      ["Meeting declined", "Meeting request declined for Website redesign", "Meeting Declined", "Your meeting request for <strong>Website redesign</strong> was declined.<br><br>Please choose another time from the project portal.", "Open Project Portal"],
+      ["Meeting reminder", "Meeting starting soon: Website redesign", "Meeting Reminder", "This is a reminder that your meeting with <strong>Alex</strong> regarding <strong>Website redesign</strong> is starting in 20 minutes.<br><br>August 5, 2026, 2:00 PM to 2:30 PM (Asia/Kolkata)", "Join Google Meet"],
+      ["Meeting unavailable", "Time no longer available for Website redesign", "Time Unavailable", "The requested slot for <strong>Website redesign</strong> is no longer available.<br><br>Please reschedule using the project portal.", "Open Project Portal"],
+      ["Invoice reminder", "Invoice INV-1042 is due soon", "Invoice INV-1042 is due soon", "Hi Priya,<br><br>This is a reminder that invoice <strong>INV-1042</strong> for INR 75,000 is due in 3 days.<br><br>Please use the payment instructions on the invoice. If payment is already on its way, no action is needed.<br><br>— Alex"],
+      ["Proposal follow-up", "Following up on Website redesign", "Following up on Website redesign", "Hi Priya,<br><br>A quick follow-up on <strong>Website redesign</strong>. Let Alex know if you have questions or would like any detail clarified."],
+      ["Contract reminder", "Signature reminder: Website redesign agreement", "Signature reminder: Website redesign agreement", "Hi Priya,<br><br>This is a reminder that <strong>Website redesign agreement</strong> is waiting for your signature. Please use the secure signing link in the original email.<br><br>— Alex"]
+    ];
+    const nav = document.querySelector('#templates'), frame = document.querySelector('#email');
+    const heroes = { Signup: 'signup-hero', Login: 'login-hero', 'Password reset': 'password-help-hero', Welcome: 'welcome-hero' };
+    const html = (t) => { const hero = heroes[t[0]]; return `<!doctype html><html><head><style>body{margin:0;background:#f7f5ef;color:#18181b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}.wrap{padding:48px 16px;text-align:center}.card{max-width:480px;margin:auto;background:#fff;border:1px solid #e4e4e7;border-radius:12px;overflow:hidden;padding:0 0 48px;text-align:center}.hero{display:block;width:100%;height:240px;object-fit:cover;margin-bottom:40px}.content{padding:${hero ? '0 40px' : '48px 40px 0'}}.logo{font-size:12px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:#165c4a;margin-bottom:24px}h1{font-size:22px;line-height:1.3;margin:0 0 12px}p{font-size:15px;line-height:1.6;color:#52525b;margin:0 auto 32px;max-width:320px}.btn{display:inline-block;background:#165c4a;color:#fff;padding:14px 28px;border-radius:6px;font-size:14px;text-decoration:none}.footer{max-width:480px;margin:32px auto 0;color:#a1a1aa;font-size:12px;line-height:1.6}</style></head><body><div class=wrap><div class=card>${hero ? '<img class=hero src="../agency/public/emails/'+hero+'.png" alt="">' : ''}<div class=content><div class=logo>Centralee</div><h1>${t[2]}</h1><p>${t[3]}</p>${t[4] ? '<a class=btn href=#>'+t[4]+'</a>' : ''}</div></div><div class=footer>${t[5] === 'auth' ? 'If you did not request this, you can ignore this email. No changes will be made to your account.<br><br>Support &nbsp;|&nbsp; Security' : 'Powered by Centralee. Centralee is a software platform and is not affiliated with the sender, nor is it responsible or liable for any services, deliverables, or agreements.'}</div></div></body></html>`; };
+    function select(index) { const t = templates[index]; document.querySelector('#name').textContent = t[0]; document.querySelector('#subject').textContent = 'Subject: ' + t[1]; frame.srcdoc = html(t); [...nav.children].forEach((b, i) => b.setAttribute('aria-current', i === index)); }
+    templates.forEach((t, i) => { const b = document.createElement('button'); b.innerHTML = `${t[0]}<small>${t[1]}</small>`; b.onclick = () => select(i); nav.append(b); }); select(0);
+  </script>
+</body>
+</html>

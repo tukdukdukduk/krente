@@ -15,7 +15,10 @@ export type VerifiedFirebaseUser = {
   name?: string;
   username?: string;
   onboardingStatus?: string;
+  workspaceId?: string;
+  role?: string;
 };
+
 
 type CachedVerifiedUser = {
   user: VerifiedFirebaseUser;
@@ -105,10 +108,11 @@ export async function verifyFirebaseToken(env: Env, token: string): Promise<Veri
     throw new Error("Firebase token lookup returned no user");
   }
 
-  let customClaims: { username?: string; onboardingStatus?: string } = {};
+  let customClaims: { username?: string; onboardingStatus?: string; workspaceId?: string; role?: string; } = {};
   if (user.customAttributes) {
     try {
       customClaims = JSON.parse(user.customAttributes);
+
     } catch {
       // ignore parse failure
     }
@@ -120,8 +124,11 @@ export async function verifyFirebaseToken(env: Env, token: string): Promise<Veri
     emailVerified: user.emailVerified ?? false,
     name: user.displayName,
     username: customClaims.username,
-    onboardingStatus: customClaims.onboardingStatus
+    onboardingStatus: customClaims.onboardingStatus,
+    workspaceId: customClaims.workspaceId,
+    role: customClaims.role
   };
+
 
   verifiedFirebaseTokenCache.set(token, {
     user: verifiedUser,
@@ -180,8 +187,9 @@ export function resetVerifiedFirebaseTokenCache() {
 export async function setFirebaseCustomClaims(
   env: Env,
   uid: string,
-  claims: { username?: string; onboardingStatus?: string }
+  claims: { username?: string; onboardingStatus?: string; workspaceId?: string; role?: string; }
 ) {
+
   try {
     const accessToken = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/identitytoolkit");
     const response = await fetch(

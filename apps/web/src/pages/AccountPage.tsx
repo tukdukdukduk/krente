@@ -56,7 +56,7 @@ export function AccountPage() {
   const [isUploadingDriveFile, setIsUploadingDriveFile] = useState(false);
   const driveFileInputRef = useRef<HTMLInputElement>(null);
 
-  const hasActiveBilling = billingCtx && ["active", "past_due"].includes(billingCtx.status);
+  const hasActiveBilling = billingCtx && ["active", "past_due", "trialing"].includes(billingCtx.status);
   const nextMonthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString(); };
 
   const providers = firebaseUser?.providerData.map(p => p.providerId) || [];
@@ -436,7 +436,7 @@ export function AccountPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-bold text-foreground">
-                          {billingCtx!.plan.charAt(0).toUpperCase() + billingCtx!.plan.slice(1)} Plan
+                          {billingCtx!.status === "trialing" ? "Pro Trial" : `${billingCtx!.plan.charAt(0).toUpperCase() + billingCtx!.plan.slice(1)} Plan`}
                         </p>
                         <PlanBadge plan={billingCtx!.plan} size="sm" />
                         {billingCtx!.founderSeatNumber && (
@@ -444,7 +444,7 @@ export function AccountPage() {
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {billingCtx!.provider === "razorpay" ? "Paid through Razorpay" : billingCtx!.provider ? `Managed by ${billingCtx!.provider}` : "Lifetime access"}
+                        {billingCtx!.status === "trialing" ? `15-day trial · ${billingCtx!.trialDaysRemaining ?? 0} days left` : billingCtx!.provider === "razorpay" ? "Paid through Razorpay" : billingCtx!.provider ? `Managed by ${billingCtx!.provider}` : "Lifetime access"}
                         {billingCtx!.currentPeriodEnd && ` · access until ${new Date(billingCtx!.currentPeriodEnd).toLocaleDateString()}`}
                         {billingCtx!.cancelAtPeriodEnd && ` · cancels at period end`}
                       </p>
@@ -470,7 +470,7 @@ export function AccountPage() {
                   </div>
 
                   {/* Cancel / Resume */}
-                  {billingCtx!.plan !== "founder" && (
+                  {billingCtx!.plan !== "founder" && billingCtx!.status !== "trialing" && (
                     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
                       <div>
                         <p className="text-xs font-semibold text-foreground">Subscription controls</p>
@@ -493,8 +493,8 @@ export function AccountPage() {
               ) : (
                 <div className="flex flex-col gap-4 rounded-xl bg-muted/30 p-5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <div className="flex items-center gap-2"><PlanBadge plan="free" size="sm" /><p className="text-sm font-bold text-foreground">You’re on the Free plan</p></div>
-                    <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Start with the connected core, then choose a plan when you need more clients, client emails, automations, or a fully branded experience.</p>
+                    <p className="text-sm font-bold text-foreground">Your trial or subscription has ended</p>
+                    <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Your workspace data is preserved. Choose a paid plan to continue using Centralee.</p>
                   </div>
                   <Button asChild className="shrink-0"><Link to="/pricing">View plans</Link></Button>
                 </div>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agencyPermissionsSchema } from "./agency";
 
 const profileNameSchema = z
   .string()
@@ -152,9 +153,17 @@ export const authSessionSchema = z.object({
   workspace: z
     .object({
       id: z.string().min(1),
-      slug: z.string().min(1)
+      slug: z.string().min(1),
+      role: z.enum(['owner', 'member']).optional(),
+      agencyMode: z.boolean().optional(),
+      permissions: agencyPermissionsSchema.optional(),
+      brandName: z.string().optional(),
+      logoUrl: z.string().optional(),
+      brandColor: z.string().optional(),
+      maxSeats: z.number().optional(),
     })
     .nullable(),
+
   nextRoute: z.string().min(1)
 });
 

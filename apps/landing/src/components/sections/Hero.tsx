@@ -49,7 +49,7 @@ export function Hero() {
               className="h-11 rounded-xl border border-primary bg-primary px-6 text-[0.95rem] font-semibold text-primary-foreground hover:bg-primary/92"
             >
               <a href={appLinks.signup}>
-                Start free
+                Start 15-day trial
                 <ArrowRight className="ml-2 h-4 w-4" />
               </a>
             </Button>

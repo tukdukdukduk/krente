@@ -1,7 +1,8 @@
 import { planEntitlements, type PlanId, type PlanEntitlements, type BillingContextResponse } from "@centralee/shared";
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
-import { entitlementErrorResponse, quotaErrorResponse } from "../responses";
+import { entitlementErrorResponse, errorResponse, quotaErrorResponse } from "../responses";
+import { getAgencyConfig } from "../agency/agencyStore";
 
 const safeId = (v: string) => v.replace(/[^a-zA-Z0-9_-]/g, "_");
 const root = (env: Env) =>
@@ -56,12 +57,12 @@ function upgradePath(feature: string) {
 
 // ── resolve plan from billing record ─────────────────────────────────────────
 
-export type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
+export type BillingStatus = "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
 
 export function billingStatusAtPeriodEnd(status: BillingStatus, plan: PlanId, currentPeriodEnd?: string | null): BillingStatus {
   if (
     plan !== "founder" &&
-    (status === "active" || status === "past_due") &&
+    (status === "trialing" || status === "active" || status === "past_due") &&
     currentPeriodEnd &&
     Date.parse(currentPeriodEnd) <= Date.now()
   ) return "expired";
@@ -71,7 +72,7 @@ export function billingStatusAtPeriodEnd(status: BillingStatus, plan: PlanId, cu
 export interface WorkspaceBillingContext {
   workspaceId: string;
   plan: PlanId;
-  status: BillingStatus | "free";
+  status: BillingStatus;
   provider: string | null;
   interval: string | null;
   billingCountry: string | null;
@@ -85,21 +86,47 @@ export interface WorkspaceBillingContext {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   pastDue: boolean;
+  hasAccess: boolean;
+  trialStartedAt: string | null;
+  trialEndsAt: string | null;
+  trialDaysRemaining: number | null;
+}
+
+const paidPlans = new Set<PlanId>(["basic", "operational", "pro", "founder", "agency"]);
+const fallbackPlan: PlanId = "pro";
+
+function validPlan(value: string | undefined): value is PlanId {
+  return Boolean(value && paidPlans.has(value as PlanId));
+}
+
+function trialDaysRemaining(trialEndsAt: string | null, now = Date.now()) {
+  if (!trialEndsAt) return null;
+  return Math.max(0, Math.ceil((Date.parse(trialEndsAt) - now) / 86_400_000));
 }
 
 export async function getWorkspaceBillingContext(env: Env, workspaceId: string): Promise<WorkspaceBillingContext> {
   // read billing record
   const billingDoc = await fsGet(env, `billingSubscriptions/${safeId(workspaceId)}`);
   const bf = billingDoc?.fields;
-  const storedStatus = (str(bf, "status") ?? "free") as BillingStatus | "free";
+  const storedStatus = (str(bf, "status") ?? "expired") as BillingStatus | "free";
   const provider = str(bf, "provider") ?? null;
-  const rawPlan = str(bf, "plan") ?? "free";
+  const rawPlan = str(bf, "plan");
   const currentPeriodEnd = str(bf, "currentPeriodEnd") ?? null;
-  const status = storedStatus === "free" ? "free" : billingStatusAtPeriodEnd(storedStatus, rawPlan as PlanId, currentPeriodEnd);
-  const plan: PlanId =
-    (status === "active" || status === "past_due") && rawPlan !== "free"
-      ? (rawPlan as PlanId)
-      : "free";
+  const trialStartedAt = str(bf, "trialStartedAt") ?? null;
+  const trialEndsAt = str(bf, "trialEndsAt") ?? null;
+  const trialPlan = validPlan(str(bf, "trialPlan")) ? str(bf, "trialPlan") as PlanId : null;
+  const agency = await getAgencyConfig(env, workspaceId);
+  const plan = agency ? "agency" : validPlan(rawPlan) ? rawPlan : fallbackPlan;
+  let status = billingStatusAtPeriodEnd(storedStatus === "free" ? "expired" : storedStatus, plan, currentPeriodEnd);
+  const paidAccess = plan === "founder"
+    ? status === "active"
+    : ["active", "past_due"].includes(status) && (!currentPeriodEnd || Date.parse(currentPeriodEnd) > Date.now());
+  if (!paidAccess && trialEndsAt && Date.parse(trialEndsAt) > Date.now() && trialPlan) {
+    status = "trialing";
+  } else if (!paidAccess && status === "pending") {
+    status = "expired";
+  }
+  const hasAccess = paidAccess || status === "trialing";
   const interval = str(bf, "interval") ?? null;
   const billingCountry = str(bf, "billingCountry") ?? null;
   const cancelAtPeriodEnd = bool(bf, "cancelAtPeriodEnd");
@@ -125,9 +152,11 @@ export async function getWorkspaceBillingContext(env: Env, workspaceId: string):
 
   return {
     workspaceId, plan, status, provider, interval, billingCountry,
-    entitlements: planEntitlements[plan],
+    entitlements: planEntitlements[status === "trialing" && trialPlan ? trialPlan : plan],
     usedEmails, usedDocuments, activeClients,
-    founderSeatNumber, currentPeriodEnd, cancelAtPeriodEnd, pastDue
+    founderSeatNumber, currentPeriodEnd: status === "trialing" ? trialEndsAt : currentPeriodEnd,
+    cancelAtPeriodEnd, pastDue, hasAccess, trialStartedAt, trialEndsAt,
+    trialDaysRemaining: trialDaysRemaining(trialEndsAt)
   };
 }
 
@@ -156,10 +185,22 @@ export function toBillingContextResponse(ctx: WorkspaceBillingContext): BillingC
     currentPeriodEnd: ctx.currentPeriodEnd,
     cancelAtPeriodEnd: ctx.cancelAtPeriodEnd,
     pastDue: ctx.pastDue
+    ,hasAccess: ctx.hasAccess
+    ,trialStartedAt: ctx.trialStartedAt
+    ,trialEndsAt: ctx.trialEndsAt
+    ,trialDaysRemaining: ctx.trialDaysRemaining
   };
 }
 
 // ── enforcement helpers ───────────────────────────────────────────────────────
+
+export function checkBillingAccess(ctx: WorkspaceBillingContext): Response | undefined {
+  if (ctx.hasAccess) return undefined;
+  return errorResponse("forbidden", "Your trial or subscription has ended. Choose a plan to continue.", 402, {
+    reason: "trial_expired",
+    upgradePath: "/pricing"
+  });
+}
 
 /** Returns an error Response if the workspace does not have a boolean entitlement, or undefined if allowed. */
 export function checkEntitlement(

@@ -4,6 +4,7 @@ import { createFirestoreAuthStore } from "../auth/firestoreAuthStore";
 import { verifyFirebaseToken } from "../auth/firebaseIdentity";
 import type { Env } from "../env";
 import { workspaceContext } from "../growth/growthRoutes";
+import { checkBillingAccess, getWorkspaceBillingContext } from "../billing/entitlements";
 import { errorResponse, jsonResponse } from "../responses";
 
 const driveFileSchema = z.object({
@@ -32,6 +33,10 @@ async function firestore(env: Env, url: string, init: RequestInit = {}) {
 export async function routeGoogleDriveRequest(request: Request, env: Env): Promise<Response> {
   const context = await workspaceContext(request, env, verifyFirebaseToken, createFirestoreAuthStore(env));
   if (context instanceof Response) return context;
+  if (request.method !== "GET") {
+    const billingAccessError = checkBillingAccess(await getWorkspaceBillingContext(env, context.workspaceId));
+    if (billingAccessError) return billingAccessError;
+  }
   const url = new URL(request.url);
   if (url.pathname === "/v1/integrations/google-drive/folder") {
     if (request.method === "GET") {

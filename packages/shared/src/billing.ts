@@ -1,4 +1,4 @@
-export const planIds = ["free", "basic", "operational", "pro", "founder", "agency"] as const;
+export const planIds = ["basic", "operational", "pro", "founder", "agency"] as const;
 export type PlanId = (typeof planIds)[number];
 
 export type PlanEntitlements = {
@@ -24,7 +24,6 @@ export type PlanEntitlements = {
 };
 
 export const planEntitlements: Record<PlanId, PlanEntitlements> = {
-  free:        { clientManagement: false, activeClients: 3,    monthlyDocuments: 3,    monthlyClientEmails: 0,    digitalSignatures: false, clientPortals: true,  meetingScheduling: false, automatedFollowUps: false, recurringInvoices: false, workflowRecipes: false, advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1, taskManagement: false },
   basic:       { clientManagement: true,  activeClients: 10,   monthlyDocuments: null, monthlyClientEmails: 50,   digitalSignatures: true,  clientPortals: true,  meetingScheduling: false, automatedFollowUps: false, recurringInvoices: false, workflowRecipes: false, advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1, taskManagement: false },
   operational: { clientManagement: true,  activeClients: null, monthlyDocuments: null, monthlyClientEmails: 250,  digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: false, customBranding: false, advancedReports: false, collaborators: 1, taskManagement: true  },
   pro:         { clientManagement: true,  activeClients: null, monthlyDocuments: null, monthlyClientEmails: 1000, digitalSignatures: true,  clientPortals: true,  meetingScheduling: true,  automatedFollowUps: true,  recurringInvoices: true,  workflowRecipes: true,  advancedWorkflowRecipes: true,  customBranding: true,  advancedReports: true,  collaborators: 1, taskManagement: true  },
@@ -40,8 +39,8 @@ export function canUse(plan: PlanId, feature: keyof PlanEntitlements) {
 // Shared billing context type (returned by GET /v1/billing/context)
 // ---------------------------------------------------------------------------
 
-export type BillingProvider = "razorpay" | "dodo";
-export type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
+export type BillingProvider = "razorpay" | "dodo" | "system" | "admin";
+export type BillingStatus = "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
 export type BillingInterval = "monthly" | "annual" | "lifetime";
 
 export type BillingUsage = {
@@ -65,7 +64,7 @@ export type BillingRemaining = {
 export type BillingContextResponse = {
   workspaceId: string;
   plan: PlanId;
-  status: BillingStatus | "free";
+  status: BillingStatus;
   provider: BillingProvider | null;
   interval: BillingInterval | null;
   billingCountry: string | null;
@@ -78,6 +77,13 @@ export type BillingContextResponse = {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   pastDue: boolean;
+  hasAccess: boolean;
+  trialStartedAt: string | null;
+  trialEndsAt: string | null;
+  trialDaysRemaining: number | null;
+  // Seat tracking for agency mode
+  seatsUsed?: number;       // current number of active team members
+  seatLimit?: number;       // maxSeats set by admin (null = not agency mode)
 };
 
 // ---------------------------------------------------------------------------

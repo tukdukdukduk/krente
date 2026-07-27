@@ -38,6 +38,15 @@ type FeedbackFormEmailInput = {
   formUrl: string;
 };
 
+type AgencyInviteEmailInput = {
+  recipientName: string;
+  agencyBrandName: string;
+  inviterName: string;
+  inviteUrl: string;
+  expiresInHours: number;
+};
+
+
 function escapeHtml(value: string) {
   return value
     .replace(/&/g, "&amp;")
@@ -148,6 +157,29 @@ export function getProjectSendEmailTemplate(input: ProjectSendEmailInput) {
       `${input.senderName ?? "Centralee"} has invited you to the project portal for ${input.projectName}.`,
       `You can track active deliveries, milestones, and linked documents all in one place.`,
       `Open Project Portal: ${input.projectUrl}`
+    ].join("\n")
+  };
+}
+
+export function agencyInviteEmail(opts: AgencyInviteEmailInput) {
+  const recipientName = escapeHtml(opts.recipientName);
+  const agencyBrandName = escapeHtml(opts.agencyBrandName);
+  const inviterName = escapeHtml(opts.inviterName);
+  
+  return {
+    subject: `You've been invited to join ${opts.agencyBrandName} on Centralee`,
+    html: renderEmailLayout({
+      headline: `Welcome to ${agencyBrandName}`,
+      bodyHtml: `<p>Hi ${recipientName},</p><p>${inviterName} has invited you to join their workspace on Centralee.</p><p>Accept the invitation within ${opts.expiresInHours} hours to set up your account and get started.</p>`,
+      buttonLabel: "Accept Invitation",
+      actionLink: opts.inviteUrl,
+      footerHtml: CLIENT_FOOTER_HTML
+    }),
+    text: [
+      `Hi ${opts.recipientName},`,
+      `${opts.inviterName} has invited you to join ${opts.agencyBrandName} on Centralee.`,
+      `Accept the invitation within ${opts.expiresInHours} hours to set up your account.`,
+      `Accept Invitation: ${opts.inviteUrl}`
     ].join("\n")
   };
 }

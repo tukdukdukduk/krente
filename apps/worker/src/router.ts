@@ -10,6 +10,7 @@ import { routeAdminRequest } from "./admin/adminRoutes";
 import { routeWordPressIntegrationRequest, routePublicWordPressLeadRequest } from "./integrations/wordpress";
 import { routeGoogleDriveRequest } from "./integrations/googleDrive";
 import { routeCommunityRequest } from "./community/communityRoutes";
+import { routeTeamRequest } from "./team/teamRoutes";
 
 function isKnownRouteGroup(pathname: string) {
   return apiRouteGroups.some((routeGroup) => pathname === routeGroup || pathname.startsWith(`${routeGroup}/`));
@@ -60,7 +61,12 @@ async function routeRequestOnce(request: Request, env: Env): Promise<Response> {
       return await routeAdminRequest(request, env);
     }
 
+    if (url.pathname.startsWith("/api/team")) {
+      return await routeTeamRequest(request, env);
+    }
+
     if (url.pathname === "/v1/community" || url.pathname.startsWith("/v1/community/")) {
+
       return await routeCommunityRequest(request, env);
     }
 

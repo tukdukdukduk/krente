@@ -38,7 +38,6 @@ Competitor pricing changes often. Treat this as directional context.
 
 | Plan | India Monthly | International Monthly | Purpose |
 |---|---:|---:|---|
-| Free | Rs. 0 | $0 | Learn the connected workflow with strict client/document limits. |
 | Basic | Rs. 499 | $7 | Run the core workflow manually. |
 | Operational | Rs. 999 | $15 | Unlock the full solo loop and scheduled automations. |
 | Pro | Rs. 1,999 | $29 | Add branding, advanced reporting, higher email allowance, and priority support. |
@@ -55,16 +54,6 @@ with the same fair-use email/storage allowance as Pro. It excludes team seats,
 future standalone products, resale, and third-party usage sold as an add-on.
 
 ## Tier Packaging
-
-Free:
-
-- leads and clients
-- projects and tasks
-- invoices
-- basic payment methods
-- basic dashboard
-- limited proposals/contracts
-- limited client portal links
 
 Basic:
 

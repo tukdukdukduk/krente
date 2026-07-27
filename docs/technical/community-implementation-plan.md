@@ -15,12 +15,7 @@ Create a Centralee community where only administrators publish posts. Anyone can
 
 ### Signed-in actions
 
-- Upvote or downvote a post; one active vote per user.
-- Remove a vote.
-- Save or unsave a post.
-- Add comments; comments appear immediately.
-- Flag a post or comment for administrator review.
-- Send signed-out users to sign-in and return them to the original community URL afterwards.
+- Upvote or downvote a post; one igned-out users to sign-in and return them to the original community URL afterwards.
 
 ### Administrator tools
 

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export * from "./auth";
 export * from "./billing";
+export * from "./agency";
 
 const personNameInputSchema = z
   .string()

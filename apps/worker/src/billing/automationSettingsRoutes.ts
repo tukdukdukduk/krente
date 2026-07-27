@@ -3,7 +3,7 @@ import type { Env } from "../env";
 import { verifyFirebaseToken } from "../auth/firebaseIdentity";
 import { getGoogleAccessToken } from "../auth/googleAccessToken";
 import { errorResponse, jsonResponse } from "../responses";
-import { getWorkspaceBillingContext, checkEntitlement } from "./entitlements";
+import { getWorkspaceBillingContext, checkBillingAccess, checkEntitlement } from "./entitlements";
 
 const dayOffsets = z.array(z.number().int().min(1).max(30)).max(5);
 
@@ -114,6 +114,8 @@ export async function routeAutomationSettingsRequest(request: Request, env: Env)
     if (!parsed.success) return errorResponse("validation_error", "Check automation settings fields and try again.", 400);
 
     const ctx = await getWorkspaceBillingContext(env, workspaceId);
+    const billingAccessError = checkBillingAccess(ctx);
+    if (billingAccessError) return billingAccessError;
     const entitlementErr = checkEntitlement(ctx, "automatedFollowUps", "Automation settings");
     if (entitlementErr) return entitlementErr;
 

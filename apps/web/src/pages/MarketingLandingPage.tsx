@@ -178,7 +178,7 @@ export function MarketingLandingPage() {
               className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               href={appLinks.signup}
             >
-              Start free trial
+              Start 15-day trial
             </a>
           </div>
         </div>
@@ -196,7 +196,7 @@ export function MarketingLandingPage() {
                 Centralee brings leads, projects, invoices, contracts, payments, meetings, and client delivery into one calm workspace.
               </p>
               <div className="mt-10 flex flex-col gap-4 sm:flex-row">
-                <PrimaryLink>Start your 14-day free trial</PrimaryLink>
+                <PrimaryLink>Start your 15-day trial</PrimaryLink>
                 <SecondaryLink href={appLinks.app}>Open app</SecondaryLink>
               </div>
             </RevealStagger>
@@ -326,7 +326,7 @@ export function MarketingLandingPage() {
                 Centralee is strongest when the same work moves through every stage without a context switch.
               </p>
               <div className="mt-10 flex">
-                <PrimaryLink>Start your 14-day free trial</PrimaryLink>
+                <PrimaryLink>Start your 15-day trial</PrimaryLink>
               </div>
             </div>
           </RevealStagger>
@@ -398,7 +398,7 @@ export function MarketingLandingPage() {
               Try Centralee with your real leads, projects, invoices, and meetings. No marketing site account required.
             </p>
             <div className="mt-12 flex flex-col justify-center gap-4 sm:flex-row">
-              <PrimaryLink>Start your 14-day free trial</PrimaryLink>
+              <PrimaryLink>Start your 15-day trial</PrimaryLink>
               <SecondaryLink href={appLinks.login}>Log in to your account</SecondaryLink>
             </div>
           </div>
@@ -435,7 +435,7 @@ export function MarketingLandingPage() {
           </div>
           <nav className="flex flex-wrap gap-x-8 gap-y-4 text-sm font-medium text-muted-foreground" aria-label="Footer">
             <a className="hover:text-foreground transition-colors" href={appLinks.login}>Log in</a>
-            <a className="hover:text-foreground transition-colors" href={appLinks.signup}>Start free trial</a>
+            <a className="hover:text-foreground transition-colors" href={appLinks.signup}>Start 15-day trial</a>
             <a className="hover:text-foreground transition-colors" href="/privacy">Privacy</a>
             <a className="hover:text-foreground transition-colors" href="/terms">Terms</a>
             <a className="hover:text-foreground transition-colors" href="/security">Security</a>

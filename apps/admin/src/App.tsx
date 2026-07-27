@@ -2,17 +2,17 @@ import { FormEvent, ReactNode, useEffect, useMemo, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowUpRight, BadgeDollarSign, BarChart3, CheckCircle2,
   ChevronRight, CircleDollarSign, ClipboardList, FileSignature, FileText, LayoutDashboard,
-  LogOut, Mail, Menu, ReceiptText, RefreshCw, Search, Settings2, ShieldCheck, Users, X, MessageSquare
+  LogOut, Mail, Menu, ReceiptText, RefreshCw, Search, Settings2, ShieldCheck, Users, X, MessageSquare, Briefcase
 } from "lucide-react";
 import {
   GoogleAuthProvider, User, onAuthStateChanged, signInWithEmailAndPassword, signInWithPopup, signOut
 } from "firebase/auth";
 import { firebaseAuth } from "./lib/firebase";
-import { adminApi } from "./lib/api";
+import { adminApi, Agency, AgencyDetail, listAgencies, createAgency, getAgency, updateAgency } from "./lib/api";
 
 const ADMIN_UID = "BqNpD84mRTZCdo1gpvTmlfBDlHq2";
 
-type View = "overview" | "users" | "emails" | "documents" | "billing" | "community" | "settings" | "audit";
+type View = "overview" | "users" | "emails" | "documents" | "billing" | "community" | "settings" | "audit" | "agencies";
 type Row = Record<string, unknown>;
 type AdminUser = {
   uid: string; email?: string; displayName?: string; workspaceId?: string; plan: string;
@@ -41,6 +41,7 @@ const nav: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
   { id: "documents", label: "Documents", icon: FileText },
   { id: "billing", label: "Billing", icon: BadgeDollarSign },
   { id: "community", label: "Community", icon: MessageSquare },
+  { id: "agencies", label: "Agencies", icon: Briefcase },
   { id: "settings", label: "Commercial settings", icon: Settings2 },
   { id: "audit", label: "Audit trail", icon: ClipboardList }
 ];
@@ -162,14 +163,43 @@ function UsersView({ users, refresh }: { users: AdminUser[]; refresh: () => Prom
   </>;
 }
 
+function ConvertToAgencyDrawer({ user, close, saved }: { user: AdminUser; close: () => void; saved: () => Promise<void> }) {
+  const [brandName, setBrandName] = useState(user.displayName || "");
+  const [maxSeats, setMaxSeats] = useState(3);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const cost = 2500 + Math.max(0, maxSeats - 3) * 150;
+  async function convert() {
+    setBusy(true); setError("");
+    try {
+      await adminApi(`/v1/admin/users/${user.uid}/convert-to-agency`, {
+        method: "POST",
+        body: JSON.stringify({ brandName, maxSeats, ownerEmail: user.email })
+      });
+      await saved();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Conversion failed."); setBusy(false); }
+  }
+  return <div className="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}><aside className="drawer">
+    <button className="icon-button drawer-close" onClick={close} aria-label="Close"><X size={19} /></button>
+    <p className="eyebrow">Agency conversion</p><h2>Convert to Agency</h2>
+    <p className="muted">This promotes <strong>{user.displayName || user.email}</strong>'s workspace ({user.workspaceId}) to full agency mode and sets their billing plan to agency/active.</p>
+    <label>Agency Brand Name<input value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Acme Digital" required /></label>
+    <label>Max Seats<input type="number" min="1" value={maxSeats} onChange={(e) => setMaxSeats(Number(e.target.value))} /></label>
+    <div className="notice"><strong>Cost</strong><p>₹2,500 base + {Math.max(0, maxSeats - 3)} extra × ₹150 = <strong>{money(cost)}/mo</strong></p></div>
+    {error && <p className="form-error">{error}</p>}
+    <div className="drawer-actions"><button className="secondary" onClick={close}>Cancel</button><button className="primary" onClick={convert} disabled={busy || !brandName || !user.workspaceId}>{busy ? "Converting…" : "Convert to Agency"}</button></div>
+  </aside></div>;
+}
+
 function SubscriptionDrawer({ user, close, saved }: { user: AdminUser; close: () => void; saved: () => Promise<void> }) {
-  const VALID_PLANS = ["free", "basic", "operational", "pro", "founder"];
+  const VALID_PLANS = ["basic", "operational", "pro", "founder"];
   const VALID_STATUSES = ["active", "trialing", "past_due", "cancelled", "expired"];
-  const [plan, setPlan] = useState(VALID_PLANS.includes(user.plan) ? user.plan : "free");
+  const [plan, setPlan] = useState(VALID_PLANS.includes(user.plan) ? user.plan : "basic");
   const [status, setStatus] = useState(VALID_STATUSES.includes(user.subscriptionStatus) ? user.subscriptionStatus : "active");
   const [interval, setInterval] = useState("monthly");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [converting, setConverting] = useState(false);
   async function save() {
     setBusy(true); setError("");
     try {
@@ -184,14 +214,16 @@ function SubscriptionDrawer({ user, close, saved }: { user: AdminUser; close: ()
       await saved();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Account access could not be updated."); setBusy(false); }
   }
+  if (converting) return <ConvertToAgencyDrawer user={user} close={() => setConverting(false)} saved={saved} />;
   return <div className="drawer-backdrop" onMouseDown={(event) => event.target === event.currentTarget && close()}><aside className="drawer">
     <button className="icon-button drawer-close" onClick={close} aria-label="Close"><X size={19} /></button>
     <p className="eyebrow">Privileged action</p><h2>Manage subscription</h2><p className="muted">This immediately changes server-side entitlements. The action and its previous state will be recorded.</p>
     <div className="identity-card"><span className="avatar large">{(user.displayName || user.email || "U")[0].toUpperCase()}</span><div><strong>{user.displayName || user.email}</strong><span>{user.email}</span><small>{user.workspaceId || "No workspace"}</small></div></div>
-    <label>Plan<select value={plan} onChange={(e) => setPlan(e.target.value)}><option value="free">Free</option><option value="basic">Basic</option><option value="operational">Operational</option><option value="pro">Pro</option><option value="founder">Founder Edition</option></select></label>
+    <label>Plan<select value={plan} onChange={(e) => setPlan(e.target.value)}><option value="basic">Basic</option><option value="operational">Operational</option><option value="pro">Pro</option><option value="founder">Founder Edition</option><option value="agency">Agency</option></select></label>
     <label>Status<select value={status} onChange={(e) => setStatus(e.target.value)}><option value="active">Active</option><option value="trialing">Trialing</option><option value="past_due">Past due</option><option value="cancelled">Cancelled</option><option value="expired">Expired</option></select></label>
     <label>Billing interval<select value={interval} onChange={(e) => setInterval(e.target.value)}><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
     {error && <p className="form-error">{error}</p>}
+    <div className="notice" style={{cursor:"pointer"}} onClick={() => setConverting(true)}><strong>🏢 Convert to Agency</strong><p>Promote this workspace to multi-user agency mode with custom seat limits and branding.</p></div>
     <div className="danger-zone"><div><strong>{user.disabled ? "Restore account access" : "Suspend account access"}</strong><p>{user.disabled ? "Allow this identity to sign in again." : "Immediately block this Firebase identity from signing in."}</p></div><button className={user.disabled ? "secondary" : "danger-button"} onClick={toggleAccess} disabled={busy}>{user.disabled ? "Restore" : "Suspend"}</button></div>
     <div className="drawer-actions"><button className="secondary" onClick={close}>Cancel</button><button className="primary" onClick={save} disabled={busy || !user.workspaceId}>{busy ? "Saving…" : "Apply subscription"}</button></div>
   </aside></div>;
@@ -260,6 +292,122 @@ function AuditView({ rows }: { rows: Row[] }) {
     <section className="timeline">{rows.map((row) => <article key={String(row.id)}><span className="timeline-dot"><ShieldCheck size={16} /></span><div><div className="timeline-head"><strong>{titleCase(row.action)}</strong><time>{date(row.createdAt)}</time></div><p><b>{String(row.actorEmail ?? row.actorUid ?? "Administrator")}</b> changed {titleCase(row.targetType)} <span className="mono">{String(row.targetId ?? "")}</span>.</p></div></article>)}{!rows.length && <Empty>No privileged changes have been made.</Empty>}</section></>;
 }
 
+function AgenciesView({ agencies, refresh }: { agencies: Agency[]; refresh: () => Promise<void> }) {
+  const [creating, setCreating] = useState(false);
+  const [selected, setSelected] = useState<Agency | null>(null);
+
+  return <>
+    <PageHeader eyebrow="Agency management" title="Agencies." description="Provision and manage multi-tenant agency workspaces. Convert existing users or create fresh agency accounts." action={<button className="primary" onClick={() => setCreating(true)}>+ New Agency</button>} />
+    <section className="panel table-panel">
+      <table>
+        <thead><tr><th>Brand Name</th><th>Owner</th><th>Seats</th><th>Monthly</th><th>Status</th><th>Since</th><th /></tr></thead>
+        <tbody>{agencies.map(agency => (
+          <tr key={agency.id}>
+            <td><div className="user-cell"><span className="avatar">{(agency.brandName || "A")[0].toUpperCase()}</span><span><strong>{agency.brandName || "—"}</strong><small className="mono">{agency.id}</small></span></div></td>
+            <td>{(agency as any).ownerEmail || "—"}</td>
+            <td>{agency.maxSeats}</td>
+            <td>{money(agency.monthlyCostInr)}</td>
+            <td><Status value={agency.suspended ? "suspended" : "active"} /></td>
+            <td>{date(agency.createdAt, false)}</td>
+            <td><button className="row-action" onClick={() => setSelected(agency)}>Manage<ChevronRight size={15} /></button></td>
+          </tr>
+        ))}</tbody>
+      </table>
+      {!agencies.length && <Empty>No agencies yet. Create one above or convert an existing user from the Users tab.</Empty>}
+    </section>
+    {creating && <CreateAgencyDrawer close={() => setCreating(false)} saved={async () => { await refresh(); setCreating(false); }} />}
+    {selected && <AgencyDetailDrawer agency={selected} close={() => setSelected(null)} saved={async () => { await refresh(); setSelected(null); }} />}
+  </>;
+}
+
+function CreateAgencyDrawer({ close, saved }: { close: () => void; saved: () => Promise<void> }) {
+  const [brandName, setBrandName] = useState("");
+  const [ownerEmail, setOwnerEmail] = useState("");
+  const [ownerName, setOwnerName] = useState("");
+  const [maxSeats, setMaxSeats] = useState(3);
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  
+  const cost = 2500 + Math.max(0, maxSeats - 3) * 150;
+
+  async function submit() {
+    setBusy(true); setError("");
+    try {
+      await createAgency(undefined, { subdomain: "", brandName, ownerEmail, ownerName, maxSeats, notes });
+      await saved();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not create agency.");
+      setBusy(false);
+    }
+  }
+
+  return <div className="drawer-backdrop" onMouseDown={(event) => event.target === event.currentTarget && close()}><aside className="drawer">
+    <button className="icon-button drawer-close" onClick={close} aria-label="Close"><X size={19} /></button>
+    <p className="eyebrow">Provisioning</p><h2>Create Agency</h2>
+    <label>Brand Name<input value={brandName} onChange={(e) => setBrandName(e.target.value)} required /></label>
+    <label>Owner Name<input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} required /></label>
+    <label>Owner Email<input type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} required /></label>
+    <label>Max Seats<input type="number" min="1" value={maxSeats} onChange={(e) => setMaxSeats(Number(e.target.value))} required /></label>
+    <div className="notice"><strong>Seat cost calculator</strong><p>Base ₹2,500 + {Math.max(0, maxSeats - 3)} extra seats × ₹150 = Total {money(cost)} / month</p></div>
+    <label>Notes<textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+    {error && <p className="form-error">{error}</p>}
+    <div className="drawer-actions"><button className="secondary" onClick={close}>Cancel</button><button className="primary" onClick={submit} disabled={busy || !brandName || !ownerEmail}>Create</button></div>
+  </aside></div>;
+}
+
+function AgencyDetailDrawer({ agency, close, saved }: { agency: Agency; close: () => void; saved: () => Promise<void> }) {
+  const [detail, setDetail] = useState<AgencyDetail | null>(null);
+  const [maxSeats, setMaxSeats] = useState(agency.maxSeats);
+  const [suspended, setSuspended] = useState(agency.suspended || false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const cost = 2500 + Math.max(0, maxSeats - 3) * 150;
+
+  useEffect(() => { getAgency(undefined, agency.id).then(setDetail).catch(() => setError("Failed to load details")); }, [agency.id]);
+
+  async function save() {
+    setBusy(true); setError("");
+    try {
+      await updateAgency(undefined, agency.id, { maxSeats, suspended, brandName: agency.brandName || "Agency" });
+      await saved();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update agency.");
+      setBusy(false);
+    }
+  }
+
+  return <div className="drawer-backdrop" onMouseDown={(event) => event.target === event.currentTarget && close()}><aside className="drawer">
+    <button className="icon-button drawer-close" onClick={close} aria-label="Close"><X size={19} /></button>
+    <p className="eyebrow">Agency workspace</p><h2>{agency.brandName || agency.id}</h2>
+    <div className="identity-card" style={{marginBottom:16}}>
+      <span className="avatar large">{(agency.brandName || "A")[0].toUpperCase()}</span>
+      <div>
+        <strong>{agency.brandName}</strong>
+        <span className="mono" style={{fontSize:12}}>{agency.id}</span>
+        <small>{(agency as any).ownerEmail || "No owner email recorded"}</small>
+      </div>
+    </div>
+    <label>Max Seats
+      <input type="number" min="1" value={maxSeats} onChange={(e) => setMaxSeats(Number(e.target.value))} required />
+    </label>
+    <div className="notice"><strong>Seat pricing</strong><p>₹2,500 + {Math.max(0, maxSeats - 3)} extra × ₹150 = <strong>{money(cost)}/mo</strong></p></div>
+    <label className="toggle"><span><strong>Suspend agency</strong><small>Blocks all team member logins immediately.</small></span><input type="checkbox" checked={suspended} onChange={(e) => setSuspended(e.target.checked)} /></label>
+    
+    <div style={{marginTop: 20}}>
+      <p className="eyebrow" style={{marginBottom:8}}>Team members</p>
+      {detail ? (
+        detail.members.length ? (
+          <div className="compact-list">{detail.members.map(m => <div key={m.uid}><span className="avatar">{(m.displayName || m.email || "?")[0].toUpperCase()}</span><span><strong>{m.displayName || m.email}</strong><small>{m.email}</small></span></div>)}</div>
+        ) : <p className="muted" style={{fontSize:13}}>No members yet. The owner can invite team members from the agency portal.</p>
+      ) : <div className="loading-panel"><span className="spinner" /></div>}
+    </div>
+
+    {error && <p className="form-error">{error}</p>}
+    <div className="drawer-actions"><button className="secondary" onClick={close}>Close</button><button className="primary" onClick={save} disabled={busy}>Save changes</button></div>
+  </aside></div>;
+}
+
 export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -275,6 +423,7 @@ export function App() {
   const [communityFlags, setCommunityFlags] = useState<Row[]>([]);
   const [settings, setSettings] = useState<CommercialSettings | null>(null);
   const [documentType, setDocumentType] = useState("invoices");
+  const [agencies, setAgencies] = useState<Agency[]>([]);
 
   useEffect(() => onAuthStateChanged(firebaseAuth, async (next) => {
     if (next && next.uid !== ADMIN_UID) { setDenied(true); await signOut(firebaseAuth); setUser(null); }
@@ -294,6 +443,7 @@ export function App() {
       if (target === "settings") setSettings(await adminApi<CommercialSettings>("/v1/admin/settings"));
       if (target === "documents") setRows(await adminApi<Row[]>(`/v1/admin/documents?type=${documentType}`));
       if (target === "community") { setCommunityPosts(await adminApi<Row[]>("/v1/admin/community/posts")); setCommunityFlags(await adminApi<Row[]>("/v1/admin/community/flags")); }
+      if (target === "agencies") setAgencies(await listAgencies());
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The control plane could not load this view."); }
     finally { setLoading(false); }
   }
@@ -322,6 +472,7 @@ export function App() {
         {view === "billing" && <BillingView rows={rows} />}
         {view === "settings" && settings && <SettingsView initial={settings} refresh={() => load("settings")} />}
         {view === "audit" && <AuditView rows={rows} />}
+        {view === "agencies" && <AgenciesView agencies={agencies} refresh={() => load("agencies")} />}
       </div>
     </main>
   </div>;

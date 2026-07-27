@@ -1,0 +1,15 @@
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://static.cloudflareinsights.com https://apis.google.com https://accounts.google.com https://checkout.razorpay.com https://cdn.razorpay.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' ws: wss: https:; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://checkout.razorpay.com https://api.razorpay.com;
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Permissions-Policy: accelerometer=*, gyroscope=*, magnetometer=*, payment=*
+  X-Robots-Tag: noindex, follow
+
+# Prevent browsers from caching the HTML entry point — ensures fresh asset hashes after every deploy
+/index.html
+  Cache-Control: no-store
+
+/login
+  Cache-Control: no-store
+
+/signup
+  Cache-Control: no-store

@@ -15,8 +15,9 @@ import {
 import { defaultCommercialSettings, getCommercialSettings } from "../billing/commercialSettings";
 
 const DEFAULT_ADMIN_UID = "BqNpD84mRTZCdo1gpvTmlfBDlHq2";
-const PLANS = new Set<PlanId>(["free", "basic", "operational", "pro", "founder"]);
+const PLANS = new Set<PlanId>(["basic", "operational", "pro", "founder", "agency"]);
 const STATUSES = new Set(["active", "trialing", "past_due", "cancelled", "expired"]);
+const AGENCY_TRIAL_DAYS = 7;
 
 type FirebaseAccount = {
   localId: string;
@@ -84,11 +85,14 @@ function workspaceIdFor(profile: AdminRecord | undefined) {
 }
 
 async function allUserRows(env: Env) {
-  const [accounts, profiles, billing] = await Promise.all([
-    listFirebaseAccounts(env),
+  console.log("[admin] allUserRows: fetching Firebase accounts...");
+  const accounts = await listFirebaseAccounts(env);
+  console.log(`[admin] allUserRows: got ${accounts.length} accounts. Fetching profiles+billing...`);
+  const [profiles, billing] = await Promise.all([
     listAdminCollection(env, "users", 1000),
     listAdminCollection(env, "billingSubscriptions", 1000)
   ]);
+  console.log(`[admin] allUserRows: got ${profiles.length} profiles, ${billing.length} billing records.`);
   const profilesByUid = new Map(profiles.map((profile) => [String(profile.uid ?? profile.id), profile]));
   const billingByWorkspace = new Map(billing.map((record) => [record.id, record]));
   return accounts.map((account) => {
@@ -107,8 +111,8 @@ async function allUserRows(env: Env) {
       username: profile?.username,
       onboardingStatus: profile?.onboardingStatus,
       freelancerType: profile?.freelancerType,
-      plan: subscription?.plan ?? "free",
-      subscriptionStatus: subscription?.status ?? "active",
+      plan: subscription?.plan ?? "basic",
+      subscriptionStatus: subscription?.status ?? "expired",
       billing: subscription ?? null
     };
   });
@@ -129,7 +133,7 @@ async function overview(env: Env) {
     queryCollectionGroup(env, "proposals", 1000),
     getSettings(env)
   ]);
-  const activeSubscriptions = users.filter((user) => user.plan !== "free" && ["active", "trialing"].includes(String(user.subscriptionStatus))).length;
+  const activeSubscriptions = users.filter((user) => ["active", "trialing"].includes(String(user.subscriptionStatus))).length;
   const successfulTransactions = transactions.filter((item) => ["paid", "completed", "succeeded", "active"].includes(String(item.status).toLowerCase()));
   const grossRevenue = successfulTransactions.reduce((sum, item) => sum + (typeof item.amount === "number" ? item.amount : 0), 0);
   return {
@@ -145,7 +149,7 @@ async function overview(env: Env) {
       grossRevenue
     },
     plans: Object.entries(users.reduce<Record<string, number>>((acc, user) => {
-      const plan = String(user.plan ?? "free");
+      const plan = String(user.plan ?? "basic");
       acc[plan] = (acc[plan] ?? 0) + 1;
       return acc;
     }, {})).map(([plan, count]) => ({ plan, count })),
@@ -183,7 +187,36 @@ export async function routeAdminRequest(request: Request, env: Env): Promise<Res
   const section = parts[2];
 
   try {
-    if (section === "overview" && request.method === "GET") return jsonResponse(await overview(env));
+    // Temporary diagnostic endpoint — remove after debugging
+    if (section === "diag" && request.method === "GET") {
+      const steps: string[] = [];
+      try {
+        steps.push("getting google token...");
+        const { getGoogleAccessToken } = await import("../auth/googleAccessToken");
+        const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
+        steps.push(`token ok (${token.slice(0, 12)}...)`);
+        steps.push("reading firestore workspaces...");
+        const resp = await fetch(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/workspaces?pageSize=1`, {
+          headers: { authorization: `Bearer ${token}` }
+        });
+        steps.push(`firestore -> ${resp.status}`);
+        if (!resp.ok) { const body = await resp.text(); steps.push(`body: ${body.slice(0, 300)}`); }
+        return jsonResponse({ ok: resp.ok, steps });
+      } catch (err) {
+        steps.push(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
+        return jsonResponse({ ok: false, steps }, { status: 500 });
+      }
+    }
+
+    if (section === "overview" && request.method === "GET") {
+      try {
+        const result = await overview(env);
+        return jsonResponse(result);
+      } catch (overviewErr) {
+        console.error("[admin] overview failed:", overviewErr instanceof Error ? overviewErr.stack ?? overviewErr.message : overviewErr);
+        throw overviewErr;
+      }
+    }
 
     if (section === "community" && parts[3] === "posts" && request.method === "GET") {
       return jsonResponse(recent(await listAdminCollection(env, "communityPosts", 500), 500));
@@ -224,6 +257,38 @@ export async function routeAdminRequest(request: Request, env: Env): Promise<Res
       const after = await setAdminDocument(env, path, { ...before, status: "reviewed", reviewedAt: new Date().toISOString(), reviewedBy: admin.uid });
       await recordAdminAudit(env, { actorUid: admin.uid, actorEmail: admin.email, action: "community.flag.review", targetType: "communityFlag", targetId: before.id, before, after });
       return jsonResponse(after);
+    }
+
+    if (section === "migrate-trials" && request.method === "POST") {
+      const dryRun = url.searchParams.get("dryRun") === "1";
+      const now = new Date().toISOString();
+      const trialEndsAt = new Date(Date.parse(now) + 15 * 86_400_000).toISOString();
+      const [workspaces, billing, agencies] = await Promise.all([
+        listAdminCollection(env, "workspaces", 5000),
+        listAdminCollection(env, "billingSubscriptions", 5000),
+        listAdminCollection(env, "agencyConfig", 5000)
+      ]);
+      const billingByWorkspace = new Map(billing.map((record) => [record.id, record]));
+      const agencyIds = new Set(agencies.map((record) => record.id));
+      const result = { scanned: workspaces.length, migrated: 0, skippedPaid: 0, skippedAgency: 0, failed: 0 };
+      for (const workspace of workspaces) {
+        const workspaceId = workspace.id;
+        const current = billingByWorkspace.get(workspaceId);
+        if (agencyIds.has(workspaceId)) { result.skippedAgency += 1; continue; }
+        if (current && String(current.plan ?? "") !== "free") { result.skippedPaid += 1; continue; }
+        if (!dryRun) {
+          try {
+            await setAdminDocument(env, `billingSubscriptions/${workspaceId}`, {
+              ...(current ?? {}), workspaceId, userId: String(current?.userId ?? workspace.ownerUserId ?? ""),
+              plan: "pro", trialPlan: "pro", status: "trialing", provider: "system", interval: "monthly",
+              trialStartedAt: now, trialEndsAt, currentPeriodEnd: trialEndsAt, updatedAt: now, migratedBy: admin.uid
+            });
+            result.migrated += 1;
+          } catch { result.failed += 1; }
+        } else result.migrated += 1;
+      }
+      if (!dryRun) await recordAdminAudit(env, { actorUid: admin.uid, actorEmail: admin.email, action: "billing.free_to_trial_migration", targetType: "billing", targetId: "all", after: result });
+      return jsonResponse({ dryRun, ...result });
     }
 
     if (section === "users" && parts.length === 3 && request.method === "GET") {
@@ -281,6 +346,46 @@ export async function routeAdminRequest(request: Request, env: Env): Promise<Res
       return jsonResponse({ uid: target.uid, disabled: input.disabled });
     }
 
+    if (section === "users" && parts[3] && parts[4] === "convert-to-agency" && request.method === "POST") {
+      const uid = parts[3];
+      const profiles = await listAdminCollection(env, "users", 1000);
+      const profile = profiles.find(p => String(p.uid ?? p.id) === uid);
+      if (!profile) return errorResponse("not_found", "User profile not found.", 404);
+      const workspaceId = String(profile.workspaceId ?? "").trim();
+      if (!workspaceId) return errorResponse("validation_error", "This user does not have a workspace yet.", 400);
+      const input = await request.json() as Record<string, unknown>;
+      const brandName = String(input.brandName ?? profile.name ?? "Agency").trim();
+      const maxSeats = Number(input.maxSeats) || 3;
+      const ownerEmail = String(input.ownerEmail ?? profile.email ?? "").trim();
+      const now = new Date().toISOString();
+      const trialEndsAt = new Date(Date.parse(now) + AGENCY_TRIAL_DAYS * 86_400_000).toISOString();
+      const workspace = await getAdminDocument(env, `workspaces/${workspaceId}`);
+      if (!workspace) return errorResponse("not_found", "Workspace document not found.", 404);
+      await setAdminDocument(env, `workspaces/${workspaceId}`, {
+        ...workspace, agencyMode: true, maxSeats, brandName,
+        agencyEnabledAt: now, agencyEnabledBy: admin.uid
+      });
+      const existingBilling = await getAdminDocument(env, `billingSubscriptions/${workspaceId}`);
+      const existingStatus = String(existingBilling?.status ?? "");
+      await setAdminDocument(env, `billingSubscriptions/${workspaceId}`, existingBilling && ["active", "past_due"].includes(existingStatus)
+        ? { ...existingBilling, plan: "agency", updatedAt: now }
+        : {
+            plan: "agency", trialPlan: "agency", status: "trialing", provider: "system", interval: "monthly",
+            trialStartedAt: now, trialEndsAt, currentPeriodEnd: trialEndsAt, createdAt: now, updatedAt: now
+          });
+      const existing = await getAdminDocument(env, `agencyConfig/${workspaceId}`);
+      await setAdminDocument(env, `agencyConfig/${workspaceId}`, {
+        ...(existing ?? {}), agencyMode: true, maxSeats, brandName, ownerEmail, ownerUid: uid,
+        suspended: false, updatedAt: now, ...(!existing ? { createdAt: now } : {})
+      });
+      await recordAdminAudit(env, {
+        actorUid: admin.uid, actorEmail: admin.email,
+        action: "agency.convert", targetType: "workspace", targetId: workspaceId,
+        after: { workspaceId, brandName, maxSeats, ownerEmail }
+      });
+      return jsonResponse({ workspaceId, brandName, maxSeats });
+    }
+
     if (section === "emails" && request.method === "GET") return jsonResponse(recent(await listAdminCollection(env, "emailEvents", 1000), 500));
     if (section === "transactions" && request.method === "GET") return jsonResponse(recent(await listAdminCollection(env, "billingTransactions", 1000), 500));
     if (section === "audit" && request.method === "GET") return jsonResponse(recent(await listAdminCollection(env, "adminAudit", 1000), 500));
@@ -300,6 +405,149 @@ export async function routeAdminRequest(request: Request, env: Env): Promise<Res
       const after = await setAdminDocument(env, "adminSettings/commercial", { ...before, ...changes, updatedAt: new Date().toISOString(), updatedBy: admin.uid });
       await recordAdminAudit(env, { actorUid: admin.uid, actorEmail: admin.email, action: "settings.update", targetType: "settings", targetId: "commercial", before, after });
       return jsonResponse(after);
+    }
+
+    if (section === "agencies" && parts.length === 3 && request.method === "GET") {
+      const agencies = await listAdminCollection(env, "workspaces", 1000);
+      const agencyConfigs = await listAdminCollection(env, "agencyConfig", 1000);
+      const agencyWorkspaces = agencies.filter(w => w.agencyMode === true);
+      const configsByWorkspace = new Map(agencyConfigs.map(c => [c.id, c]));
+      
+      const response = agencyWorkspaces.map(workspace => {
+        const config = configsByWorkspace.get(workspace.id) || ({} as Record<string, any>);
+        const maxSeats = Number((workspace as Record<string, any>).maxSeats) || Number((config as Record<string, any>).maxSeats) || 3;
+        const monthlyCostInr = 2500 + Math.max(0, maxSeats - 3) * 150;
+        return {
+          ...workspace,
+          ...config,
+          maxSeats,
+          monthlyCostInr
+        };
+      });
+      return jsonResponse(response);
+    }
+
+    if (section === "agencies" && parts.length === 3 && request.method === "POST") {
+      const input = await request.json() as Record<string, unknown>;
+      const brandName = String(input.brandName ?? "Agency Name").trim();
+      // Auto-generate a stable workspace ID from the brand name + short random suffix
+      const slugBase = brandName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "agency";
+      const suffix = crypto.randomUUID().slice(0, 6);
+      const subdomain = `${slugBase}-${suffix}`;
+
+      const maxSeats = Number(input.maxSeats) || 3;
+      const brandNameFinal = brandName;
+      const ownerEmail = String(input.ownerEmail ?? "");
+      const ownerName = String(input.ownerName ?? "");
+      const notes = input.notes ? String(input.notes) : undefined;
+      const now = new Date().toISOString();
+
+      const workspace = await setAdminDocument(env, `workspaces/${subdomain}`, {
+        agencyMode: true,
+        maxSeats,
+        brandName: brandNameFinal,
+        agencyEnabledAt: now,
+        agencyEnabledBy: admin.uid,
+        createdAt: now
+      });
+
+      const trialEndsAt = new Date(Date.parse(now) + AGENCY_TRIAL_DAYS * 86_400_000).toISOString();
+      await setAdminDocument(env, `billingSubscriptions/${subdomain}`, {
+        plan: "agency", trialPlan: "agency", status: "trialing", provider: "system", interval: "monthly",
+        trialStartedAt: now, trialEndsAt, currentPeriodEnd: trialEndsAt,
+        createdAt: now
+      });
+
+      const configDoc = {
+        agencyMode: true,
+        maxSeats,
+        brandName: brandNameFinal,
+        ownerEmail,
+        ownerName,
+        notes,
+        suspended: false,
+        createdAt: now
+      };
+      await setAdminDocument(env, `agencyConfig/${subdomain}`, configDoc);
+
+      await recordAdminAudit(env, {
+        actorUid: admin.uid,
+        actorEmail: admin.email,
+        action: "agency.provision",
+        targetType: "agency",
+        targetId: subdomain,
+        after: { workspace, config: configDoc }
+      });
+
+      return jsonResponse({ workspaceId: subdomain, ownerEmail, setupRequired: true }, { status: 201 });
+    }
+
+    if (section === "agencies" && parts.length === 4 && request.method === "GET") {
+      const workspaceId = parts[3];
+      const workspace = await getAdminDocument(env, `workspaces/${workspaceId}`);
+      if (!workspace) return errorResponse("not_found", "Agency workspace not found.", 404);
+      const config = await getAdminDocument(env, `agencyConfig/${workspaceId}`) || ({} as Record<string, any>);
+      const users = await allUserRows(env);
+      const members = users.filter(u => u.workspaceId === workspaceId);
+
+      const maxSeats = Number((workspace as Record<string, any>).maxSeats) || Number((config as Record<string, any>).maxSeats) || 3;
+      const monthlyCostInr = 2500 + Math.max(0, maxSeats - 3) * 150;
+
+      return jsonResponse({
+        ...workspace,
+        ...config,
+        maxSeats,
+        monthlyCostInr,
+        members
+      });
+    }
+
+    if (section === "agencies" && parts.length === 4 && request.method === "PATCH") {
+      const workspaceId = parts[3];
+      const workspace = await getAdminDocument(env, `workspaces/${workspaceId}`);
+      if (!workspace) return errorResponse("not_found", "Agency workspace not found.", 404);
+      const config = await getAdminDocument(env, `agencyConfig/${workspaceId}`) || {};
+      
+      const input = await request.json() as Record<string, unknown>;
+      const changes: Record<string, unknown> = {};
+      const configChanges: Record<string, unknown> = {};
+      
+      if (input.maxSeats !== undefined) {
+        const maxSeats = Number(input.maxSeats);
+        changes.maxSeats = maxSeats;
+        configChanges.maxSeats = maxSeats;
+      }
+      if (input.brandName !== undefined) {
+        changes.brandName = String(input.brandName);
+        configChanges.brandName = String(input.brandName);
+      }
+      if (input.logoUrl !== undefined) configChanges.logoUrl = input.logoUrl ? String(input.logoUrl) : null;
+      if (input.brandColor !== undefined) configChanges.brandColor = input.brandColor ? String(input.brandColor) : null;
+      if (input.emailFooter !== undefined) configChanges.emailFooter = input.emailFooter ? String(input.emailFooter) : null;
+      if (input.suspended !== undefined) configChanges.suspended = Boolean(input.suspended);
+      
+      const afterWorkspace = await setAdminDocument(env, `workspaces/${workspaceId}`, {
+        ...workspace,
+        ...changes,
+        updatedAt: new Date().toISOString()
+      });
+      const afterConfig = await setAdminDocument(env, `agencyConfig/${workspaceId}`, {
+        ...config,
+        ...configChanges,
+        updatedAt: new Date().toISOString()
+      });
+
+      await recordAdminAudit(env, {
+        actorUid: admin.uid,
+        actorEmail: admin.email,
+        action: "agency.update",
+        targetType: "agency",
+        targetId: workspaceId,
+        before: { workspace, config },
+        after: { workspace: afterWorkspace, config: afterConfig }
+      });
+
+      return jsonResponse({ ...afterWorkspace, ...afterConfig });
     }
 
     return errorResponse("not_found", "Admin API route not found.", 404);

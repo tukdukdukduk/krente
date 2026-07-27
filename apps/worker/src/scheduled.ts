@@ -94,6 +94,7 @@ export async function processWorkflowAutomations(env: Env) {
         getWorkspaceBillingContext(env, workspaceId),
         getAutomationSettings(env, workspaceId)
       ]);
+      if (!ctx.hasAccess) continue;
       if (!ctx.entitlements.automatedFollowUps) continue;
       const canEmail = !checkEmailQuota(ctx);
       const [recipient, invoices, proposals, contracts, clients, projects] = await Promise.all([
@@ -210,6 +211,7 @@ export async function processMeetingReminders(env: Env) {
         getWorkspaceBillingContext(env, workspaceId),
         getAutomationSettings(env, workspaceId)
       ]);
+      if (!ctx.hasAccess) continue;
       if (!ctx.entitlements.meetingScheduling) continue;
       if (checkEmailQuota(ctx)) continue;
       const meetings = await store.listMeetings(workspaceId);

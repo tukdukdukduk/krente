@@ -86,19 +86,6 @@ type PricingPlan = {
 
 const pricingPlans: readonly PricingPlan[] = [
   {
-    name: "Free",
-    price: "₹0",
-    usdPrice: "$0",
-    annualPrice: "₹0",
-    annualUsdPrice: "$0",
-    annualTotal: "₹0",
-    annualUsdTotal: "$0",
-    descriptor: "Learn the system",
-    description: "For a freelancer setting up a connected operating habit for the first time.",
-    features: ["3 active clients", "Lead pipeline and CRM", "3 core documents each month", "Centralee-branded public links", "Manual payment tracking"],
-    action: "Start free"
-  },
-  {
     name: "Basic",
     price: "₹499",
     usdPrice: "$7",
@@ -140,17 +127,16 @@ const pricingPlans: readonly PricingPlan[] = [
   },
   {
     name: "Agency",
-    price: "₹4,999",
-    usdPrice: "$59",
-    annualPrice: "₹4,166",
-    annualUsdPrice: "$49.17",
-    annualTotal: "₹49,990",
-    annualUsdTotal: "$590",
+    price: "from ₹2.5k",
+    usdPrice: "from $35",
+    annualPrice: "from ₹2.5k",
+    annualUsdPrice: "from $35",
+    annualTotal: "₹30,000",
+    annualUsdTotal: "$420",
     descriptor: "Bring the team",
-    description: "For small studios ready to coordinate shared clients, delivery, and commercial records.",
-    features: ["Everything in Pro", "Up to 5 collaborators", "Roles and shared ownership", "Agency template library", "Priority migration and support"],
-    action: "Join agency waitlist",
-    upcoming: true
+    description: "For agencies and small studios ready to coordinate team members, custom workflows, and white-label operations.",
+    features: ["Everything in Pro", "3 included team seats (+₹150/extra seat)", "Roles and granular permissions", "Custom white-label branding", "Priority onboarding & dedicated support"],
+    action: "Contact Us"
   }
 ];
 
@@ -291,7 +277,10 @@ function Hero() {
       <ClientUniverse />
       <motion.div className="hero-pitch" initial={reduceMotion ? false : { y: 18 }} animate={{ y: 0 }} transition={{ duration: .7, delay: .35 }}>
         <p>Centralee pulls leads, agreements, delivery, invoices, and client context into one living system.</p>
-        <a href={appLinks.signup}>Start your workspace <ArrowRight /></a>
+        <div className="hero-actions">
+          <a href={appLinks.signup}>Start your workspace <ArrowRight /></a>
+          <a className="hero-whatsapp" href="https://chat.whatsapp.com/FIC7OpDiN6R5308eUX9Rml" target="_blank" rel="noreferrer">Join our WhatsApp community <ArrowRight /></a>
+        </div>
       </motion.div>
       <a className="scroll-cue" href="#system"><span>See the system</span><ArrowDown /></a>
       <div className="hero-coordinate">01 — Independent work, with weight</div>
@@ -519,7 +508,7 @@ function Pricing() {
 
       <header id="pricing" className="pricing-heading">
         <div>
-          <span>Five ways to begin</span>
+          <span>Four ways to begin</span>
           <h2>Pay for the<br />operation you run.</h2>
         </div>
         <div>
@@ -542,13 +531,14 @@ function Pricing() {
             </div>
             <p className="plan-descriptor">{plan.descriptor}</p>
             <div className="plan-price"><strong>{billingInterval === "annual" ? international ? plan.annualUsdPrice : plan.annualPrice : international ? plan.usdPrice : plan.price}</strong><span>/ month</span></div>
-            {plan.name !== "Free" && !plan.upcoming && billingInterval === "annual" && <small className="plan-yearly-saving"><strong>Save 17%</strong><span>{international ? plan.annualUsdTotal : plan.annualTotal} billed yearly · two months free</span></small>}
-            {plan.name !== "Free" && !plan.upcoming && billingInterval === "monthly" && <small className="plan-monthly-note">Cancel before renewal · keep access through the paid period</small>}
+            {plan.name !== "Agency" && !plan.upcoming && billingInterval === "annual" && <small className="plan-yearly-saving"><strong>Save 17%</strong><span>{international ? plan.annualUsdTotal : plan.annualTotal} billed yearly · two months free</span></small>}
+            {plan.name !== "Agency" && !plan.upcoming && billingInterval === "monthly" && <small className="plan-monthly-note">Cancel before renewal · keep access through the paid period</small>}
+            {plan.name === "Agency" && <small className="plan-monthly-note">7-day trial · custom team seats &amp; white-label setup included</small>}
             <p className="plan-description">{plan.description}</p>
             <ul>
               {plan.features.map((feature) => <li key={feature}><Check />{feature}</li>)}
             </ul>
-            <a href={`${appLinks.app}pricing?plan=${plan.name.toLowerCase()}&interval=${billingInterval}`}>Know more <ArrowRight /></a>
+            <a href={plan.name === "Agency" ? "mailto:hello@centralee.com" : `${appLinks.app}pricing?plan=${plan.name.toLowerCase()}&interval=${billingInterval}`}>{plan.action} <ArrowRight /></a>
           </article>
         ))}
       </div>
@@ -577,7 +567,7 @@ function Closing() {
       <p>Your next client is already moving.</p>
       <h2>Give the work<br /><span>a world of its own.</span></h2>
       <a href={appLinks.signup}>Build your workspace <ArrowRight /></a>
-      <small>Start free · Move at your pace</small>
+      <small>15-day trial · Move at your pace</small>
     </section>
   );
 }

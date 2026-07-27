@@ -10,6 +10,7 @@ export type AuthProfile = {
   dob?: string;
   freelancerType?: FreelancerType;
   username: string | null;
+  workspaceId?: string;
   avatarUrl?: string;
 };
 
@@ -58,6 +59,7 @@ type CachedAuthProfile = {
 
 const AUTH_PROFILE_TTL_MS = 1000 * 2;
 const authProfileCache = new Map<string, CachedAuthProfile>();
+const FREELANCER_TRIAL_DAYS = 15;
 
 function documentsBase(env: Env) {
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
@@ -98,6 +100,7 @@ function profileFromDocument(document: FirestoreDocument | null): AuthProfile | 
     dob: readString(document.fields, "dob"),
     freelancerType: readString(document.fields, "freelancerType") as FreelancerType | undefined,
     username: readString(document.fields, "username") ?? null,
+    workspaceId: readString(document.fields, "workspaceId"),
     avatarUrl: readString(document.fields, "avatarUrl")
   };
 }
@@ -319,6 +322,7 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
       }
 
       const now = new Date().toISOString();
+      const trialEndsAt = new Date(Date.parse(now) + FREELANCER_TRIAL_DAYS * 86_400_000).toISOString();
 
       await commit(env, [
         createWrite(env, `usernames/${input.username}`, {
@@ -358,6 +362,19 @@ export function createFirestoreAuthStore(env: Env): AuthStore {
           uid: { stringValue: input.uid },
           role: { stringValue: "owner" },
           createdAt: { stringValue: now }
+        }),
+        createWrite(env, `billingSubscriptions/${input.username}`, {
+          workspaceId: { stringValue: input.username },
+          userId: { stringValue: input.uid },
+          plan: { stringValue: "pro" },
+          trialPlan: { stringValue: "pro" },
+          status: { stringValue: "trialing" },
+          provider: { stringValue: "system" },
+          interval: { stringValue: "monthly" },
+          trialStartedAt: { stringValue: now },
+          trialEndsAt: { stringValue: trialEndsAt },
+          currentPeriodEnd: { stringValue: trialEndsAt },
+          updatedAt: { stringValue: now }
         })
       ]);
 

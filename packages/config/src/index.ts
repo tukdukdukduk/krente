@@ -15,6 +15,11 @@ export const appRoutes = [
   { path: "/settings", label: "Settings", section: "account" }
 ] as const;
 
+export const agencyAppRoutes = [
+  ...appRoutes,
+  { path: "/team", label: "Team", section: "system" }
+] as const;
+
 export const publicRoutes = [
   { path: "/login", label: "Login" },
   { path: "/signup", label: "Sign up" }
@@ -44,5 +49,6 @@ export const apiRouteGroups = [
 ] as const;
 
 export type AppRoutePath = (typeof appRoutes)[number]["path"];
+export type AgencyAppRoutePath = (typeof agencyAppRoutes)[number]["path"];
 export type PublicRoutePath = (typeof publicRoutes)[number]["path"];
 export type ApiRouteGroup = (typeof apiRouteGroups)[number];

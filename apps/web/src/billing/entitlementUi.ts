@@ -1,7 +1,6 @@
 import { planEntitlements, type BillingContextResponse, type PlanEntitlements, type PlanId } from "@centralee/shared";
 
 export const PLAN_LABELS: Record<PlanId, string> = {
-  free: "Free",
   basic: "Basic",
   operational: "Operational",
   pro: "Pro",
@@ -10,7 +9,6 @@ export const PLAN_LABELS: Record<PlanId, string> = {
 };
 
 export const PLAN_COLORS: Record<PlanId, string> = {
-  free:        "var(--plan-free, #6b7280)",
   basic:       "var(--plan-basic, #3b82f6)",
   operational: "var(--plan-op, #10b981)",
   pro:         "var(--plan-pro, #8b5cf6)",

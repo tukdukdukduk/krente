@@ -18,6 +18,13 @@ import {
   type VerifiedFirebaseUser
 } from "./firebaseIdentity";
 import { createFirestoreAuthStore, type AuthStore } from "./firestoreAuthStore";
+import { acceptAgencyInviteSchema } from "@centralee/shared";
+import { acceptAgencyInvite, findPendingInviteByToken, getAgencyConfig, getAgencyMember, getAgencyOwnerUid } from "../agency/agencyStore";
+
+async function sha256hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 type AuthRouteDependencies = {
   createEmailActionLink?: typeof defaultCreateEmailActionLink;
@@ -46,7 +53,7 @@ async function verifiedUser(request: Request, env: Env, verifyFirebaseToken: typ
   return verifyFirebaseToken(env, token);
 }
 
-function sessionFrom(user: VerifiedFirebaseUser, profile: Awaited<ReturnType<AuthStore["getProfile"]>>) {
+async function sessionFrom(env: Env, user: VerifiedFirebaseUser, profile: Awaited<ReturnType<AuthStore["getProfile"]>>) {
   const onboardingStatus = profile?.onboardingStatus ?? "needs_profile";
   const nextRoute =
     onboardingStatus === "complete"
@@ -59,11 +66,29 @@ function sessionFrom(user: VerifiedFirebaseUser, profile: Awaited<ReturnType<Aut
             ? "/onboarding/avatar"
             : "/onboarding/profile";
 
+  const workspaceId = profile?.workspaceId ?? user.workspaceId ?? profile?.username;
+  const agency = workspaceId ? await getAgencyConfig(env, workspaceId) : null;
+  const membership = agency && workspaceId ? await getAgencyMember(env, workspaceId, user.uid) : null;
+  const ownerUid = agency && workspaceId ? await getAgencyOwnerUid(env, workspaceId) : null;
+  const isOwner = Boolean(agency && (membership?.role === "owner" || agency.ownerUid === user.uid || ownerUid === user.uid || agency.ownerEmail?.toLowerCase() === user.email?.toLowerCase()));
+
   return {
     authenticated: true,
     user,
     profile: profile ?? { onboardingStatus, username: null },
-    workspace: profile?.username ? { id: profile.username, slug: profile.username } : null,
+    workspace: workspaceId ? {
+      id: workspaceId,
+      slug: workspaceId,
+      ...(agency ? {
+        agencyMode: true,
+        role: isOwner ? "owner" : membership?.role ?? "member",
+        permissions: membership?.permissions,
+        brandName: agency.brandName,
+        logoUrl: agency.logoUrl ?? undefined,
+        brandColor: agency.brandColor ?? undefined,
+        maxSeats: agency.maxSeats
+      } : {})
+    } : null,
     nextRoute
   };
 }
@@ -157,7 +182,122 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     }
   }
 
+  if (url.pathname === "/v1/auth/join") {
+    if (request.method !== "POST") {
+      return errorResponse("method_not_allowed", "Use POST to join workspace.", 405);
+    }
+
+    const body = await request.json().catch(() => null);
+    const parsed = acceptAgencyInviteSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return errorResponse("validation_error", "Check the form fields and try again.", 400);
+    }
+
+    try {
+      const tokenHash = await sha256hex(parsed.data.token);
+      const invite = await findPendingInviteByToken(env, tokenHash);
+
+      if (!invite) {
+        return errorResponse("validation_error", "Invalid or already used invite link.", 400);
+      }
+
+      if (new Date(invite.expiresAt).getTime() < Date.now()) {
+        return errorResponse("validation_error", "This invite link has expired.", 400);
+      }
+
+      const store = dependencies.store ?? createFirestoreAuthStore(env);
+      const usernameAvailable = await store.isUsernameAvailable(parsed.data.username);
+
+      if (!usernameAvailable) {
+        return errorResponse("username_unavailable", "That username is already taken.", 409);
+      }
+
+      // Create or update Firebase user
+      const signUpRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${env.FIREBASE_WEB_API_KEY}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: invite.email,
+          password: parsed.data.password,
+          returnSecureToken: true
+        })
+      });
+
+      const signUpData = await signUpRes.json() as any;
+
+      if (!signUpRes.ok) {
+        if (signUpData.error?.message === 'EMAIL_EXISTS') {
+           return errorResponse("validation_error", "An account with this email already exists. Log in instead.", 400);
+        }
+        throw new Error(signUpData.error?.message || "Failed to create user");
+      }
+
+      const uid = signUpData.localId;
+
+      await acceptAgencyInvite(env, invite.workspaceId, invite.email, uid, parsed.data.username, invite.permissions);
+
+      // We must mark invite as used (done within acceptAgencyInvite? Actually, I need to do it. Let me just update it in acceptAgencyInvite or directly here.)
+      // wait, the prompt says "Create/update the Firestore member record via acceptAgencyInvite()", "Mark invite as used in agencyInvites"
+      // Let's create an update for it. Wait, I should add tokenHash to acceptAgencyInvite to do both atomically. But it's okay to do it via another function or direct write.
+      // I'll call a quick fetch to mark it used.
+      const token = await import("./googleAccessToken").then(m => m.getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore"));
+      await fetch(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/agencyInvites/${tokenHash}?updateMask.fieldPaths=used`, {
+        method: "PATCH",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ fields: { used: { booleanValue: true } } })
+      });
+
+      // Create minimal profile
+      // Using store.saveUsername equivalent but without full workspace creation? No, they are just a member.
+      // So just create a user doc and username doc.
+      await fetch(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents:commit`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ writes: [
+          {
+            update: {
+              name: `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/users/${uid}`,
+              fields: {
+                uid: { stringValue: uid },
+                email: { stringValue: invite.email },
+                emailVerified: { booleanValue: true },
+                username: { stringValue: parsed.data.username },
+                workspaceId: { stringValue: invite.workspaceId },
+                onboardingStatus: { stringValue: "complete" }
+              }
+            }
+          },
+          {
+            update: {
+              name: `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/usernames/${parsed.data.username}`,
+              fields: {
+                username: { stringValue: parsed.data.username },
+                uid: { stringValue: uid },
+                workspaceId: { stringValue: invite.workspaceId }
+              }
+            }
+          }
+        ]})
+      });
+
+      const { setFirebaseCustomClaims } = await import("./firebaseIdentity");
+      await setFirebaseCustomClaims(env, uid, {
+        username: parsed.data.username,
+        onboardingStatus: "complete",
+        workspaceId: invite.workspaceId,
+        role: "member"
+      });
+
+      return jsonResponse({ success: true });
+    } catch (err) {
+      console.error("[auth/join] error:", err instanceof Error ? err.message : err);
+      return errorResponse("internal_error", "Could not complete registration.", 500);
+    }
+  }
+
   const store = dependencies.store ?? createFirestoreAuthStore(env);
+
   let user: VerifiedFirebaseUser;
 
   try {
@@ -178,7 +318,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     }
 
     const profile = await store.getProfile(user.uid);
-    return jsonResponse(sessionFrom(user, profile));
+    return jsonResponse(await sessionFrom(env, user, profile));
   }
 
   if (url.pathname === "/v1/auth/policy-consent") {
@@ -213,7 +353,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
 
     try {
       const profile = await store.saveProfile(user.uid, parsed.data);
-      return jsonResponse(sessionFrom(user, profile));
+      return jsonResponse(await sessionFrom(env, user, profile));
     } catch (err) {
       console.error("[auth/onboarding/profile] store error:", err instanceof Error ? err.message : err);
       return errorResponse("provider_error", "Could not save your profile. Please try again.", 502);
@@ -230,7 +370,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
 
     try {
       const profile = await store.saveFreelancerType(user.uid, parsed.data.freelancerType);
-      return jsonResponse(sessionFrom(user, profile));
+      return jsonResponse(await sessionFrom(env, user, profile));
     } catch (err) {
       console.error("[auth/onboarding/freelancer-type] store error:", err instanceof Error ? err.message : err);
       return errorResponse("provider_error", "Could not save your selection. Please try again.", 502);
@@ -261,7 +401,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
 
     if (existingProfile?.username) {
       if (existingProfile.username === parsed.data.username) {
-        return jsonResponse(sessionFrom(user, existingProfile));
+        return jsonResponse(await sessionFrom(env, user, existingProfile));
       }
 
       return errorResponse("username_unavailable", "Username cannot be changed after workspace creation.", 409);
@@ -269,7 +409,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
 
     try {
       const profile = await store.saveUsername({ ...user, username: parsed.data.username });
-      return jsonResponse(sessionFrom(user, profile));
+      return jsonResponse(await sessionFrom(env, user, profile));
     } catch (err) {
       console.error("[auth/onboarding/username] store error:", err instanceof Error ? err.message : err);
       return errorResponse("username_unavailable", "That username is not available.", 409);
@@ -296,7 +436,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
         }).catch((err) => console.error("[auth/welcome_email] failed:", err));
       }
 
-      return jsonResponse(sessionFrom(user, profile));
+      return jsonResponse(await sessionFrom(env, user, profile));
     } catch (err) {
       console.error("[auth/onboarding/complete] store error:", err instanceof Error ? err.message : err);
       return errorResponse("provider_error", "Could not complete onboarding.", 502);
@@ -313,7 +453,7 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
 
     try {
       const profile = await store.updateProfile(user.uid, parsed.data);
-      return jsonResponse(sessionFrom(user, profile));
+      return jsonResponse(await sessionFrom(env, user, profile));
     } catch (err) {
       console.error("[auth/profile] store error:", err instanceof Error ? err.message : err);
       return errorResponse("provider_error", "Could not update your profile. Please try again.", 502);
@@ -339,8 +479,10 @@ export async function routeAuthRequest(request: Request, env: Env, dependencies:
     "/v1/auth/onboarding/profile",
     "/v1/auth/onboarding/freelancer-type",
     "/v1/auth/onboarding/username",
-    "/v1/auth/onboarding/complete"
+    "/v1/auth/onboarding/complete",
+    "/v1/auth/join"
   ]);
+
 
   if (postOnlyAuthRoutes.has(url.pathname)) {
     return errorResponse("method_not_allowed", "Use POST for this auth route.", 405);

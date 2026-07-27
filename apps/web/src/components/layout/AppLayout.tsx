@@ -244,6 +244,7 @@ export function AppLayout() {
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
   const { isAuthenticated, isLoading, session, userName, logout } = useAuth();
+  const { context: billingContext } = useBilling();
   const location = useLocation();
   const reduceMotion = useReducedMotion();
   const currentRoute = appRoutes.find((route) => route.path === location.pathname);
@@ -426,6 +427,8 @@ export function AppLayout() {
           </div>
         </header>
 
+        {billingContext?.status === "trialing" ? <div className="mx-4 mt-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm font-semibold text-foreground sm:mx-6 lg:mx-8">15-day Pro trial · {billingContext.trialDaysRemaining ?? 0} days left · <Link className="underline" to="/pricing">Choose a plan</Link></div> : null}
+        {billingContext?.status === "expired" ? <div className="mx-4 mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm font-semibold text-foreground sm:mx-6 lg:mx-8">Your trial or subscription has ended. Your data is preserved · <Link className="underline" to="/pricing">Choose a plan</Link></div> : null}
         <div className="workspace-content safe-area-bottom mx-auto w-full max-w-[1480px] min-w-0 flex-1 p-4 sm:p-6 lg:p-8 xl:p-10">
           <motion.div
             key={location.pathname}
@@ -433,7 +436,11 @@ export function AppLayout() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.32, ease: [0.16, 1, 0.3, 1] }}
           >
-            <Outlet />
+            {billingContext?.status === "expired" && location.pathname !== "/settings/account" ? (
+              <section className="grid min-h-[65dvh] place-items-center px-4 py-12 text-center">
+                <div className="max-w-xl"><LockKeyhole className="mx-auto h-10 w-10 text-primary" /><h1 className="mt-5 text-2xl font-bold">Your trial has ended</h1><p className="mt-3 text-sm leading-6 text-muted-foreground">Your workspace data is preserved. Choose a paid plan to continue.</p><Link className="mt-6 inline-flex rounded-lg bg-primary px-5 py-3 text-sm font-bold text-primary-foreground" to="/pricing">Choose a plan</Link></div>
+              </section>
+            ) : <Outlet />}
           </motion.div>
         </div>
       </main>

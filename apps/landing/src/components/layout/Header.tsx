@@ -16,7 +16,7 @@ export function Header() {
             Log in
           </a>
           <Button asChild className="h-10 rounded-xl border border-primary bg-primary px-5 text-sm text-primary-foreground hover:bg-primary/92">
-            <a href={appLinks.signup}>Start free</a>
+            <a href={appLinks.signup}>Start 15-day trial</a>
           </Button>
         </div>
       </div>

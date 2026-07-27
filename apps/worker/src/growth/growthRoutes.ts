@@ -141,7 +141,7 @@ import {
   getFeedbackFormEmailTemplate
 } from "../mail/workspaceEmailTemplates";
 import { getContractSendEmailTemplate } from "../contracts/emailTemplates";
-import { consumeEmail, releaseEmail, getWorkspaceBillingContext, checkEntitlement, checkEmailQuota, checkDocumentQuota, checkActiveClientQuota, incrementActiveClients, decrementActiveClients, consumeDocument } from "../billing/entitlements";
+import { consumeEmail, releaseEmail, getWorkspaceBillingContext, checkBillingAccess, checkEntitlement, checkEmailQuota, checkDocumentQuota, checkActiveClientQuota, incrementActiveClients, decrementActiveClients, consumeDocument } from "../billing/entitlements";
 
 type ConfirmMeetingResult = {
   confirmed: MeetingNotification;
@@ -303,17 +303,17 @@ export async function workspaceContext(
     return errorResponse("invalid_authorization", "Invalid Authorization bearer token.", 401);
   }
 
-  if (user.username && user.onboardingStatus === "complete") {
-    return { user, workspaceId: user.username };
+  if (user.workspaceId && user.onboardingStatus === "complete") {
+    return { user, workspaceId: user.workspaceId };
   }
 
   const profile = await authStore.getProfile(user.uid);
 
-  if (profile?.onboardingStatus !== "complete" || !profile.username) {
+  if (profile?.onboardingStatus !== "complete" || !(profile.workspaceId ?? profile.username)) {
     return errorResponse("forbidden", "Complete onboarding before using workspace data.", 403);
   }
 
-  return { user, workspaceId: profile.username };
+  return { user, workspaceId: profile.workspaceId ?? profile.username! };
 }
 
 async function jsonBody(request: Request) {
@@ -399,6 +399,7 @@ export async function routePublicGrowthRequest(
   const parts = pathParts(url.pathname);
   const store = dependencies.store ?? createFirestoreGrowthStore(env);
   const sendMeetingEmail = dependencies.sendMeetingEmail ?? defaultSendMeetingEmail;
+  const publicAccessError = async (workspaceId: string) => checkBillingAccess(await getWorkspaceBillingContext(env, workspaceId));
 
   if (parts[0] === "v1" && parts[1] === "public" && parts[2] === "feedback" && parts[3] && parts[4] && parts.length === 5) {
     const requestRecord = await store.getPublicFeedback(parts[3], parts[4]);
@@ -409,6 +410,8 @@ export async function routePublicGrowthRequest(
       return jsonResponse({ clientName: requestRecord.clientName, projectName: requestRecord.projectName, senderName: recipient.name, status: requestRecord.status });
     }
     if (request.method !== "POST") return errorResponse("method_not_allowed", "Use GET or POST for feedback.", 405);
+    const accessError = await publicAccessError(parts[3]);
+    if (accessError) return accessError;
     const parsed = feedbackResponseSchema.safeParse(await jsonBody(request));
     if (!parsed.success) return errorResponse("validation_error", "Please complete the feedback form.", 400);
     try {
@@ -423,6 +426,8 @@ export async function routePublicGrowthRequest(
     if (!form) return errorResponse("not_found", "Feedback form not found.", 404);
     if (request.method === "GET") return jsonResponse({ name: form.name, description: form.description, fields: form.fields });
     if (request.method !== "POST") return errorResponse("method_not_allowed", "Use GET or POST for feedback forms.", 405);
+    const accessError = await publicAccessError(parts[3]);
+    if (accessError) return accessError;
     const parsed = submitFeedbackFormSchema.safeParse(await jsonBody(request));
     if (!parsed.success) return errorResponse("validation_error", "Please complete the form.", 400);
     try { return jsonResponse(await store.submitFeedbackForm(parts[3], parts[4], parsed.data)); }
@@ -447,6 +452,8 @@ export async function routePublicGrowthRequest(
     if (request.method !== "POST") {
       return errorResponse("method_not_allowed", "Use POST for public proposal decisions.", 405);
     }
+    const accessError = await publicAccessError(parts[3]);
+    if (accessError) return accessError;
 
     try {
       if (parts[6] === "accept") {
@@ -506,6 +513,8 @@ export async function routePublicGrowthRequest(
     if (request.method !== "POST") {
       return errorResponse("method_not_allowed", "Use POST to sign a contract.", 405);
     }
+    const accessError = await publicAccessError(parts[3].split(".")[0]);
+    if (accessError) return accessError;
 
     const signatureError = checkEntitlement(
       await getWorkspaceBillingContext(env, parts[3].split(".")[0]),
@@ -551,6 +560,8 @@ export async function routePublicGrowthRequest(
     if (request.method !== "POST") {
       return errorResponse("method_not_allowed", "Use POST for public project meeting requests.", 405);
     }
+    const accessError = await publicAccessError(parts[3]);
+    if (accessError) return accessError;
 
     const meetingError = checkEntitlement(
       await getWorkspaceBillingContext(env, parts[3]),
@@ -622,6 +633,11 @@ export async function routeGrowthRequest(
     if (!_billingCtx) _billingCtx = await getWorkspaceBillingContext(env, workspaceId);
     return _billingCtx;
   };
+
+  if (request.method !== "GET") {
+    const billingAccessError = checkBillingAccess(await billingCtx());
+    if (billingAccessError) return billingAccessError;
+  }
 
   const requiresClientManagement =
     url.pathname === "/v1/crm" ||

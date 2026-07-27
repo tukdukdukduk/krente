@@ -38,18 +38,18 @@ const razorpayLiveSmokePaymentSchema = z.object({
   razorpay_signature: z.string().min(1)
 });
 
-type BillingProvider = "razorpay" | "dodo";
+type BillingProvider = "razorpay" | "dodo" | "system" | "admin";
 const checkoutEnabled = true;
 const razorpayCheckoutEnabled = true;
 const FOUNDER_MARKETING_SEATS_LEFT = 7;
 export const RAZORPAY_LIVE_SMOKE_AMOUNT = 1_000;
-type BillingStatus = "pending" | "active" | "past_due" | "cancelled" | "expired";
+type BillingStatus = "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
 
 export type BillingRecord = {
   workspaceId: string;
   userId: string;
   provider: BillingProvider;
-  plan: Extract<PlanId, "basic" | "operational" | "pro" | "founder">;
+  plan: PlanId;
   interval: "monthly" | "annual" | "lifetime";
   billingCountry: string;
   status: BillingStatus;
@@ -60,6 +60,9 @@ export type BillingRecord = {
   founderPaymentReversed?: boolean;
   reversedPaymentId?: string;
   founderSeatNumber?: string; // seat number as string
+  trialPlan?: PlanId;
+  trialStartedAt?: string;
+  trialEndsAt?: string;
   updatedAt: string;
 };
 
@@ -116,6 +119,9 @@ export async function readBilling(env: Env, workspaceId: string): Promise<Billin
     providerSubscriptionId: stringField(fields, "providerSubscriptionId"),
     providerCustomerId: stringField(fields, "providerCustomerId"),
     currentPeriodEnd,
+    trialPlan: stringField(fields, "trialPlan") as PlanId | undefined,
+    trialStartedAt: stringField(fields, "trialStartedAt"),
+    trialEndsAt: stringField(fields, "trialEndsAt"),
     cancelAtPeriodEnd: booleanField(fields, "cancelAtPeriodEnd"),
     founderPaymentReversed: booleanField(fields, "founderPaymentReversed"),
     reversedPaymentId: stringField(fields, "reversedPaymentId"),
@@ -125,7 +131,10 @@ export async function readBilling(env: Env, workspaceId: string): Promise<Billin
 
 export async function consumeClientEmail(env: Env, workspaceId: string) {
   const billing = await readBilling(env, workspaceId);
-  const plan: PlanId = billing?.status === "active" ? billing.plan : "free";
+  if (!billing || !["active", "past_due", "trialing"].includes(billing.status)) {
+    throw new Error("Client email delivery requires an active trial or subscription.");
+  }
+  const plan: PlanId = billing.plan;
   const limit = planEntitlements[plan].monthlyClientEmails;
   if (limit === 0) throw new Error("Client email delivery is not included in this plan.");
   const token = await getGoogleAccessToken(env, "https://www.googleapis.com/auth/datastore");
@@ -174,6 +183,22 @@ async function deleteBilling(env: Env, workspaceId: string) {
     if (response.status < 500 && response.status !== 409 && response.status !== 429) throw new Error(`Billing delete failed with ${response.status}`);
   }
   throw new Error("Billing delete failed after retries.");
+}
+
+async function restoreTrialAfterAbandonedCheckout(env: Env, billing: BillingRecord) {
+  const trialEndsAt = billing.trialEndsAt;
+  const trialPlan = billing.trialPlan;
+  const activeTrial = Boolean(trialEndsAt && trialPlan && Date.parse(trialEndsAt) > Date.now());
+  await saveBilling(env, {
+    ...billing,
+    plan: activeTrial ? trialPlan! : billing.plan,
+    status: activeTrial ? "trialing" : "expired",
+    provider: activeTrial ? "system" : billing.provider,
+    ...(activeTrial ? { currentPeriodEnd: trialEndsAt } : {}),
+    providerSubscriptionId: undefined,
+    providerCustomerId: undefined,
+    updatedAt: new Date().toISOString()
+  }, ["providerSubscriptionId", "providerCustomerId"]);
 }
 
 async function webhookEventWasRecorded(env: Env, provider: BillingProvider, eventId: string) {
@@ -324,6 +349,7 @@ export function razorpayCancelRequest(subscriptionId: string) {
 
 async function validatedRazorpayPlan(env: Env, plan: BillingRecord["plan"], interval: BillingRecord["interval"]) {
   if (plan === "founder" || interval === "lifetime") throw new Error("Founder Edition does not use a recurring Razorpay plan.");
+  if (!["basic", "operational", "pro"].includes(plan)) throw new Error("Agency billing is managed outside Razorpay checkout.");
   const planId = configuredRazorpayPlan(env, plan, interval);
   const [response, settings] = await Promise.all([
     razorpayRequest(env, `plans/${planId}`),
@@ -340,7 +366,7 @@ async function validatedRazorpayPlan(env: Env, plan: BillingRecord["plan"], inte
     basic: settings.indiaBasicMonthly,
     operational: settings.indiaOperationalMonthly,
     pro: settings.indiaProMonthly
-  }[plan];
+  }[plan as "basic" | "operational" | "pro"];
   const expectedAmount = Math.round(monthlyPrice * (interval === "annual" ? 10 : 1) * 100);
   const expectedPeriod = interval === "annual" ? "yearly" : "monthly";
   if (body?.item?.currency !== "INR" || body.item.amount !== expectedAmount || body.period !== expectedPeriod || body.interval !== 1) {
@@ -954,8 +980,9 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
       // Cannot reach Razorpay — do not clear; safer to keep the record
       return errorResponse("provider_error", "Could not verify checkout state with Razorpay. Try again shortly.", 502);
     }
-    // Safe to clear — subscription/order is unpaid
-    await deleteBilling(env, workspaceId);
+    // Safe to clear — subscription/order is unpaid. Preserve an unexpired trial.
+    if (billing.trialEndsAt && billing.trialPlan) await restoreTrialAfterAbandonedCheckout(env, billing);
+    else await deleteBilling(env, workspaceId);
     return jsonResponse({ abandoned: true });
   }
 

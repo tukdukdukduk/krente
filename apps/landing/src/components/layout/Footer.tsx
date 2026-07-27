@@ -26,7 +26,7 @@ export function Footer() {
             <a className="transition-colors hover:text-foreground" href="/compare/">Compare</a>
             <a className="transition-colors hover:text-foreground" href="/pricing/">Pricing</a>
             <a className="transition-colors hover:text-foreground" href={appLinks.login}>Log in</a>
-            <a className="transition-colors hover:text-foreground" href={appLinks.signup}>Start free</a>
+            <a className="transition-colors hover:text-foreground" href={appLinks.signup}>Start 15-day trial</a>
           </nav>
           <nav className="flex flex-col gap-3 text-sm font-medium text-foreground/68" aria-label="Footer legal">
             <a className="transition-colors hover:text-foreground" href="/about/">About</a>

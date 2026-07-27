@@ -32,3 +32,27 @@ CAPTCHAs. The collector records URLs rather than copying large portions of
 source pages.
 
 See `scripts/collect_public_profiles.py` for the reusable extraction helper.
+
+## Agency database
+
+Agent Reach supplies search seeds; Scrapling visits each agency's public site
+and same-domain contact/about pages. Results are deduplicated by domain and
+upserted into SQLite before CSV export. `agency_type` is a transparent
+keyword-based classification from each site's public title and description;
+`description` preserves the source text used for it.
+
+Prerequisites: install [Agent Reach](https://github.com/Panniantong/agent-reach),
+confirm its Exa channel with `agent-reach doctor`, and install
+`scrapling[fetchers]`.
+
+```bash
+python scripts/collect_agencies.py \
+  --input awwwards-candidates.json \
+  --discover "independent award-winning web design agencies official websites" \
+  --database agencies.sqlite --output agencies.csv
+```
+
+Repeat `--input` or `--discover` to add sources. Re-running refreshes existing
+domains instead of creating duplicates. Only public business contact data is
+collected; login walls, CAPTCHA bypass, and personal-email guessing are out of
+scope.

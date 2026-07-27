@@ -1,0 +1,15 @@
+Feature,Basic,Operational,Pro,Founder,Agency
+CRM & Client Management,Yes,Yes,Yes,Yes,Yes
+Active Clients Limit,10,Unlimited,Unlimited,Unlimited,Unlimited
+Monthly Documents,Unlimited,Unlimited,Unlimited,Unlimited,Unlimited
+Monthly Client Emails,50,250,1000,1000,2500
+Digital Signatures,Yes,Yes,Yes,Yes,Yes
+Client Portals,Yes,Yes,Yes,Yes,Yes
+Meeting Scheduling,No,Yes,Yes,Yes,Yes
+Automated Follow-ups,No,No,Yes,Yes,Yes,Yes
+Recurring Invoices,No,No,Yes,Yes,Yes,Yes
+Standard Workflow Recipes,No,No,Yes,Yes,Yes,Yes
+Advanced Workflow Recipes,No,No,No,Yes,Yes,Yes
+Custom Branding,No,No,No,Yes,Yes,Yes
+Advanced Reports,No,No,No,Yes,Yes,Yes
+Collaborators (Seats),1,1,1,1,1,5
