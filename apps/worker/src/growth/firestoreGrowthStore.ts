@@ -502,6 +502,7 @@ function proposalFromDocument(document: FirestoreDocument): Proposal {
     signedAt: readString(fields, "signedAt"),
     typedSignature: readString(fields, "typedSignature"),
     signatureIp: readString(fields, "signatureIp"),
+    sentAt: readString(fields, "sentAt"),
     createdAt: readString(fields, "createdAt"),
     updatedAt: readString(fields, "updatedAt")
   };
@@ -1461,6 +1462,7 @@ function proposalFields(
     signedAt: stringValue(proposal.signedAt),
     typedSignature: stringValue(proposal.typedSignature),
     signatureIp: stringValue(proposal.signatureIp),
+    sentAt: stringValue(proposal.sentAt),
     createdAt: { stringValue: proposal.createdAt ?? now },
     updatedAt: { stringValue: now },
     updatedBy: { stringValue: userId }
@@ -4237,6 +4239,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         creatorCentraleeId: input.creatorCentraleeId,
         lineItems: normalizedLineItems,
         publicToken: crypto.randomUUID(),
+        sentAt: input.status === "sent" ? now : undefined,
         conversionTaskStatus: input.conversionTaskStatus ?? "none",
         createdAt: now,
         updatedAt: now
@@ -4263,6 +4266,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
       }
       const now = new Date().toISOString();
       const nextStatus = input.status ?? existing.status;
+      const sentAt = existing.sentAt ?? (nextStatus === "sent" && existing.status !== "sent" ? now : undefined);
       const acceptedNow = nextStatus === "accepted" && existing.status !== "accepted";
       const declinedNow = nextStatus === "declined" && existing.status !== "declined";
       const nextLineItems = input.lineItems ? normalizeProposalLineItems(input.lineItems) : existing.lineItems;
@@ -4275,6 +4279,7 @@ export function createFirestoreGrowthStore(env: Env): GrowthStore {
         lineItems: nextLineItems,
         acceptedAt: acceptedNow ? now : existing.acceptedAt,
         declinedAt: declinedNow ? now : existing.declinedAt,
+        sentAt,
         conversionTaskStatus: acceptedNow ? "open" : input.conversionTaskStatus ?? existing.conversionTaskStatus,
         conversionSelection: input.conversionSelection ?? existing.conversionSelection,
         updatedAt: now

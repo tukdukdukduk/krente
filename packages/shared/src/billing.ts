@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const planIds = ["basic", "operational", "pro", "founder", "agency"] as const;
 export type PlanId = (typeof planIds)[number];
 
@@ -42,6 +44,21 @@ export function canUse(plan: PlanId, feature: keyof PlanEntitlements) {
 export type BillingProvider = "razorpay" | "dodo" | "system" | "admin";
 export type BillingStatus = "exploring" | "pending" | "trialing" | "active" | "past_due" | "cancelled" | "expired";
 export type BillingInterval = "monthly" | "annual" | "lifetime";
+
+export const billingActionTriggerSchema = z.enum(["proposal_follow_up"]);
+export type BillingActionTrigger = z.infer<typeof billingActionTriggerSchema>;
+export const billingActionIntentStatusSchema = z.enum([
+  "created", "checkout_created", "payment_pending", "paid", "fulfilling",
+  "fulfilled", "cancelled", "expired", "failed"
+]);
+export type BillingActionIntentStatus = z.infer<typeof billingActionIntentStatusSchema>;
+export const createBillingActionIntentSchema = z.object({
+  trigger: billingActionTriggerSchema,
+  target: z.object({ proposalId: z.string().min(1) }),
+  requestedPlanId: z.enum(["operational", "pro", "founder"]).default("operational"),
+  requestedBillingInterval: z.enum(["monthly", "annual"]).default("monthly")
+});
+export type CreateBillingActionIntent = z.infer<typeof createBillingActionIntentSchema>;
 
 export type BillingUsage = {
   clientEmails: number;

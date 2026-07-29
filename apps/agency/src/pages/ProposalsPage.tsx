@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { useBilling } from "../billing/BillingProvider";
 import { UsageMeter } from "../components/billing/UsageMeter";
+import { ProposalFollowUpControl } from "../components/billing/ProposalFollowUpControl";
 import { isEntitlementError, isQuotaError } from "../lib/apiClient";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/apiClient";
 import { loadWorkspaceSnapshot, saveWorkspaceSnapshot } from "../lib/workspaceSnapshots";
@@ -137,6 +138,14 @@ export function ProposalsPage() {
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Could not load proposals."));
   }, [clientManagementEnabled, snapshotScope, token]);
+
+  useEffect(() => {
+    const intentId = new URLSearchParams(window.location.search).get("billingIntent");
+    if (!token || !intentId) return;
+    let cancelled = false; const delays = [1000, 2000, 3000, 5000, 8000, 13000];
+    (async () => { for (const delay of delays) { if (cancelled) return; const state = await apiGet<any>(`/v1/billing/action-intents/${encodeURIComponent(intentId)}`, token).catch(() => null); if (state?.intent?.status === "fulfilled") { setEmailStatus("Follow-ups enabled. Centralee will use the remaining eligible windows for this proposal."); const nextUrl = new URL(window.location.href); nextUrl.searchParams.delete("billingIntent"); window.history.replaceState({}, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`); return; } await new Promise((resolve) => setTimeout(resolve, delay)); } })();
+    return () => { cancelled = true; };
+  }, [token]);
 
   // Analytics Aggregations
   const analytics = useMemo(() => {
@@ -867,6 +876,7 @@ export function ProposalsPage() {
                             <Send className="h-3.5 w-3.5" /> {sendingEmailId === proposal.id ? "Sending…" : proposal.status === "sent" ? "Send again" : "Send email"}
                           </button>
                         )}
+                        <ProposalFollowUpControl proposal={proposal} onChanged={() => { if (token) apiGet<Proposal[]>("/v1/proposals", token).then(setProposals).catch(() => undefined); }} />
 
                         {proposal.status !== "accepted" && (
                           <button

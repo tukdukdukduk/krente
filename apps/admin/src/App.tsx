@@ -12,7 +12,7 @@ import { adminApi, Agency, AgencyDetail, listAgencies, createAgency, getAgency, 
 
 const ADMIN_UID = "BqNpD84mRTZCdo1gpvTmlfBDlHq2";
 
-type View = "overview" | "users" | "emails" | "documents" | "billing" | "community" | "settings" | "audit" | "agencies";
+type View = "overview" | "audience" | "users" | "emails" | "documents" | "billing" | "community" | "settings" | "audit" | "agencies";
 type Row = Record<string, unknown>;
 type AdminUser = {
   uid: string; email?: string; displayName?: string; workspaceId?: string; plan: string;
@@ -26,6 +26,19 @@ type Overview = {
   recentEmails: Row[];
   recentTransactions: Row[];
 };
+type AudienceRow = {
+  id: string; name?: string; email?: string; phoneNumber?: string; workspaceId?: string; createdAt?: string; lastLoginAt?: string;
+  paymentMethod: string; subscriptionStatus: string; plan: string; currentPaid: boolean; lifetimePaid: boolean; inTrial: boolean; suspended?: boolean;
+};
+type AudienceMetrics = {
+  registered: number; activeRegistered: number; lifetimePaid: number; currentPaid: number; activePaid: number;
+  lifetimeUnpaid: number; currentUnpaid: number; activeUnpaid: number; lifetimeTrial: number; currentTrial: number; activeTrial: number; suspended?: number;
+};
+type AudienceReport = {
+  dateRange: { from: string | null; to: string | null };
+  freelancers: { metrics: AudienceMetrics; rows: AudienceRow[] };
+  agencies: { metrics: AudienceMetrics; rows: AudienceRow[] };
+};
 type CommercialSettings = {
   founderDisplayPriceInr: number; founderDisplayPriceUsd: number;
   founderOriginalPriceUsd: number; annualDiscountPercent: number;
@@ -36,6 +49,7 @@ type CommercialSettings = {
 
 const nav: Array<{ id: View; label: string; icon: typeof LayoutDashboard }> = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "audience", label: "User analytics", icon: BarChart3 },
   { id: "users", label: "Users", icon: Users },
   { id: "emails", label: "Email delivery", icon: Mail },
   { id: "documents", label: "Documents", icon: FileText },
@@ -66,7 +80,7 @@ function money(value: unknown, currency = "INR") {
 function Status({ value }: { value: unknown }) {
   const label = String(value ?? "unknown");
   const good = ["active", "sent", "paid", "completed", "succeeded", "verified"].includes(label.toLowerCase());
-  const bad = ["failed", "cancelled", "expired", "past_due", "disabled"].includes(label.toLowerCase());
+  const bad = ["failed", "cancelled", "expired", "past_due", "disabled", "suspended"].includes(label.toLowerCase());
   return <span className={`status ${good ? "good" : bad ? "bad" : "neutral"}`}><span />{titleCase(label)}</span>;
 }
 
@@ -146,6 +160,44 @@ function OverviewView({ data }: { data: Overview }) {
       <table><thead><tr><th>Recipient</th><th>Subject</th><th>Workspace</th><th>Status</th><th>Sent</th></tr></thead><tbody>{data.recentEmails.map((row) => <tr key={String(row.id)}><td>{String(row.to ?? "—")}</td><td className="strong-cell">{String(row.subject ?? "—")}</td><td>{String(row.workspaceId ?? "System")}</td><td><Status value={row.status} /></td><td>{date(row.createdAt)}</td></tr>)}</tbody></table>
       {!data.recentEmails.length && <Empty>Email events will appear after the next delivery.</Empty>}
     </section>
+  </>;
+}
+
+function AudienceTable({ rows, agency }: { rows: AudienceRow[]; agency?: boolean }) {
+  const [segment, setSegment] = useState("all");
+  const filtered = rows.filter((row) => segment === "all" || (segment === "paid" && row.currentPaid) || (segment === "unpaid" && !row.currentPaid && !row.inTrial) || (segment === "trial" && row.inTrial) || (segment === "suspended" && row.suspended));
+  return <section className="panel table-panel audience-table">
+    <div className="panel-head"><div><p className="eyebrow">{agency ? "Agency directory" : "Freelancer directory"}</p><h2>{agency ? "Agency accounts" : "Registered users"}</h2></div>
+      <div className="segmented"><button className={segment === "all" ? "active" : ""} onClick={() => setSegment("all")}>All</button><button className={segment === "paid" ? "active" : ""} onClick={() => setSegment("paid")}>Paid</button><button className={segment === "unpaid" ? "active" : ""} onClick={() => setSegment("unpaid")}>Unpaid</button><button className={segment === "trial" ? "active" : ""} onClick={() => setSegment("trial")}>In trial</button>{agency && <button className={segment === "suspended" ? "active" : ""} onClick={() => setSegment("suspended")}>Suspended</button>}</div>
+    </div>
+    <table><thead><tr><th>{agency ? "Agency" : "User"}</th><th>Email</th><th>Phone</th><th>Payment method</th><th>Access</th><th>Registered</th><th>Last active</th></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td className="strong-cell">{row.name || "—"}<small className="table-subtitle">{row.workspaceId || row.id}</small></td><td>{row.email || "—"}</td><td>{row.phoneNumber || "—"}</td><td>{row.paymentMethod}</td><td><Status value={row.suspended ? "suspended" : row.inTrial ? "trialing" : row.currentPaid ? "paid" : "unpaid"} /></td><td>{date(row.createdAt, false)}</td><td>{date(row.lastLoginAt, false)}</td></tr>)}</tbody></table>
+    {!filtered.length && <Empty>No accounts match this segment.</Empty>}
+  </section>;
+}
+
+function AudienceMetrics({ title, metrics, agency }: { title: string; metrics: AudienceMetrics; agency?: boolean }) {
+  const cards: Array<[string, number]> = agency ? [
+    ["Total registered agencies", metrics.registered], ["Total paid agencies", metrics.lifetimePaid], ["Total active paid agencies", metrics.activePaid],
+    ["Total suspended agencies", metrics.suspended ?? 0], ["Total unpaid agencies", metrics.lifetimeUnpaid], ["Total in-trial agencies", metrics.currentTrial]
+  ] : [
+    ["Lifetime registered users", metrics.registered], ["Active registered users", metrics.activeRegistered],
+    ["Lifetime paid users", metrics.lifetimePaid], ["Current paid users", metrics.currentPaid], ["Active paid users", metrics.activePaid],
+    ["Lifetime unpaid users", metrics.lifetimeUnpaid], ["Current unpaid users", metrics.currentUnpaid], ["Active unpaid users", metrics.activeUnpaid],
+    ["Lifetime in-trial users", metrics.lifetimeTrial], ["Current in-trial users", metrics.currentTrial], ["Active in-trial users", metrics.activeTrial]
+  ];
+  return <section className="audience-section"><div className="audience-section-title"><h2>{title}</h2><span>{agency ? "Agency workspaces" : "Individual accounts"}</span></div><div className="audience-grid">{cards.map(([label, value]) => <Metric key={label} label={label} value={value.toLocaleString()} note="Within selected period" icon={Users} />)}</div></section>;
+}
+
+function AudienceView({ data, apply }: { data: AudienceReport; apply: (from: string, to: string) => void }) {
+  const [from, setFrom] = useState(data.dateRange.from ?? "");
+  const [to, setTo] = useState(data.dateRange.to ?? "");
+  useEffect(() => { setFrom(data.dateRange.from ?? ""); setTo(data.dateRange.to ?? ""); }, [data.dateRange.from, data.dateRange.to]);
+  return <>
+    <PageHeader eyebrow="Customer intelligence" title="Users, payments, and access." description="Registration totals use account creation dates; active totals use last sign-in dates. Paid, trial, and unpaid are separate current states." action={<div className="date-filter"><label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><button className="primary" onClick={() => apply(from, to)}>Apply</button><button className="secondary" onClick={() => { setFrom(""); setTo(""); apply("", ""); }}>All time</button></div>} />
+    <AudienceMetrics title="Freelancers" metrics={data.freelancers.metrics} />
+    <AudienceTable rows={data.freelancers.rows} />
+    <AudienceMetrics title="Agencies" metrics={data.agencies.metrics} agency />
+    <AudienceTable rows={data.agencies.rows} agency />
   </>;
 }
 
@@ -417,6 +469,8 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [overviewData, setOverviewData] = useState<Overview | null>(null);
+  const [audienceData, setAudienceData] = useState<AudienceReport | null>(null);
+  const [audienceRange, setAudienceRange] = useState({ from: "", to: "" });
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [communityPosts, setCommunityPosts] = useState<Row[]>([]);
@@ -431,11 +485,17 @@ export function App() {
     setAuthReady(true);
   }), []);
 
-  async function load(target = view) {
+  async function load(target = view, range = audienceRange) {
     if (!user) return;
     setLoading(true); setError("");
     try {
       if (target === "overview") setOverviewData(await adminApi<Overview>("/v1/admin/overview"));
+      if (target === "audience") {
+        const query = new URLSearchParams();
+        if (range.from) query.set("from", range.from);
+        if (range.to) query.set("to", range.to);
+        setAudienceData(await adminApi<AudienceReport>(`/v1/admin/audience${query.size ? `?${query}` : ""}`));
+      }
       if (target === "users") setUsers(await adminApi<AdminUser[]>("/v1/admin/users"));
       if (target === "emails") setRows(await adminApi<Row[]>("/v1/admin/emails"));
       if (target === "billing") setRows(await adminApi<Row[]>("/v1/admin/transactions"));
@@ -463,8 +523,9 @@ export function App() {
       <div className="topbar"><button className="menu-button" onClick={() => setMobileNav(!mobileNav)}><Menu size={20} /></button><span><active.icon size={16} />{active.label}</span><div><span className="live"><i />Production</span><button className="icon-button" onClick={() => load()} disabled={loading} aria-label="Refresh"><RefreshCw size={17} className={loading ? "spin" : ""} /></button></div></div>
       <div className="content">
         {error && <div className="error-banner"><span>{error}</span><button onClick={() => load()}>Try again</button></div>}
-        {loading && !overviewData && <div className="loading-panel"><span className="spinner" />Loading protected data…</div>}
+        {loading && ((view === "overview" && !overviewData) || (view === "audience" && !audienceData)) && <div className="loading-panel"><span className="spinner" />Loading protected data…</div>}
         {view === "overview" && overviewData && <OverviewView data={overviewData} />}
+        {view === "audience" && audienceData && <AudienceView data={audienceData} apply={(from, to) => { const range = { from, to }; setAudienceRange(range); void load("audience", range); }} />}
         {view === "users" && <UsersView users={users} refresh={() => load("users")} />}
         {view === "emails" && <EmailsView rows={rows} />}
         {view === "documents" && <DocumentsView rows={rows} type={documentType} setType={setDocumentType} />}

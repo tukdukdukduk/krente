@@ -95,6 +95,36 @@ export async function launchCheckout(options: {
   checkout.open();
 }
 
+export async function launchActionCheckout(options: {
+  token: string;
+  result: CheckoutResult;
+  email?: string | null;
+  onComplete?: () => void | Promise<void>;
+  onError?: (message: string) => void;
+}) {
+  if (options.result.provider === "dodo") {
+    window.location.assign(options.result.checkoutUrl);
+    return;
+  }
+  await loadRazorpay();
+  const Razorpay = window.Razorpay;
+  if (!Razorpay) throw new Error("Could not open Razorpay checkout.");
+  const checkout = new Razorpay({
+    key: options.result.checkout.keyId,
+    ...(options.result.checkout.subscriptionId ? { subscription_id: options.result.checkout.subscriptionId } : {}),
+    ...(options.result.checkout.orderId ? { order_id: options.result.checkout.orderId, amount: options.result.checkout.amount, currency: options.result.checkout.currency } : {}),
+    name: options.result.checkout.name,
+    prefill: { email: options.email ?? undefined },
+    theme: { color: "#15513f" },
+    handler: async (response: RazorpayResponse) => {
+      try { await apiPost("/v1/billing/verify-razorpay", response, options.token); await options.onComplete?.(); }
+      catch (error) { options.onError?.(error instanceof Error ? error.message : "Could not verify the payment."); }
+    }
+  });
+  checkout.on("payment.failed", (response) => options.onError?.(response.error?.description ?? "Payment failed."));
+  checkout.open();
+}
+
 export async function launchTrialVerification(options: {
   token: string;
   email?: string | null;

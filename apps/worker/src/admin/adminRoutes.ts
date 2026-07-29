@@ -22,6 +22,7 @@ const AGENCY_TRIAL_DAYS = 7;
 type FirebaseAccount = {
   localId: string;
   email?: string;
+  phoneNumber?: string;
   emailVerified?: boolean;
   displayName?: string;
   disabled?: boolean;
@@ -84,6 +85,92 @@ function workspaceIdFor(profile: AdminRecord | undefined) {
   return typeof profile?.workspaceId === "string" ? profile.workspaceId : typeof profile?.username === "string" ? profile.username : undefined;
 }
 
+type AudienceRow = {
+  id: string;
+  name?: string;
+  email?: string;
+  phoneNumber?: string;
+  workspaceId?: string;
+  createdAt?: string;
+  lastLoginAt?: string;
+  paymentMethod: string;
+  subscriptionStatus: string;
+  plan: string;
+  currentPaid: boolean;
+  lifetimePaid: boolean;
+  inTrial: boolean;
+  suspended?: boolean;
+  disabled?: boolean;
+};
+
+type AudienceCounts = {
+  registered: number;
+  activeRegistered: number;
+  lifetimePaid: number;
+  currentPaid: number;
+  activePaid: number;
+  lifetimeUnpaid: number;
+  currentUnpaid: number;
+  activeUnpaid: number;
+  lifetimeTrial: number;
+  currentTrial: number;
+  activeTrial: number;
+  suspended?: number;
+};
+
+function rangeBounds(from?: string | null, to?: string | null) {
+  const parse = (value: string | null | undefined, end = false) => {
+    if (!value) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Dates must use YYYY-MM-DD.");
+    const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+    if (!Number.isFinite(timestamp)) throw new Error("Choose a valid date range.");
+    return timestamp + (end ? 86_400_000 : 0);
+  };
+  const start = parse(from);
+  const end = parse(to, true);
+  if ((start !== null && !Number.isFinite(start)) || (end !== null && !Number.isFinite(end)) || (start !== null && end !== null && start >= end)) throw new Error("Choose a valid date range.");
+  return { start, end };
+}
+
+function withinRange(value: unknown, bounds: ReturnType<typeof rangeBounds>) {
+  const timestamp = dateNumber(value);
+  return timestamp > 0 && (bounds.start === null || timestamp >= bounds.start) && (bounds.end === null || timestamp < bounds.end);
+}
+
+function successfulPayment(transaction: AdminRecord) {
+  return ["paid", "completed", "succeeded", "active"].includes(String(transaction.status ?? "").toLowerCase());
+}
+
+function paymentMethod(subscription: AdminRecord | undefined, transactions: AdminRecord[]) {
+  const payment = transactions.filter(successfulPayment).sort((a, b) => dateNumber(b.paidAt ?? b.createdAt) - dateNumber(a.paidAt ?? a.createdAt))[0];
+  const provider = String(payment?.provider ?? subscription?.provider ?? "").toLowerCase();
+  if (!provider || provider === "system") return "No payment yet";
+  return provider === "admin" ? "Admin override" : titleCaseProvider(provider);
+}
+
+function titleCaseProvider(provider: string) {
+  return provider.replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function audienceCounts(rows: AudienceRow[], bounds: ReturnType<typeof rangeBounds>, activityFor = (row: AudienceRow) => row.lastLoginAt) : AudienceCounts {
+  const registered = rows.filter((row) => withinRange(row.createdAt, bounds));
+  const active = (row: AudienceRow) => !row.disabled && !row.suspended && withinRange(activityFor(row), bounds);
+  const currentUnpaid = (row: AudienceRow) => !row.currentPaid && !row.inTrial;
+  return {
+    registered: registered.length,
+    activeRegistered: rows.filter(active).length,
+    lifetimePaid: registered.filter((row) => row.lifetimePaid).length,
+    currentPaid: registered.filter((row) => row.currentPaid).length,
+    activePaid: rows.filter((row) => row.currentPaid && active(row)).length,
+    lifetimeUnpaid: registered.filter((row) => !row.lifetimePaid && !row.inTrial).length,
+    currentUnpaid: registered.filter(currentUnpaid).length,
+    activeUnpaid: rows.filter((row) => currentUnpaid(row) && active(row)).length,
+    lifetimeTrial: registered.filter((row) => row.inTrial).length,
+    currentTrial: registered.filter((row) => row.inTrial).length,
+    activeTrial: rows.filter((row) => row.inTrial && active(row)).length
+  };
+}
+
 async function allUserRows(env: Env) {
   console.log("[admin] allUserRows: fetching Firebase accounts...");
   const accounts = await listFirebaseAccounts(env);
@@ -102,6 +189,7 @@ async function allUserRows(env: Env) {
     return {
       uid: account.localId,
       email: account.email,
+      phoneNumber: account.phoneNumber,
       emailVerified: account.emailVerified ?? false,
       displayName: account.displayName ?? profile?.name,
       disabled: account.disabled ?? false,
@@ -116,6 +204,72 @@ async function allUserRows(env: Env) {
       billing: subscription ?? null
     };
   });
+}
+
+async function audienceReport(env: Env, from?: string | null, to?: string | null) {
+  const bounds = rangeBounds(from, to);
+  const [users, workspaces, agencyConfigs, subscriptions, transactions] = await Promise.all([
+    allUserRows(env),
+    listAdminCollection(env, "workspaces", 5000),
+    listAdminCollection(env, "agencyConfig", 5000),
+    listAdminCollection(env, "billingSubscriptions", 5000),
+    listAdminCollection(env, "billingTransactions", 5000)
+  ]);
+  const subscriptionsByWorkspace = new Map(subscriptions.map((subscription) => [subscription.id, subscription]));
+  const paymentsByWorkspace = new Map<string, AdminRecord[]>();
+  for (const transaction of transactions) {
+    const workspaceId = String(transaction.workspaceId ?? "");
+    if (workspaceId) paymentsByWorkspace.set(workspaceId, [...(paymentsByWorkspace.get(workspaceId) ?? []), transaction]);
+  }
+  const toAudienceRow = (input: { id: string; name?: string; email?: string; phoneNumber?: string; workspaceId?: string; createdAt?: string; lastLoginAt?: string; suspended?: boolean; disabled?: boolean }) => {
+    const subscription = input.workspaceId ? subscriptionsByWorkspace.get(input.workspaceId) : undefined;
+    const workspacePayments = input.workspaceId ? paymentsByWorkspace.get(input.workspaceId) ?? [] : [];
+    const status = String(subscription?.status ?? "expired");
+    const provider = String(subscription?.provider ?? "").toLowerCase();
+    const lifetimePaid = workspacePayments.some(successfulPayment) || (provider !== "" && provider !== "system" && ["active", "past_due", "cancelled", "expired"].includes(status));
+    const currentPaid = lifetimePaid && ["active", "past_due"].includes(status);
+    const inTrial = status === "trialing" && (!subscription?.trialEndsAt || dateNumber(subscription.trialEndsAt) > Date.now());
+    return {
+      ...input,
+      paymentMethod: paymentMethod(subscription, workspacePayments),
+      subscriptionStatus: status,
+      plan: String(subscription?.plan ?? "—"),
+      currentPaid,
+      lifetimePaid,
+      inTrial
+    } satisfies AudienceRow;
+  };
+  const freelancers = users
+    .filter((user) => !workspaces.some((workspace) => workspace.id === user.workspaceId && workspace.agencyMode === true))
+    .map((user) => toAudienceRow({ id: user.uid, name: typeof user.displayName === "string" ? user.displayName : undefined, email: user.email, phoneNumber: typeof user.phoneNumber === "string" ? user.phoneNumber : undefined, workspaceId: user.workspaceId, createdAt: user.createdAt, lastLoginAt: user.lastLoginAt, disabled: user.disabled }));
+  const usersByWorkspace = new Map<string, typeof users>();
+  for (const user of users) if (user.workspaceId) usersByWorkspace.set(user.workspaceId, [...(usersByWorkspace.get(user.workspaceId) ?? []), user]);
+  const configsByWorkspace = new Map(agencyConfigs.map((config) => [config.id, config]));
+  const agencies = workspaces.filter((workspace) => workspace.agencyMode === true).map((workspace) => {
+    const config = configsByWorkspace.get(workspace.id);
+    const members = usersByWorkspace.get(workspace.id) ?? [];
+    const ownerEmail = String(config?.ownerEmail ?? "");
+    const owner = members.find((member) => member.email?.toLowerCase() === ownerEmail.toLowerCase()) ?? members[0];
+    return toAudienceRow({
+      id: workspace.id,
+      name: String(config?.brandName ?? workspace.brandName ?? workspace.id),
+      email: ownerEmail || owner?.email,
+      phoneNumber: owner?.phoneNumber,
+      workspaceId: workspace.id,
+      createdAt: String(workspace.createdAt ?? config?.createdAt ?? workspace.createTime ?? ""),
+      lastLoginAt: members.map((member) => member.lastLoginAt).filter(Boolean).sort((a, b) => dateNumber(b) - dateNumber(a))[0],
+      suspended: config?.suspended === true
+    });
+  });
+  const agencyActivity = (agency: AudienceRow) => agency.lastLoginAt;
+  return {
+    dateRange: { from: from ?? null, to: to ?? null },
+    freelancers: { metrics: audienceCounts(freelancers, bounds), rows: freelancers.sort((a, b) => dateNumber(b.createdAt) - dateNumber(a.createdAt)) },
+    agencies: {
+      metrics: { ...audienceCounts(agencies, bounds, agencyActivity), suspended: agencies.filter((agency) => agency.suspended && withinRange(agency.createdAt, bounds)).length },
+      rows: agencies.sort((a, b) => dateNumber(b.createdAt) - dateNumber(a.createdAt))
+    }
+  };
 }
 
 async function getSettings(env: Env) {
@@ -216,6 +370,10 @@ export async function routeAdminRequest(request: Request, env: Env): Promise<Res
         console.error("[admin] overview failed:", overviewErr instanceof Error ? overviewErr.stack ?? overviewErr.message : overviewErr);
         throw overviewErr;
       }
+    }
+
+    if (section === "audience" && request.method === "GET") {
+      return jsonResponse(await audienceReport(env, url.searchParams.get("from"), url.searchParams.get("to")));
     }
 
     if (section === "community" && parts[3] === "posts" && request.method === "GET") {

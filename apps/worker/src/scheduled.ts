@@ -4,7 +4,7 @@ import { sendMeetingEmail } from "./meetings/zeptomail";
 import { sendWorkspaceEmail } from "./mail/zeptomail";
 import { getGoogleAccessToken } from "./auth/googleAccessToken";
 import { checkEmailQuota, getWorkspaceBillingContext, consumeEmail } from "./billing/entitlements";
-import { getAutomationSettings } from "./billing/automationSettingsRoutes";
+import { getAutomationActivationAt, getAutomationSettings } from "./billing/automationSettingsRoutes";
 import { getFeedbackRequestEmailTemplate } from "./mail/workspaceEmailTemplates";
 
 function h(value: string) {
@@ -94,6 +94,7 @@ export async function processWorkflowAutomations(env: Env) {
         getWorkspaceBillingContext(env, workspaceId),
         getAutomationSettings(env, workspaceId)
       ]);
+      const proposalFollowUpActivationAt = await getAutomationActivationAt(env, workspaceId);
       if (!ctx.hasAccess) continue;
       if (!ctx.entitlements.automatedFollowUps) continue;
       const canEmail = !checkEmailQuota(ctx);
@@ -161,14 +162,18 @@ export async function processWorkflowAutomations(env: Env) {
       }
 
       for (const proposal of proposals) {
-        const age = ageInDays(proposal.updatedAt ?? proposal.createdAt, now);
-        if (proposal.status !== "sent" || !proposal.contactEmail || ![2, 5].includes(age)) continue;
-        await deliverAutomation(env, workspaceId, canEmail, `${workspaceId}_proposal_${proposal.id}_followup_${age}d`, {
+        if (!automationSettings.proposalFollowUpEnabled || proposal.status !== "sent" || !proposal.contactEmail || !proposal.sentAt) continue;
+        for (const days of automationSettings.proposalFollowUpDays) {
+          const dueAt = new Date(Date.parse(proposal.sentAt) + days * 86_400_000);
+          const age = ageInDays(proposal.sentAt, now);
+          if (now < dueAt || (proposalFollowUpActivationAt && dueAt < proposalFollowUpActivationAt) || age > days + 1) continue;
+          await deliverAutomation(env, workspaceId, canEmail, `${workspaceId}_proposal_${proposal.id}_followup_${days}d`, {
           to: proposal.contactEmail,
           subject: `Following up on ${proposal.title}`,
           html: `<p>Hi ${h(proposal.contactName ?? "there")},</p><p>A quick follow-up on <strong>${h(proposal.title)}</strong>. Let ${h(recipient.name)} know if you have questions or would like any detail clarified.</p>`,
           text: `Hi ${proposal.contactName ?? "there"}, a quick follow-up on ${proposal.title}. Let ${recipient.name} know if you have questions.`
-        });
+          });
+        }
       }
 
       for (const contract of contracts) {

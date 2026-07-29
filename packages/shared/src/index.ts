@@ -631,6 +631,7 @@ export const proposalSchema = z.object({
   signedAt: z.string().optional(),
   typedSignature: z.string().optional(),
   signatureIp: z.string().optional(),
+  sentAt: z.string().datetime().optional(),
   createdAt: z.string().optional(),
   updatedAt: z.string().optional()
 });
@@ -644,6 +645,7 @@ export const createProposalSchema = proposalSchema.omit({
   declinedAt: true,
   conversionTaskStatus: true,
   conversionSelection: true,
+  sentAt: true,
   createdAt: true,
   updatedAt: true
 }).extend({

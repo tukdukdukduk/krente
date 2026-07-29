@@ -94,6 +94,19 @@ input:focus, select:focus { border-color: #3d7667; box-shadow: 0 0 0 3px rgba(13
 .loading-panel { min-height: 360px; display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--muted); }
 
 .metrics-grid { margin-bottom: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--paper); }
+.audience-section { margin: 0 0 20px; }
+.audience-section-title { margin: 0 0 10px; display: flex; align-items: baseline; gap: 10px; }
+.audience-section-title h2 { margin: 0; font-size: 19px; letter-spacing: -.025em; }
+.audience-section-title span { color: var(--muted); font-size: 12px; }
+.audience-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--paper); }
+.audience-grid .metric-card { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.audience-grid .metric-card > strong { font-size: 29px; }
+.audience-table { margin-bottom: 34px; }
+.table-subtitle { display: block; margin-top: 3px; color: #77827d; font-size: 10px; font-weight: 500; }
+.date-filter { display: flex; align-items: end; gap: 8px; }
+.date-filter label { gap: 5px; margin: 0; color: var(--muted); font-size: 10px; }
+.date-filter input { min-height: 38px; padding: 7px 9px; font-size: 12px; }
+.date-filter .primary, .date-filter .secondary { min-height: 38px; padding: 0 12px; font-size: 12px; }
 .metric-card { min-width: 0; padding: 22px 23px; border-right: 1px solid var(--line); }
 .metric-card:last-child { border-right: 0; }
 .metric-top { margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; color: #596a63; font-size: 12px; font-weight: 650; }
@@ -205,6 +218,7 @@ tbody tr:hover { background: #fafaf3; }
   .topbar > span { display: none; }
   .content { padding: 28px 18px 55px; }
   .page-header { align-items: stretch; flex-direction: column; }
+  .date-filter { flex-wrap: wrap; }
   .overview-grid { grid-template-columns: 1fr; }
 }
 
@@ -218,6 +232,8 @@ tbody tr:hover { background: #fafaf3; }
   .page-header h1 { font-size: 34px; }
   .segmented { width: 100%; }
   .segmented button { flex: 1; }
+  .date-filter label { flex: 1 1 42%; }
+  .date-filter .primary, .date-filter .secondary { flex: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

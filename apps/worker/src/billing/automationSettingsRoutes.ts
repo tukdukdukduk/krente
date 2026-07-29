@@ -13,6 +13,7 @@ const automationSettingsSchema = z.object({
   invoiceOverdueEnabled: z.boolean().optional(),
   invoiceOverdueDays: dayOffsets.optional(),
   proposalFollowUpEnabled: z.boolean().optional(),
+  proposalFollowUpEnabledAt: z.string().datetime().nullable().optional(),
   proposalFollowUpDays: dayOffsets.optional(),
   contractReminderEnabled: z.boolean().optional(),
   contractReminderDays: dayOffsets.optional(),
@@ -28,6 +29,7 @@ const DEFAULTS: Required<AutomationSettings> = {
   invoiceOverdueEnabled: true,
   invoiceOverdueDays: [1, 3, 7],
   proposalFollowUpEnabled: true,
+  proposalFollowUpEnabledAt: null,
   proposalFollowUpDays: [2, 5],
   contractReminderEnabled: true,
   contractReminderDays: [2, 5],
@@ -59,6 +61,7 @@ async function fsSave(env: Env, path: string, fields: Record<string, any>) {
 }
 
 function str(f: Record<string, any> | undefined, k: string) { return f?.[k]?.stringValue as string | undefined; }
+function timestamp(f: Record<string, any> | undefined, k: string) { return (f?.[k]?.timestampValue ?? str(f, k)) as string | undefined; }
 function int(f: Record<string, any> | undefined, k: string): number | undefined {
   const v = f?.[k];
   if (!v) return undefined;
@@ -83,12 +86,32 @@ function readSettings(f: Record<string, any> | undefined): Required<AutomationSe
     invoiceOverdueEnabled: bool(f, "invoiceOverdueEnabled") ?? DEFAULTS.invoiceOverdueEnabled,
     invoiceOverdueDays: jsonParse(f, "invoiceOverdueDaysJson", DEFAULTS.invoiceOverdueDays),
     proposalFollowUpEnabled: bool(f, "proposalFollowUpEnabled") ?? DEFAULTS.proposalFollowUpEnabled,
+    proposalFollowUpEnabledAt: timestamp(f, "proposalFollowUpEnabledAt") ?? null,
     proposalFollowUpDays: jsonParse(f, "proposalFollowUpDaysJson", DEFAULTS.proposalFollowUpDays),
     contractReminderEnabled: bool(f, "contractReminderEnabled") ?? DEFAULTS.contractReminderEnabled,
     contractReminderDays: jsonParse(f, "contractReminderDaysJson", DEFAULTS.contractReminderDays),
     recurringInvoicesEnabled: bool(f, "recurringInvoicesEnabled") ?? DEFAULTS.recurringInvoicesEnabled,
     meetingReminderMinutes: int(f, "meetingReminderMinutes") ?? DEFAULTS.meetingReminderMinutes
   };
+}
+
+export async function getAutomationActivationAt(env: Env, workspaceId: string): Promise<Date | null> {
+  const settings = await getAutomationSettings(env, workspaceId);
+  return settings.proposalFollowUpEnabledAt ? new Date(settings.proposalFollowUpEnabledAt) : null;
+}
+
+export async function enableProposalFollowUps(env: Env, workspaceId: string): Promise<Required<AutomationSettings>> {
+  const current = await getAutomationSettings(env, workspaceId);
+  const enabledAt = current.proposalFollowUpEnabledAt ?? new Date().toISOString();
+  const merged = { ...current, proposalFollowUpEnabled: true, proposalFollowUpEnabledAt: enabledAt };
+  await fsSave(env, `workspaceSettings/${safeId(workspaceId)}/automation/preferences`, {
+    workspaceId: { stringValue: workspaceId },
+    proposalFollowUpEnabled: { booleanValue: true },
+    proposalFollowUpDaysJson: { stringValue: JSON.stringify(merged.proposalFollowUpDays) },
+    proposalFollowUpEnabledAt: { timestampValue: enabledAt },
+    updatedAt: { timestampValue: new Date().toISOString() }
+  });
+  return merged;
 }
 
 export async function getAutomationSettings(env: Env, workspaceId: string): Promise<Required<AutomationSettings>> {
@@ -121,6 +144,9 @@ export async function routeAutomationSettingsRequest(request: Request, env: Env)
 
     const current = await getAutomationSettings(env, workspaceId);
     const merged: Required<AutomationSettings> = { ...current, ...parsed.data } as Required<AutomationSettings>;
+    if (parsed.data.proposalFollowUpEnabled === true && !current.proposalFollowUpEnabledAt) {
+      merged.proposalFollowUpEnabledAt = new Date().toISOString();
+    }
 
     const path = `workspaceSettings/${safeId(workspaceId)}/automation/preferences`;
     await fsSave(env, path, {
@@ -130,6 +156,7 @@ export async function routeAutomationSettingsRequest(request: Request, env: Env)
       invoiceOverdueEnabled: { booleanValue: merged.invoiceOverdueEnabled },
       invoiceOverdueDaysJson: { stringValue: JSON.stringify(merged.invoiceOverdueDays) },
       proposalFollowUpEnabled: { booleanValue: merged.proposalFollowUpEnabled },
+      proposalFollowUpEnabledAt: merged.proposalFollowUpEnabledAt ? { timestampValue: merged.proposalFollowUpEnabledAt } : { nullValue: null },
       proposalFollowUpDaysJson: { stringValue: JSON.stringify(merged.proposalFollowUpDays) },
       contractReminderEnabled: { booleanValue: merged.contractReminderEnabled },
       contractReminderDaysJson: { stringValue: JSON.stringify(merged.contractReminderDays) },

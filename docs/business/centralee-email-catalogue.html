@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Centralee Email Catalogue</title>
+<style>
+  @page { size: A4; margin: 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #17211b; font-size: 10pt; line-height: 1.42; margin: 0; }
+  h1,h2,h3,p { margin-top: 0; } h1 { font-size: 31pt; line-height: 1.05; letter-spacing: -1.4px; margin-bottom: 10px; }
+  h2 { font-size: 18pt; margin: 28px 0 8px; padding-bottom: 6px; border-bottom: 2px solid #178a57; }
+  h3 { font-size: 12pt; margin-bottom: 5px; } .eyebrow { color:#178a57; font-weight:700; text-transform:uppercase; letter-spacing:1.5px; font-size:8pt; }
+  .cover { min-height: 250mm; padding: 48mm 12mm 0; background: linear-gradient(145deg,#f7f5ef 0%,#e7f3eb 100%); page-break-after:always; }
+  .cover p { max-width: 490px; color:#415149; font-size:13pt; } .pill { display:inline-block; border:1px solid #9bcdb0; background:#fff; border-radius:14px; padding:3px 9px; margin:10px 4px 0 0; font-size:8pt; }
+  .note { background:#f1f7f3; border-left:4px solid #178a57; padding:10px 12px; margin:12px 0; } .muted { color:#5d6b63; }
+  table { width:100%; border-collapse:collapse; margin:10px 0 18px; font-size:8.5pt; } th { background:#173d2a; color:#fff; text-align:left; padding:7px; } td { border:1px solid #d6e0d9; padding:7px; vertical-align:top; } tr:nth-child(even) td { background:#f8faf8; }
+  .card { border:1px solid #ccd9d0; border-radius:7px; overflow:hidden; margin:12px 0; break-inside:avoid; }
+  .card-title { background:#edf6ef; padding:9px 11px 5px; } .tag { float:right; color:#176b45; font-size:8pt; font-weight:700; }
+  .meta { display:grid; grid-template-columns:1fr 1fr; gap:0; border-top:1px solid #dbe5de; font-size:8.5pt; }.meta div { padding:5px 10px; border-right:1px solid #dbe5de; }.meta strong { color:#476053; }
+  .template { margin:10px; padding:10px 11px; border:1px solid #e0e7e2; background:#fffdf9; white-space:pre-line; }.template .label { display:block; color:#178a57; font-size:8pt; font-weight:bold; text-transform:uppercase; letter-spacing:.8px; margin-bottom:4px; }
+  .cta { color:#176b45; font-weight:bold; } .page-break { page-break-before:always; } ul { margin:5px 0 12px; padding-left:19px; } code { font-family:"Courier New",monospace; color:#0d603a; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="eyebrow">Centralee · Operations reference</div>
+  <h1>Email Catalogue</h1>
+  <p>Every currently implemented transactional email, its provider, trigger, recipient, subject line and template copy.</p>
+  <div class="pill">Version 1.0</div><div class="pill">27 July 2026</div><div class="pill">20 email types</div>
+  <div class="note" style="margin-top:42px"><strong>Routing principle.</strong> Brevo sends Centralee account access and onboarding emails. ZeptoMail sends workspace and client-transaction emails. ZeptoMail failures are not automatically sent through Brevo.</div>
+</section>
+
+<h2>1. At a glance</h2>
+<table><thead><tr><th>Provider</th><th>From</th><th>Audience</th><th>Types</th></tr></thead><tbody>
+<tr><td>Brevo</td><td><code>AUTH_EMAIL_FROM</code><br>Centralee</td><td>Freelancer / account holder</td><td>Verification, login, password help, welcome</td></tr>
+<tr><td>ZeptoMail</td><td><code>WORKSPACE_EMAIL_FROM</code><br>Centralee</td><td>Clients, prospects, agency members and meeting participants</td><td>Proposals, invoices, contracts, portal, feedback, forms, meetings, reminders, agency invite</td></tr>
+</tbody></table>
+<div class="note"><strong>Placeholder key:</strong> text in <code>[square brackets]</code> is populated from the relevant customer, project or workspace record when the email is sent.</div>
+
+<h2>2. Brevo — Centralee to users</h2>
+<p class="muted">Account emails are sent from <code>AUTH_EMAIL_FROM</code> with sender name “Centralee”.</p>
+
+<article class="card"><div class="card-title"><span class="tag">BREVO · ACCOUNT</span><h3>Email verification / signup</h3></div><div class="meta"><div><strong>Recipient</strong><br>New user</div><div><strong>Trigger</strong><br>User requests signup link</div><div><strong>Subject</strong><br>Finish creating your Centralee workspace</div><div><strong>CTA</strong><br>Finish setup</div></div><div class="template"><span class="label">Template copy</span><strong>Welcome to Centralee</strong>
+You’re one step away from setting up your workspace. Click the button below to verify your email and finish onboarding.
+<span class="cta">Button: Finish setup → [action link]</span></div></article>
+
+<article class="card"><div class="card-title"><span class="tag">BREVO · ACCOUNT</span><h3>Passwordless login link</h3></div><div class="meta"><div><strong>Recipient</strong><br>Existing user</div><div><strong>Trigger</strong><br>User requests login link</div><div><strong>Subject</strong><br>Log in to Centralee</div><div><strong>CTA</strong><br>Log in</div></div><div class="template"><span class="label">Template copy</span><strong>Log in to your workspace</strong>
+Hey [Name], click the secure link below to access your @[workspace]. This link expires in 10 minutes.
+<span class="cta">Button: Log in → [action link]</span></div></article>
+
+<article class="card"><div class="card-title"><span class="tag">BREVO · SECURITY</span><h3>Password reset / account help</h3></div><div class="meta"><div><strong>Recipient</strong><br>Existing user</div><div><strong>Trigger</strong><br>User requests password help</div><div><strong>Subject</strong><br>Access your Centralee account</div><div><strong>CTA</strong><br>Reset password</div></div><div class="template"><span class="label">Template copy</span><strong>Account Access</strong>
+Hey [Name], a request was made to reset the password for your @[account]. Click below to continue and regain access.
+<span class="cta">Button: Reset password → [action link]</span>
+If you did not request this, you can safely ignore this email.</div></article>
+
+<article class="card"><div class="card-title"><span class="tag">BREVO · ONBOARDING</span><h3>Welcome</h3></div><div class="meta"><div><strong>Recipient</strong><br>Newly onboarded user</div><div><strong>Trigger</strong><br>Avatar/onboarding completed</div><div><strong>Subject</strong><br>Welcome to Centralee</div><div><strong>CTA</strong><br>Open Dashboard</div></div><div class="template"><span class="label">Template copy</span><strong>Welcome to Centralee</strong>
+Welcome, [Name]! Your workspace @[username] is ready. Use Centralee to securely collaborate with clients, send invoices, and organize your freelance business. We’re excited to have you on board.
+<span class="cta">Button: Open Dashboard → https://app.centralee.com/dashboard</span></div></article>
+
+<div class="page-break"></div><h2>3. ZeptoMail — workspace and client emails</h2>
+<p class="muted">Sent from <code>WORKSPACE_EMAIL_FROM</code> with sender name “Centralee”. Every send is recorded as <em>sent</em> or <em>failed</em> in the operational email event log.</p>
+
+<article class="card"><div class="card-title"><span class="tag">ZEPTOMAIL · PROPOSAL</span><h3>Proposal sent</h3></div><div class="meta"><div><strong>Recipient</strong><br>Prospect / client</div><div><strong>Trigger</strong><br>Proposal is sent</div><div><strong>Subject</strong><br>Proposal: [Proposal Title]</div><div><strong>CTA</strong><br>Review Proposal</div></div><div class="template"><span class="label">Template copy</span>Hi [Contact Name],
+Your proposal “[Proposal Title]” is ready to review.
+Value: [Currency] [Value]
+<span class="cta">Button: Review Proposal → [public proposal link]</span></div></article>
+
+<article class="card"><div class="card-title"><span class="tag">ZEPTOMAIL · INVOICE</span><h3>Invoice sent</h3></div><div class="meta"><div><strong>Recipient</strong><br>Invoice recipient</div><div><strong>Trigger</strong><br>Invoice status changes to sent</div><div><strong>Subject</strong><br>Invoice [Invoice Number] from [Sender Name]</div><div><strong>CTA</strong><br>No button</div></div><div class="template"><span class="label">Template copy</span>Hi [Recipient Name],
+[Sender Name] sent invoice [Invoice Number].
+Amount due: [Currency] [Total]
+Due date: [Due Date]</div></article>
+
+<article class="card"><div class="card-title"><span class="tag">ZEPTOMAIL · CONTRACT</span><h3>Contract sent for signature</h3></div><div class="meta"><div><strong>Recipient</strong><br>Contract signer</div><div><strong>Trigger</strong><br>Freelancer sends contract</div><div><strong>Subject</strong><br>Sign [Contract Title] on Centralee</div><div><strong>CTA</strong><br>Sign Contract</div></div><div class="template"><span class="label">Template copy</span>Hi [Recipient Name],
+Your contract “[Contract Title]” is ready to review and sign. This signing link expires on [Expiry Date].
+<span class="cta">Button: Sign Contract → [secure signing link]</span></div></article>
+
+<article class="card"><div class="card-title"><span class="tag">ZEPTOMAIL · PROJECT</span><h3>Project portal invitation</h3></div><div class="meta"><div><strong>Recipient</strong><br>Linked client</div><div><strong>Trigger</strong><br>Freelancer sends project portal link</div><div><strong>Subject</strong><br>Project Portal: [Project Name]</div><div><strong>CTA</strong><br>Open Project Portal</div></div><div class="template"><span class="label">Template copy</span>Hi [Recipient Name],
+[Sender Name] has invited you to the project portal for [Project Name]. You can track active deliveries, milestones, and linked documents all in one place.
+<span class="cta">Button: Open Project Portal → [project portal link]</span></div></article>
+
+<article class="card"><div class="card-title"><span class="tag">ZEPTOMAIL · FEEDBACK</span><h3>Feedback request</h3></div><div class="meta"><div><strong>Recipient</strong><br>Client</div><div><strong>Trigger</strong><br>Manual request, monthly automation, or completed project</div><div><strong>Subject</strong><br>A quick feedback request from [Sender Name]</div><div><strong>CTA</strong><br>Share feedback</div></div><div class="template"><span class="label">Template copy</span>Hi [Client Name],
+[Sender Name] would love to hear your feedback about [Project Name]. It only takes a minute.
+<span class="cta">Button: Share feedback → [feedback link]</span></div></article>
+
+<article class="card"><div class="card-title"><span class="tag">ZEPTOMAIL · FORM</span><h3>Form request</h3></div><div class="meta"><div><strong>Recipient</strong><br>Client</div><div><strong>Trigger</strong><br>Freelancer sends a form</div><div><strong>Subject</strong><br>[Form Name] from [Sender Name]</div><div><strong>CTA</strong><br>Open form</div></div><div class="template"><span class="label">Template copy</span>Hi [Client Name],
+[Sender Name] would love your input. Please take a moment to complete this short form.
+<span class="cta">Button: Open form → [form link]</span></div></article>
+
+<div class="page-break"></div><h2>4. ZeptoMail — meeting emails</h2>
+<p class="muted">Meeting templates include the project name, scheduled time range, timezone, and, where relevant, a project portal or Google Meet link.</p>
+<table><thead><tr><th>Type</th><th>Recipient / trigger</th><th>Subject</th><th>Core template message</th><th>CTA</th></tr></thead><tbody>
+<tr><td>Meeting request</td><td>Client or freelancer; a meeting is requested</td><td>New meeting request for [Project Name]</td><td>[Client Name] requested a meeting for [Project Name].<br>[Start] to [End] ([Timezone])</td><td>Open Project Portal</td></tr>
+<tr><td>Meeting confirmed</td><td>Client and freelancer; booking is confirmed</td><td>Meeting confirmed for [Project Name]</td><td>Your meeting for [Project Name] is confirmed.<br>[Start] to [End] ([Timezone])</td><td>Join Google Meet or Open Project Portal</td></tr>
+<tr><td>Meeting declined</td><td>Requester; booking is declined</td><td>Meeting request declined for [Project Name]</td><td>Your meeting request for [Project Name] was declined. Please choose another time from the project portal.</td><td>Open Project Portal</td></tr>
+<tr><td>Time unavailable</td><td>Requester; slot becomes unavailable automatically</td><td>Time no longer available for [Project Name]</td><td>The requested slot for [Project Name] is no longer available. Please reschedule using the project portal.</td><td>Open Project Portal</td></tr>
+<tr><td>20-minute reminder</td><td>Meeting participants; shortly before a confirmed meeting</td><td>Meeting starting soon: [Project Name]</td><td>This is a reminder that your meeting with [Freelancer Name] regarding [Project Name] is starting in 20 minutes.<br>[Start] to [End] ([Timezone])</td><td>Join Google Meet or Open Project Portal</td></tr>
+</tbody></table>
+
+<h2>5. ZeptoMail — automated follow-ups</h2>
+<p class="muted">The scheduler runs every five minutes. It sends only for eligible workspaces with the relevant plan entitlement and keeps an idempotency record so retries do not duplicate a message.</p>
+<table><thead><tr><th>Type</th><th>Timing</th><th>Subject</th><th>Template message</th></tr></thead><tbody>
+<tr><td>Invoice due reminder</td><td>3 days before due date or on due date</td><td>Invoice [Invoice Number] is due soon / today</td><td>Hi [Recipient Name], this is a reminder that invoice [Invoice Number] for [Currency] [Total] is due in 3 days / due today. Please use the payment instructions on the invoice. If payment is already on its way, no action is needed.</td></tr>
+<tr><td>Overdue invoice reminder</td><td>1, 3 and 7 days overdue</td><td>Invoice [Invoice Number] is overdue</td><td>Hi [Recipient Name], this is a reminder that invoice [Invoice Number] for [Currency] [Total] is [X] days overdue. Please use the payment instructions on the invoice. If payment is already on its way, no action is needed.</td></tr>
+<tr><td>Proposal follow-up</td><td>Configured follow-up days after proposal send</td><td>Following up on [Proposal Title]</td><td>Hi [Contact Name], a quick follow-up on [Proposal Title]. Let [Freelancer Name] know if you have questions or would like any detail clarified.</td></tr>
+<tr><td>Contract signature reminder</td><td>2 and 5 days after contract is sent</td><td>Signature reminder: [Contract Title]</td><td>Hi [Recipient Name], this is a reminder that [Contract Title] is waiting for your signature. Please use the secure signing link in the original email.</td></tr>
+</tbody></table>
+
+<article class="card"><div class="card-title"><span class="tag">ZEPTOMAIL · TEAM</span><h3>Agency workspace invitation</h3></div><div class="meta"><div><strong>Recipient</strong><br>Invited agency member</div><div><strong>Trigger</strong><br>Owner invites team member</div><div><strong>Subject</strong><br>You’ve been invited to join [Agency Name] on Centralee</div><div><strong>CTA</strong><br>Accept Invitation</div></div><div class="template"><span class="label">Template copy</span>Hi [Recipient Name],
+[Inviter Name] has invited you to join [Agency Name] on Centralee. Accept the invitation within [X] hours to set up your account and get started.
+<span class="cta">Button: Accept Invitation → [invite link]</span></div></article>
+
+<h2>6. Delivery and implementation notes</h2>
+<ul><li>All emails contain both HTML and plain-text versions.</li><li>Account emails are delivered through Brevo’s SMTP API. Workspace emails are delivered through ZeptoMail’s <code>/v1.1/email</code> API.</li><li>Workspace sends require a configured <code>ZEPTOMAIL_API_KEY</code> and <code>WORKSPACE_EMAIL_FROM</code>.</li><li>ZeptoMail sends are logged as <em>sent</em> or <em>failed</em>; delivery, open and click webhooks are not currently implemented.</li><li>Current sender identity is Centralee. Per-workspace custom sender domains are not currently available.</li></ul>
+<p class="muted">Source of truth: current Worker email templates and delivery routes in the Centralee codebase.</p>
+</body></html>

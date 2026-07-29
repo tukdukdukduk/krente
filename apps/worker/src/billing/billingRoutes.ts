@@ -7,6 +7,9 @@ import { isAdminUid } from "../admin/adminRoutes";
 import { errorResponse, jsonResponse } from "../responses";
 import { billingStatusAtPeriodEnd, getWorkspaceBillingContext, toBillingContextResponse } from "./entitlements";
 import { getCommercialSettings } from "./commercialSettings";
+import { createBillingActionIntent, findOpenBillingActionIntent, getBillingActionIntent, updateBillingActionIntent, type BillingActionIntent } from "./billingActionIntents";
+import { createFirestoreGrowthStore } from "../growth/firestoreGrowthStore";
+import { enableProposalFollowUps } from "./automationSettingsRoutes";
 
 const checkoutSchema = z.object({
   billingCountry: z.string().trim().length(2).transform((value) => value.toUpperCase()),
@@ -67,6 +70,7 @@ export type BillingRecord = {
   billingCountry: string;
   status: BillingStatus;
   providerSubscriptionId?: string;
+  actionIntentId?: string;
   providerCustomerId?: string;
   currentPeriodEnd?: string;
   cancelAtPeriodEnd?: boolean;
@@ -210,6 +214,7 @@ export async function readBilling(env: Env, workspaceId: string): Promise<Billin
     billingCountry: stringField(fields, "billingCountry") ?? "",
     status: billingStatusAtPeriodEnd(status, plan, currentPeriodEnd),
     providerSubscriptionId: stringField(fields, "providerSubscriptionId"),
+    actionIntentId: stringField(fields, "actionIntentId"),
     providerCustomerId: stringField(fields, "providerCustomerId"),
     currentPeriodEnd,
     trialPlan: stringField(fields, "trialPlan") as PlanId | undefined,
@@ -253,7 +258,7 @@ export async function consumeClientEmail(env: Env, workspaceId: string) {
   throw new Error("Email allowance was busy. Try sending again.");
 }
 
-async function saveBilling(env: Env, record: BillingRecord, clearFields: string[] = []) {
+export async function saveBilling(env: Env, record: BillingRecord, clearFields: string[] = []) {
   const fields = Object.fromEntries(
     Object.entries(record)
       .filter((entry): entry is [string, string | boolean] => ["string", "boolean"].includes(typeof entry[1]))
@@ -527,7 +532,7 @@ async function resumeRazorpayCheckout(env: Env, record: BillingRecord) {
   return razorpayCheckoutResult(env, record, record.providerSubscriptionId, amount);
 }
 
-async function createRazorpayCheckout(env: Env, record: BillingRecord) {
+export async function createRazorpayCheckout(env: Env, record: BillingRecord) {
   if (!env.RAZORPAY_WEBHOOK_SECRET) throw new Error("Razorpay webhook verification is not configured.");
   razorpayAuthorization(env);
   const isFounder = record.plan === "founder";
@@ -540,13 +545,13 @@ async function createRazorpayCheckout(env: Env, record: BillingRecord) {
       amount,
       currency: "INR",
       receipt: `ctr_founder_${Date.now().toString(36)}_${record.workspaceId}`.slice(0, 40),
-      notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: "founder", interval: "lifetime" }
+      notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: "founder", interval: "lifetime", ...(record.actionIntentId ? { billing_action_intent_id: record.actionIntentId } : {}) }
     } : {
       plan_id: planId,
       total_count: record.interval === "monthly" ? 360 : 30,
       quantity: 1,
       customer_notify: true,
-      notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: record.plan, interval: record.interval }
+      notes: { workspace_id: record.workspaceId, user_id: record.userId, plan: record.plan, interval: record.interval, ...(record.actionIntentId ? { billing_action_intent_id: record.actionIntentId } : {}) }
     })
   });
   const body = await response.json().catch(() => null) as { id?: string; error?: { description?: string } } | null;
@@ -704,7 +709,7 @@ async function verifyRazorpayTestOrder(request: Request, env: Env) {
   return jsonResponse({ verified: true });
 }
 
-async function createDodoCheckout(env: Env, record: BillingRecord, email?: string) {
+export async function createDodoCheckout(env: Env, record: BillingRecord, email?: string) {
   if (!env.DODO_PAYMENTS_API_KEY) throw new Error("Dodo Payments is not configured.");
   const response = await fetch(`${env.DODO_API_BASE_URL ?? "https://test.dodopayments.com"}/checkouts`, {
     method: "POST",
@@ -712,9 +717,9 @@ async function createDodoCheckout(env: Env, record: BillingRecord, email?: strin
     body: JSON.stringify({
       product_cart: [{ product_id: record.plan === "founder" ? env.DODO_FOUNDER_PRODUCT_ID : configuredDodoPlan(env, record.plan, record.interval), quantity: 1 }],
       ...(email ? { customer: { email } } : {}),
-      return_url: `${env.PUBLIC_APP_URL}/settings/account?billing=success`,
-      cancel_url: `${env.PUBLIC_APP_URL}/settings/account?billing=cancelled`,
-      metadata: { workspace_id: record.workspaceId, user_id: record.userId, plan: record.plan, interval: record.interval }
+      return_url: record.actionIntentId ? `${env.PUBLIC_APP_URL}/proposals?billingIntent=${encodeURIComponent(record.actionIntentId)}` : `${env.PUBLIC_APP_URL}/settings/account?billing=success`,
+      cancel_url: record.actionIntentId ? `${env.PUBLIC_APP_URL}/proposals?billingIntent=${encodeURIComponent(record.actionIntentId)}&billingCancelled=1` : `${env.PUBLIC_APP_URL}/settings/account?billing=cancelled`,
+      metadata: { workspace_id: record.workspaceId, user_id: record.userId, plan: record.plan, interval: record.interval, ...(record.actionIntentId ? { billing_action_intent_id: record.actionIntentId } : {}) }
     })
   });
   const body = await response.json() as { checkout_url?: string; message?: string };
@@ -785,6 +790,7 @@ function razorpaySubscriptionPatch(env: Env, subscription: any): Partial<Billing
   const changedPlan = razorpayPlanFromId(env, subscription?.plan_id);
   return {
     workspaceId: subscription?.notes?.workspace_id,
+    ...(subscription?.notes?.billing_action_intent_id ? { actionIntentId: subscription.notes.billing_action_intent_id } : {}),
     providerSubscriptionId: subscription?.id,
     providerCustomerId: subscription?.customer_id,
     status: status[subscription?.status] ?? "pending",
@@ -939,6 +945,7 @@ export function webhookRecord(env: Env, provider: BillingProvider, body: any): P
     if (!subscription && order?.notes?.plan === "founder" && body?.event === "order.paid") {
       return {
         workspaceId: order.notes.workspace_id,
+        ...(order.notes.billing_action_intent_id ? { actionIntentId: order.notes.billing_action_intent_id } : {}),
         providerSubscriptionId: order.id,
         status: "active"
       };
@@ -951,6 +958,7 @@ export function webhookRecord(env: Env, provider: BillingProvider, body: any): P
   const changedPlan = dodoPlanFromProduct(env, object?.product_id ?? object?.product?.product_id);
   return {
     workspaceId: object?.metadata?.workspace_id,
+    ...(object?.metadata?.billing_action_intent_id ? { actionIntentId: object.metadata.billing_action_intent_id } : {}),
     providerSubscriptionId: object?.subscription_id ?? object?.id,
     providerCustomerId: object?.customer?.customer_id ?? object?.customer_id,
     status,
@@ -1012,6 +1020,86 @@ async function handleTrialVerificationWebhook(env: Env, eventType: string, body:
   return jsonResponse({ received: true, trialActivated: true, status: refunded.status });
 }
 
+async function fulfillProposalFollowUpIntent(env: Env, intentId: string): Promise<BillingActionIntent> {
+  const intent = await getBillingActionIntent(env, intentId);
+  if (!intent) throw new Error("Billing action intent not found.");
+  if (intent.status === "fulfilled") return intent;
+  if (Date.parse(intent.expiresAt) < Date.now() && intent.status !== "paid") {
+    return updateBillingActionIntent(env, intent, { status: "expired", failureCode: "BILLING_ACTION_INTENT_EXPIRED" });
+  }
+  const ctx = await getWorkspaceBillingContext(env, intent.workspaceId);
+  if (!ctx.entitlements.automatedFollowUps) throw new Error("Payment has not been confirmed.");
+  const store = createFirestoreGrowthStore(env);
+  const proposal = (await store.listProposals(intent.workspaceId)).find((item) => item.id === intent.proposalId);
+  if (!proposal) return updateBillingActionIntent(env, intent, { status: "fulfilled", fulfilledAt: new Date().toISOString() });
+  if (!["sent"].includes(proposal.status) || !proposal.contactEmail) {
+    return updateBillingActionIntent(env, intent, { status: "fulfilled", fulfilledAt: new Date().toISOString() });
+  }
+  const fulfilling = await updateBillingActionIntent(env, intent, { status: "fulfilling" });
+  try {
+    await enableProposalFollowUps(env, intent.workspaceId);
+    return updateBillingActionIntent(env, fulfilling, { status: "fulfilled", fulfilledAt: new Date().toISOString() });
+  } catch (error) {
+    await updateBillingActionIntent(env, fulfilling, { status: "failed", failureCode: "FULFILLMENT_FAILED" }).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function routeBillingActionIntent(request: Request, env: Env, user: any): Promise<Response | null> {
+  const url = new URL(request.url);
+  const workspaceId = user.workspaceId ?? user.username ?? user.uid;
+  if (url.pathname === "/v1/billing/action-intents" && request.method === "POST") {
+    const parsed = (await request.json().catch(() => null)) as any;
+    if (!parsed || parsed.trigger !== "proposal_follow_up" || typeof parsed?.target?.proposalId !== "string") return errorResponse("validation_error", "Choose a valid proposal follow-up action.", 400);
+    const store = createFirestoreGrowthStore(env);
+    const proposal = (await store.listProposals(workspaceId)).find((item) => item.id === parsed.target.proposalId);
+    if (!proposal) return errorResponse("not_found", "Proposal not found.", 404);
+    if (proposal.status !== "sent" || !proposal.contactEmail) return errorResponse("validation_error", "This proposal is not eligible for follow-up automation.", 409);
+    const existing = await findOpenBillingActionIntent(env, workspaceId, proposal.id);
+    if (existing) return jsonResponse({ intent: existing, checkout: null, alreadyEntitled: false, fulfilled: existing.status === "fulfilled" });
+    const intent = await createBillingActionIntent(env, {
+      workspaceId, actorUserId: user.uid, trigger: "proposal_follow_up", proposalId: proposal.id,
+      requestedPlanId: parsed.requestedPlanId === "pro" ? "pro" : "operational",
+      requestedBillingInterval: parsed.requestedBillingInterval === "annual" ? "annual" : "monthly"
+    });
+    const ctx = await getWorkspaceBillingContext(env, workspaceId);
+    if (ctx.entitlements.automatedFollowUps) {
+      const fulfilled = await fulfillProposalFollowUpIntent(env, intent.id);
+      return jsonResponse({ intent: fulfilled, checkout: null, alreadyEntitled: true, fulfilled: fulfilled.status === "fulfilled" });
+    }
+    if (user.role === "member") {
+      await updateBillingActionIntent(env, intent, { status: "failed", failureCode: "BILLING_PERMISSION_REQUIRED" });
+      return errorResponse("forbidden", "A workspace owner must upgrade before enabling proposal follow-ups.", 403);
+    }
+    if (!ctx.hasAccess) return errorResponse("forbidden", "Choose a plan before enabling proposal follow-ups.", 402);
+    const provider = ctx.billingCountry === "IN" ? "razorpay" : "dodo";
+    const record: BillingRecord = {
+      workspaceId, userId: user.uid, provider, plan: intent.requestedPlanId as PlanId,
+      interval: intent.requestedBillingInterval, billingCountry: ctx.billingCountry ?? "US", status: "pending",
+      actionIntentId: intent.id, updatedAt: new Date().toISOString()
+    };
+    await saveBilling(env, record);
+    try {
+      const checkout: any = provider === "razorpay" ? await createRazorpayCheckout(env, record) : await createDodoCheckout(env, record, user.email);
+      const providerId = provider === "razorpay" ? (("subscriptionId" in checkout.checkout ? checkout.checkout.subscriptionId : checkout.checkout.orderId) ?? "") : undefined;
+      const updated = await updateBillingActionIntent(env, intent, { status: "checkout_created", provider, providerCheckoutId: providerId, providerSubscriptionId: providerId });
+      return jsonResponse({ intent: updated, checkout, alreadyEntitled: false, fulfilled: false });
+    } catch {
+      await updateBillingActionIntent(env, intent, { status: "failed", failureCode: "CHECKOUT_CREATION_FAILED" });
+      return errorResponse("provider_error", "The payment provider could not start checkout. Try again.", 502);
+    }
+  }
+  const match = url.pathname.match(/^\/v1\/billing\/action-intents\/([^/]+)(?:\/fulfill)?$/);
+  if (!match || (request.method !== "GET" && request.method !== "POST")) return null;
+  const intent = await getBillingActionIntent(env, match[1]);
+  if (!intent || intent.workspaceId !== workspaceId) return errorResponse("not_found", "Billing action intent not found.", 404);
+  if (request.method === "POST" && url.pathname.endsWith("/fulfill")) {
+    try { return jsonResponse({ intent: await fulfillProposalFollowUpIntent(env, intent.id), fulfilled: true }); }
+    catch { return errorResponse("provider_error", "Payment is still being confirmed.", 202); }
+  }
+  return jsonResponse({ intent, entitlementActive: (await getWorkspaceBillingContext(env, workspaceId)).entitlements.automatedFollowUps, fulfillment: { completed: intent.status === "fulfilled" } });
+}
+
 async function handleWebhook(request: Request, env: Env, provider: BillingProvider) {
   const rawBody = await request.text();
   const verified = provider === "razorpay"
@@ -1061,6 +1149,11 @@ async function handleWebhook(request: Request, env: Env, provider: BillingProvid
     updatedAt: new Date().toISOString()
   } as BillingRecord;
   await saveBilling(env, updated);
+  if (updated.actionIntentId && updated.status === "active") {
+    const actionIntent = await getBillingActionIntent(env, updated.actionIntentId);
+    if (actionIntent) await updateBillingActionIntent(env, actionIntent, { status: "paid", paidAt: new Date().toISOString() }).catch(() => undefined);
+    await fulfillProposalFollowUpIntent(env, updated.actionIntentId).catch((error) => console.error("[billing/action-intent] fulfillment failed:", error instanceof Error ? error.message : error));
+  }
   if (provider === "razorpay" ? hasCapturedRazorpayPayment(body) : patch.status === "active") {
     await recordPayment(env, updated, eventId, body);
   }
@@ -1079,6 +1172,8 @@ export async function routeBillingRequest(request: Request, env: Env): Promise<R
   if (!token) return errorResponse("missing_authorization", "Sign in to manage billing.", 401);
   let user;
   try { user = await verifyFirebaseToken(env, token); } catch { return errorResponse("invalid_authorization", "Your session is invalid.", 401); }
+  const actionIntentResponse = await routeBillingActionIntent(request, env, user);
+  if (actionIntentResponse) return actionIntentResponse;
   const workspaceId = user.username ?? user.uid;
 
   if (url.pathname === "/v1/billing/trial-verification/status" && request.method === "GET") {

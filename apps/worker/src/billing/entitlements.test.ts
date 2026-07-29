@@ -17,7 +17,7 @@ function context(plan: WorkspaceBillingContext["plan"], usage: Partial<Pick<Work
     currentPeriodEnd: null,
     cancelAtPeriodEnd: false,
     pastDue: false
-    ,hasAccess: true
+    ,hasAccess: status !== "exploring"
     ,trialStartedAt: null
     ,trialEndsAt: null
     ,trialDaysRemaining: null

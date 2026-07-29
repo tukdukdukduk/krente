@@ -52,11 +52,11 @@ assert.equal(planEntitlements.agency.advancedWorkflowRecipes, true, "Agency must
 assert.equal(planEntitlements.founder.collaborators, 1, "Founder is solo — 1 collaborator");
 assert.equal(planEntitlements.agency.collaborators, 5, "Agency allows 5 collaborators");
 assert.equal(planEntitlements.agency.monthlyClientEmails, 2500, "Agency email allowance must be 2500");
-assert.equal(planEntitlements.free.activeClients, 3, "Free tier allows 3 active clients");
-assert.equal(planEntitlements.free.monthlyDocuments, 3, "Free tier allows 3 monthly documents");
-assert.equal(planEntitlements.free.monthlyClientEmails, 0, "Free tier has no client email delivery");
+assert.equal(planEntitlements.basic.activeClients, 10, "Basic tier allows 10 active clients");
+assert.equal(planEntitlements.basic.monthlyDocuments, null, "Basic tier keeps unlimited documents");
+assert.equal(planEntitlements.basic.monthlyClientEmails, 50, "Basic tier allows 50 client emails");
 assert.equal(planEntitlements.basic.digitalSignatures, true, "Basic unlocks digital signatures");
-assert.equal(planEntitlements.free.digitalSignatures, false, "Free plan has no digital signatures");
+assert.equal(planEntitlements.basic.digitalSignatures, true, "Basic plan includes digital signatures");
 assert.equal(isReplayableMutation("/v1/billing/checkout"), false, "checkout must never replay after auth refresh");
 assert.equal(isReplayableMutation("/v1/billing/cancel"), false, "billing controls must require a live user action");
 assert.equal(isReplayableMutation("/v1/projects/project_1/send"), true, "ordinary workspace mutations remain replayable");
